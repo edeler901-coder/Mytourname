@@ -27,6 +27,11 @@ function getTomorrowDate(dateString = getAddisDate()) {
   return new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
 }
 
+function getAddisTimestamp(dateString, hour, minute) {
+  const [year, month, day] = dateString.split("-").map(Number);
+  return Date.UTC(year, month - 1, day, hour - 3, minute, 0, 0);
+}
+
 function getAddisDayEnd(dateString) {
   const [year, month, day] = dateString.split("-").map(Number);
   return Date.UTC(year, month - 1, day + 1, -3, 0, 0, 0);
@@ -71,7 +76,7 @@ async function prepareDailyBatch() {
   const existingBatchSnapshot = await batchRef.once("value");
   const existingBatch = existingBatchSnapshot.val();
   if (existingBatch && existingBatch.tournamentDate === tournamentDate &&
-      existingBatch.version === 1) return existingBatch;
+      existingBatch.version === 2) return existingBatch;
 
   const tournament = await getOpenTournament(tournamentDate);
   if (!tournament) return null;
@@ -112,14 +117,29 @@ async function prepareDailyBatch() {
   const duration = Math.max(0, closingAt - now);
   const entries = {};
 
+  const firstBatchAt = getAddisTimestamp(registrationDate, 14, 30);
+  const secondBatchAt = getAddisTimestamp(registrationDate, 16, 25);
+  const firstBatchIds = selectedIds.slice(0, Math.min(8, selectedIds.length));
+  const secondBatchIds = selectedIds.slice(firstBatchIds.length, firstBatchIds.length + 13);
+  const fixedTimes = new Map();
+  firstBatchIds.forEach(id => fixedTimes.set(id, firstBatchAt));
+  secondBatchIds.forEach(id => fixedTimes.set(id, secondBatchAt));
+
   for (const id of selectedIds) {
     const existing = registrations[id];
     const alreadyRegistered = Boolean(existing &&
       existing.status === "registered" &&
       existing.isSimulator === true);
+    const fixedTime = fixedTimes.get(id);
     entries[id] = {
       playerId: id,
-      runAt: alreadyRegistered ? now : now + crypto.randomInt(duration + 1),
+      // Eight simulators at 14:30, thirteen at 16:25 Addis time;
+      // all remaining selected simulators receive randomized times.
+      runAt: alreadyRegistered ? now : fixedTime
+        ? Math.max(now, fixedTime)
+        : now + crypto.randomInt(duration + 1),
+      scheduledBatch: fixedTime === firstBatchAt ? "14:30"
+        : fixedTime === secondBatchAt ? "16:25" : "random",
       nextAttemptAt: now,
       status: alreadyRegistered ? "registered" : "pending",
       entryFee: tournament.entryFee,
@@ -129,9 +149,9 @@ async function prepareDailyBatch() {
 
   const transaction = await batchRef.transaction(current => {
     if (current && current.tournamentDate === tournamentDate &&
-        current.version === 1) return current;
+        current.version === 2) return current;
     return {
-      version: 1,
+      version: 2,
       registrationDate,
       tournamentDate,
       dailyTarget: selectedIds.length,
@@ -282,7 +302,7 @@ async function processDailyBatch() {
       processing: 0,
       registrationOpen: true,
       updatedAt: Date.now(),
-      system: "daily_batch_v1"
+      system: "daily_batch_v2"
     });
 
     if (attempted) {

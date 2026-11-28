@@ -207,39 +207,50 @@ async function createMatch(tournamentDate, group) {
 
 async function openBoardSelection(tournamentDate, matchId) {
   const matchRef = getMatchRef(tournamentDate, matchId);
+  const before = await matchRef.once("value");
+  if (!before.exists()) throw new Error("Match record is missing before board selection.");
 
+  let rejectionReason = null;
   const result = await matchRef.transaction(match => {
-    if (!match || match.status !== "scheduled") {
+    rejectionReason = null;
+    if (!match) {
+      rejectionReason = "match_missing_in_transaction";
       return;
     }
-
+    if (match.status !== "scheduled") {
+      rejectionReason = "status_" + String(match.status || "unknown");
+      return;
+    }
     const scheduledTime = new Date(match.scheduledAt).getTime();
-
-    if (!Number.isFinite(scheduledTime) || Date.now() < scheduledTime) {
+    if (!Number.isFinite(scheduledTime)) {
+      rejectionReason = "invalid_scheduledAt";
       return;
     }
-
+    if (Date.now() < scheduledTime) {
+      rejectionReason = "not_due_yet";
+      return;
+    }
     match.status = "board_selection";
-
-    // Start the full selection window when the server actually opens it.
-    // Using scheduledTime here can make the window expire before players see it
-    // if the scheduler runs late or the server restarts after the match time.
     match.selectionStartedAt = Date.now();
     match.selectionEndsAt = match.selectionStartedAt + BOARD_SELECTION_MS;
-
     match.boardSelection = match.boardSelection || {
-      selectedBoards: {},
-      playerBoards: {}
+      selectedBoards: {}, playerBoards: {}
     };
-
     return match;
   });
 
-  if (result.committed) {
-    console.log(`Board selection opened: ${matchId}`);
+  const saved = result.snapshot && result.snapshot.val();
+  if (saved && ["board_selection", "in_progress", "completed"].includes(saved.status)) {
+    if (result.committed) console.log("Board selection opened: " + matchId);
+    return true;
   }
-
-  return result.committed;
+  if (!result.committed && rejectionReason !== "not_due_yet") {
+    console.error("Board selection transaction aborted:", {
+      matchId, reason: rejectionReason || "unknown_abort",
+      status: saved && saved.status
+    });
+  }
+  return false;
 }
 
 // =====================================
@@ -320,6 +331,8 @@ async function selectBoard(
   await initializeCatalog();
 
   const matchRef = getMatchRef(tournamentDate, matchId);
+  const before = await matchRef.once("value");
+  if (!before.exists()) throw new Error("Match not found.");
 
   let rejectionReason = null;
 
@@ -390,7 +403,9 @@ async function selectBoard(
     return match;
   });
 
-  if (!result.committed) {
+  const finalMatch = result.snapshot && result.snapshot.val();
+  if (!result.committed &&
+      Number(finalMatch?.boardSelection?.playerBoards?.[telegramId]) !== boardNumber) {
     throw new Error(
       rejectionReason || "Board selection failed. Try again."
     );
@@ -455,6 +470,8 @@ async function getPlayerCard(
 
 async function startMatch(tournamentDate, matchId) {
   const matchRef = getMatchRef(tournamentDate, matchId);
+  const before = await matchRef.once("value");
+  if (!before.exists()) throw new Error("Match not found.");
 
   let rejectionReason = null;
 
@@ -569,7 +586,9 @@ async function startMatch(tournamentDate, matchId) {
     return match;
   });
 
-  if (!result.committed) {
+  const finalMatch = result.snapshot && result.snapshot.val();
+  if (!result.committed &&
+      !["in_progress", "completed"].includes(finalMatch?.status)) {
     throw new Error(
       rejectionReason || "Unable to start match."
     );
@@ -587,6 +606,8 @@ async function startMatch(tournamentDate, matchId) {
 
 async function callNextNumber(tournamentDate, matchId) {
   const matchRef = getMatchRef(tournamentDate, matchId);
+  const before = await matchRef.once("value");
+  if (!before.exists()) throw new Error("Match not found.");
   let drawnNumber = null;
   let rejectionReason = null;
 
@@ -816,6 +837,46 @@ async function claimWinner(
   return result.snapshot.val().winner;
 }
 
+// Apply match statistics idempotently. The scheduler retries this for
+// completed matches so a process restart cannot permanently lose the update.
+async function syncMatchStats(tournamentDate, matchId) {
+  const snapshot = await getMatchRef(tournamentDate, matchId).once("value");
+  const match = snapshot.val();
+  if (!match || match.status !== "completed" || !match.winner ||
+      !Array.isArray(match.players)) return false;
+
+  const winnerId = String(match.winner.telegramId);
+  for (const participant of match.players) {
+    const playerId = String(participant.telegramId || "");
+    if (!playerId) continue;
+    const accountPath = participant.isSimulator === true
+      ? "simulators/" + playerId
+      : "players/" + playerId;
+    const accountRef = db.ref(accountPath);
+    const beforeAccount = await accountRef.once("value");
+    if (!beforeAccount.exists()) {
+      console.error("Match statistics account missing:", playerId, accountPath);
+      continue;
+    }
+    await accountRef.transaction(account => {
+      if (!account) return;
+      account.matchResults = account.matchResults || {};
+      if (account.matchResults[matchId]) return account;
+      const won = playerId === winnerId;
+      account.gamesPlayed = Number(account.gamesPlayed || 0) + 1;
+      if (won) account.gamesWon = Number(account.gamesWon || 0) + 1;
+      account.matchResults[matchId] = {
+        tournamentDate,
+        matchId,
+        result: won ? "won" : "played",
+        completedAt: Number(match.completedAt || match.winner.claimedAt || Date.now())
+      };
+      return account;
+    });
+  }
+  return true;
+}
+
 // =====================================
 // GET PUBLIC MATCH STATE
 // =====================================
@@ -877,6 +938,7 @@ module.exports = {
   hasWinningPattern,
   verifyBingo,
   claimWinner,
+  syncMatchStats,
 
   getMatchState
 };

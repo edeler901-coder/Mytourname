@@ -12,7 +12,8 @@ const {
   getBoardSelectionState,
   selectBoard,
   verifyBingo,
-  claimWinner
+  claimWinner,
+  syncMatchStats
 } = require("./gameEngine");
 
 const { processTournamentProgression } = require("./tournamentProgression");
@@ -58,7 +59,7 @@ async function processScheduledMatches() {
     const tournament = tournamentSnapshot.val();
 
     if (
-      tournament.status !== "assigned" ||
+      !["assigned", "completed"].includes(tournament.status) ||
       !tournament.groups ||
       !tournament.assignmentsCreatedAt
     ) {
@@ -206,6 +207,12 @@ async function processScheduledMatches() {
               }
             }
           }
+        }
+
+        // Retry completed-match statistics safely after any process restart.
+        if (state && state.status === "completed") {
+          await syncMatchStats(tournamentDate, group.matchId);
+          continue;
         }
 
         // Only draw numbers while the match is active.

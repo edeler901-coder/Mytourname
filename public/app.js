@@ -113,6 +113,7 @@ function updateTournamentStats(settings) {
   const firstPrizeElement = document.getElementById("firstPrizeAmount");
   const secondPrizeElement = document.getElementById("secondPrizeAmount");
   const thirdPrizeElement = document.getElementById("thirdPrizeAmount");
+  const housePrizeElement = document.getElementById("housePrizeAmount");
 
   if (firstPrizeElement) {
     firstPrizeElement.textContent = formatPrizeAmount(totalPrizePool * 0.50);
@@ -122,6 +123,9 @@ function updateTournamentStats(settings) {
   }
   if (thirdPrizeElement) {
     thirdPrizeElement.textContent = formatPrizeAmount(totalPrizePool * 0.10);
+  }
+  if (housePrizeElement) {
+    housePrizeElement.textContent = formatPrizeAmount(totalPrizePool * 0.10);
   }
 }
 
@@ -268,10 +272,7 @@ function showTab(tab) {
   } else if (tab === "matches") {
   loadMyMatch();
 } else if (tab === "history") {
-    tabContent.innerHTML = `
-      <h2>MATCH HISTORY</h2>
-      <p>Your completed matches and results will appear here.</p>
-    `;
+    loadPlayerHistory();
   } else if (tab === "info") {
     tabContent.innerHTML = `
       <h2>TOURNAMENT INFO</h2>
@@ -420,6 +421,7 @@ async function showBrackets() {
       ["round16","ROUND OF 16 — 8 MATCHES"],
       ["quarterfinals","QUARTER-FINALS — 4 MATCHES"],
       ["semifinals","SEMI-FINALS — 2 MATCHES"],
+      ["thirdPlace","THIRD PLACE MATCH"],
       ["final","GRAND FINAL"]
     ];
     const stageRows = stageDefinitions.map(([key,title]) => {
@@ -644,9 +646,45 @@ function stopSpectatorRefresh() {
   activeSpectatorMatchId = null;
 }
 
+async function loadPlayerHistory() {
+  if (!tg || !tg.initData) {
+    tabContent.innerHTML = "<h2>MATCH HISTORY</h2><p>Open Bingo Champions through Telegram to view your results.</p>";
+    return;
+  }
+  tabContent.innerHTML = "<h2>MATCH HISTORY</h2><p>Loading your results...</p>";
+  try {
+    const response = await fetch(`${API_URL}/api/player/history`, {
+      headers: { "X-Telegram-Init-Data": tg.initData }
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success) throw new Error(result.error || "History unavailable.");
+    const rows = (result.history || []).map(item => {
+      const time = item.completedAt
+        ? new Date(item.completedAt).toLocaleString("en-GB", { timeZone: "Africa/Addis_Ababa", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
+        : item.tournamentDate;
+      return `<article class="tournament-card" style="margin-bottom:10px;">
+        <strong>${escapeMatchText(item.roundLabel)}${item.matchNumber ? " #" + escapeMatchText(item.matchNumber) : ""}</strong>
+        <p>${escapeMatchText(item.tournamentDate)} · ${escapeMatchText(time)}</p>
+        <p style="font-weight:800;color:${item.isWinner ? "#20b26b" : "inherit"};">${item.isWinner ? "WIN" : "PLAYED"}</p>
+      </article>`;
+    }).join("");
+    tabContent.innerHTML = `
+      <h2>MATCH HISTORY</h2>
+      <div class="tournament-card">
+        <p>Matches played: <strong>${Number(result.gamesPlayed || 0)}</strong></p>
+        <p>Matches won: <strong>${Number(result.gamesWon || 0)}</strong></p>
+      </div>
+      <h3>RECENT MATCHES</h3>
+      ${rows || "<p>No completed matches yet.</p>"}
+    `;
+  } catch (error) {
+    console.error("Match history error:", error);
+    tabContent.innerHTML = `<h2>MATCH HISTORY</h2><p>${escapeMatchText(error.message)}</p>`;
+  }
+}
+
 async function loadMyMatch() {
   stopSpectatorRefresh();
-  stopMyMatchesRefresh();
 
   if (!tg || !tg.initData) {
     tabContent.innerHTML = `
@@ -698,13 +736,34 @@ async function loadMyMatch() {
           <p>Scheduled: ${escapeMatchText(scheduledTime)}</p>
           <p>Status: ${escapeMatchText(status)}</p>
           <p>Players: ${escapeMatchText(match.playerCount)}</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+            ${["board_selection","in_progress"].includes(String(match.status || "").toLowerCase())
+              ? `<button type="button" id="myMatchPlayBtn">${String(match.status).toLowerCase() === "board_selection" ? "PLAY — SELECT BOARD" : "PLAY MATCH"}</button>` : ""}
+            <button type="button" id="myMatchWatchBtn">WATCH LIVE</button>
+          </div>
         </article>
       `;
+      const playButton = document.getElementById("myMatchPlayBtn");
+      if (playButton) playButton.addEventListener("click", () => {
+        stopMyMatchesRefresh();
+        gameReturnTab = "matches";
+        openGameRoom();
+      });
+      const watchButton = document.getElementById("myMatchWatchBtn");
+      if (watchButton) watchButton.addEventListener("click", () => openSpectatorMatch(match.matchId));
     }
 
   } catch (error) {
     console.error("My matches error:", error);
     tabContent.innerHTML = `<h2>MY MATCHES</h2><p>${escapeMatchText(error.message)}</p>`;
+  }
+
+  if (!myMatchesRefreshInterval) {
+    myMatchesRefreshInterval = setInterval(() => {
+      if (document.querySelector('.bottom-nav button[data-tab="matches"].active')) {
+        loadMyMatch();
+      }
+    }, 5000);
   }
 }
 

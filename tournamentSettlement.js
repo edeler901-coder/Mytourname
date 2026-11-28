@@ -1,0 +1,161 @@
+const { db } = require("./firebase");
+const { PRIZE_SPLIT } = require("./tournament");
+
+function money(value) {
+  return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
+}
+
+async function creditTournamentPrize(tournamentDate, player, place, amount) {
+  const playerId = String(player.telegramId || "");
+  if (!playerId || !Number.isFinite(amount) || amount < 0) {
+    throw new Error("Invalid tournament prize recipient or amount.");
+  }
+  const accountPath = player.isSimulator === true
+    ? "simulators/" + playerId
+    : "players/" + playerId;
+  const accountRef = db.ref(accountPath);
+  const before = await accountRef.once("value");
+  if (!before.exists()) {
+    throw new Error("Prize recipient account is missing: " + playerId);
+  }
+
+  const payoutId = "tournament_" + tournamentDate + "_" + place;
+  let abortReason = null;
+  const result = await accountRef.transaction(account => {
+    abortReason = null;
+    if (!account) {
+      abortReason = "account_missing";
+      return null;
+    }
+    account.tournamentPayouts = account.tournamentPayouts || {};
+    if (account.tournamentPayouts[payoutId]) return account;
+    const balance = Number(account.balance || 0);
+    if (!Number.isFinite(balance) || balance < 0) {
+      abortReason = "invalid_balance";
+      return;
+    }
+    account.balance = money(balance + amount);
+    account.transactions = account.transactions || {};
+    account.transactions[payoutId] = {
+      type: "tournament_prize",
+      tournamentDate,
+      place,
+      amount,
+      status: "completed",
+      createdAt: Date.now()
+    };
+    account.tournamentPayouts[payoutId] = {
+      tournamentDate,
+      place,
+      amount,
+      status: "paid",
+      paidAt: Date.now()
+    };
+    return account;
+  });
+
+  const saved = result.snapshot && result.snapshot.val();
+  const payout = saved && saved.tournamentPayouts &&
+    saved.tournamentPayouts[payoutId];
+  if (!payout || payout.status !== "paid" || Number(payout.amount) !== amount) {
+    throw new Error("Prize credit failed for " + playerId + ": " +
+      (abortReason || "transaction_not_committed"));
+  }
+  return {
+    playerId,
+    accountType: player.isSimulator === true ? "simulator" : "player",
+    amount,
+    place,
+    alreadyPaid: !result.committed
+  };
+}
+
+async function settleTournament(tournamentDate) {
+  const tournamentRef = db.ref("tournaments/" + tournamentDate);
+  const snapshot = await tournamentRef.once("value");
+  const tournament = snapshot.val();
+  if (!tournament || tournament.status !== "completed") return null;
+
+  const rounds = tournament.bracket && tournament.bracket.rounds || {};
+  const finalEntry = rounds.final && Object.values(rounds.final.matches || {})[0];
+  const thirdEntry = rounds.thirdPlace && Object.values(rounds.thirdPlace.matches || {})[0];
+  if (!finalEntry || !thirdEntry) {
+    throw new Error("Final and third-place match records are required before settlement.");
+  }
+
+  const [finalSnapshot, thirdSnapshot] = await Promise.all([
+    db.ref("tournaments/" + tournamentDate + "/matches/" + finalEntry.matchId).once("value"),
+    db.ref("tournaments/" + tournamentDate + "/matches/" + thirdEntry.matchId).once("value")
+  ]);
+  const finalMatch = finalSnapshot.val();
+  const thirdMatch = thirdSnapshot.val();
+  if (!finalMatch || finalMatch.status !== "completed" || !finalMatch.winner ||
+      !thirdMatch || thirdMatch.status !== "completed" || !thirdMatch.winner) {
+    throw new Error("Tournament settlement is waiting for confirmed final results.");
+  }
+
+  const firstId = String(finalMatch.winner.telegramId);
+  const first = (finalEntry.players || []).find(p => String(p.telegramId) === firstId);
+  const second = (finalEntry.players || []).find(p => String(p.telegramId) !== firstId);
+  const thirdId = String(thirdMatch.winner.telegramId);
+  const third = (thirdEntry.players || []).find(p => String(p.telegramId) === thirdId);
+  if (!first || !second || !third) {
+    throw new Error("Tournament placement records do not match their match participants.");
+  }
+
+  const registrations = Object.values(tournament.registrations || {})
+    .filter(entry => entry && entry.status === "registered");
+  const grossPot = money(registrations.reduce((sum, entry) =>
+    sum + Number(entry.entryFee || tournament.entryFee || 0), 0));
+  if (!Number.isFinite(grossPot) || grossPot <= 0) {
+    throw new Error("Tournament prize pool is invalid.");
+  }
+
+  const amounts = {
+    first: money(grossPot * PRIZE_SPLIT.first / 100),
+    second: money(grossPot * PRIZE_SPLIT.second / 100),
+    third: money(grossPot * PRIZE_SPLIT.third / 100),
+    house: money(grossPot * PRIZE_SPLIT.house / 100)
+  };
+  const paid = [];
+  paid.push(await creditTournamentPrize(tournamentDate, first, "first", amounts.first));
+  paid.push(await creditTournamentPrize(tournamentDate, second, "second", amounts.second));
+  paid.push(await creditTournamentPrize(tournamentDate, third, "third", amounts.third));
+
+  const settlement = {
+    tournamentDate,
+    status: "paid",
+    grossPot,
+    prizeSplit: PRIZE_SPLIT,
+    amounts,
+    placements: {
+      first: { telegramId: String(first.telegramId), displayName: first.displayName || first.username || null },
+      second: { telegramId: String(second.telegramId), displayName: second.displayName || second.username || null },
+      third: { telegramId: String(third.telegramId), displayName: third.displayName || third.username || null }
+    },
+    paid,
+    settledAt: Date.now()
+  };
+
+  // The house share is recorded as a dated ledger entry; it is not mixed into
+  // any player's wallet or simulator balance.
+  await db.ref("houseLedger/" + tournamentDate).transaction(current => {
+    if (current && current.status === "recorded") return current;
+    return {
+      tournamentDate,
+      type: "tournament_house_commission",
+      amount: amounts.house,
+      grossPot,
+      status: "recorded",
+      recordedAt: Date.now()
+    };
+  });
+  await tournamentRef.child("settlement").transaction(current => {
+    if (current && current.status === "paid") return current;
+    return settlement;
+  });
+  console.log("Tournament prizes settled:", tournamentDate, amounts);
+  return settlement;
+}
+
+module.exports = { settleTournament };
