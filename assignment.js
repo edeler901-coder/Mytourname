@@ -69,6 +69,11 @@ async function assignTournamentPlayers(tournamentDate) {
     throw new Error(`Invalid tournament date: ${tournamentDate}`);
   }
 
+  // Prime the Realtime Database local cache before the transaction.
+  // Without this read, the first transaction updater call may receive null
+  // and abort even though the tournament exists on the server.
+  await tournamentRef.once("value");
+
   const result = await tournamentRef.transaction((current) => {
     if (!current) return;
 
