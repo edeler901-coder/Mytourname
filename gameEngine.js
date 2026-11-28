@@ -210,17 +210,31 @@ async function openBoardSelection(tournamentDate, matchId) {
   const before = await matchRef.once("value");
   if (!before.exists()) throw new Error("Match record is missing before board selection.");
 
+  // The Admin SDK transaction callback can initially receive null from its
+  // local transaction cache even after the preceding server read found data.
+  // Use that read as the initial candidate. RTDB's transaction hash check
+  // will retry with the current server value if the record changed meanwhile.
+  const previouslyReadMatch = before.val();
+  if (!previouslyReadMatch || previouslyReadMatch.matchId !== matchId) {
+    throw new Error("Match record is invalid before board selection.");
+  }
+
   let rejectionReason = null;
-  const result = await matchRef.transaction(match => {
+  const result = await matchRef.transaction(currentMatch => {
     rejectionReason = null;
-    if (!match) {
-      rejectionReason = "match_missing_in_transaction";
+
+    const match = currentMatch || previouslyReadMatch;
+    if (!match || match.matchId !== matchId) {
+      rejectionReason = "match_missing_or_invalid";
       return;
     }
+
+    // Do not reset or replace a match that another scheduler already opened.
     if (match.status !== "scheduled") {
       rejectionReason = "status_" + String(match.status || "unknown");
       return;
     }
+
     const scheduledTime = new Date(match.scheduledAt).getTime();
     if (!Number.isFinite(scheduledTime)) {
       rejectionReason = "invalid_scheduledAt";
@@ -230,6 +244,7 @@ async function openBoardSelection(tournamentDate, matchId) {
       rejectionReason = "not_due_yet";
       return;
     }
+
     match.status = "board_selection";
     match.selectionStartedAt = Date.now();
     match.selectionEndsAt = match.selectionStartedAt + BOARD_SELECTION_MS;
