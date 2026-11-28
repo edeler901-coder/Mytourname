@@ -610,6 +610,7 @@ async function loadMyMatch() {
       <h2>YOUR MATCH</h2>
 
       <div class="tournament-card">
+        <p>Player: ${safe(result.playerName || "Player")}</p>
         <p>${match.roundLabel || ("GROUP " + match.groupNumber)}</p>
         <h2>Match ${match.matchId}</h2>
         <p>Scheduled time: ${matchTime}</p>
