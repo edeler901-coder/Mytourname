@@ -124,19 +124,38 @@ async function processScheduledMatches() {
         if (!state) continue;
 
         if (state.status === "board_selection") {
-          // Simulator opponents choose a free permanent board during the same 100-second window.
+          // Give every simulator its own persistent random selection time,
+          // between 25 and 70 seconds after this match's selection window opens.
+          const crypto = require("crypto");
+          const selectionStart = Number(state.selectionStartedAt);
+          const selectionEnd = Number(state.selectionEndsAt);
           for (const player of (state.players || []).filter(item => item && item.isSimulator === true)) {
             try {
+              const playerId = String(player.telegramId);
+              const scheduledRef = db.ref(
+                "tournaments/" + tournamentDate + "/matches/" +
+                group.matchId + "/simulatorBoardSelectionAt/" + playerId
+              );
+              const scheduledTransaction = await scheduledRef.transaction(current => {
+                if (current) return current;
+                if (!Number.isFinite(selectionStart) || !Number.isFinite(selectionEnd)) return;
+                const randomTime = selectionStart + crypto.randomInt(25000, 70001);
+                if (randomTime >= selectionEnd) return;
+                return randomTime;
+              });
+              const selectAt = Number(scheduledTransaction.snapshot.val());
+              if (!Number.isFinite(selectAt) || Date.now() < selectAt) continue;
+
               const selection = await getBoardSelectionState(
                 tournamentDate,
                 group.matchId,
-                player.telegramId
+                playerId
               );
               if (!selection.selectedBoardNumber) {
                 const available = selection.availableBoards.filter(board => board.available);
                 if (available.length) {
-                  const board = available[require("crypto").randomInt(available.length)];
-                  await selectBoard(tournamentDate, group.matchId, player.telegramId, board.boardNumber);
+                  const board = available[crypto.randomInt(available.length)];
+                  await selectBoard(tournamentDate, group.matchId, playerId, board.boardNumber);
                 }
               }
             } catch (error) {
