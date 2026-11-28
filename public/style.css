@@ -2334,3 +2334,34 @@ body {
 .header .wallet p {
   font-size: 16px;
 }
+
+
+/* LIVE STATE HIGHLIGHT FOR THE PLAYER'S ASSIGNED MATCH */
+#tabContent .group-card.match-active {
+  border-color: #f5d65f;
+  box-shadow: 0 0 0 1px rgba(245, 214, 95, .7), 0 0 18px rgba(245, 214, 95, .38);
+  animation: match-active-glow 1.8s ease-in-out infinite alternate;
+}
+#tabContent .group-card.match-active .group-card-toggle {
+  background: linear-gradient(110deg, rgba(245, 214, 95, .16), rgba(33, 20, 56, .15));
+}
+#tabContent .group-card.match-active .group-status {
+  background: #168653 !important;
+  color: #fff !important;
+}
+#tabContent .group-card.match-live .group-card-time .group-countdown {
+  color: #78f0ae;
+  font-weight: 900;
+}
+#tabContent .group-card.match-completed {
+  border-color: #657087;
+  animation: none;
+  box-shadow: none;
+}
+@keyframes match-active-glow {
+  from { box-shadow: 0 0 0 1px rgba(245, 214, 95, .45), 0 0 8px rgba(245, 214, 95, .2); }
+  to { box-shadow: 0 0 0 1px rgba(245, 214, 95, .9), 0 0 22px rgba(245, 214, 95, .55); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #tabContent .group-card.match-active { animation: none; }
+}
