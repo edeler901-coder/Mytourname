@@ -58,11 +58,22 @@ async function processScheduledMatches() {
 
     const tournament = tournamentSnapshot.val();
 
-    if (
-      !["assigned", "completed"].includes(tournament.status) ||
-      !tournament.groups ||
-      !tournament.assignmentsCreatedAt
-    ) {
+    // Process every valid assigned tournament regardless of its top-level
+    // progress label. Match status and each match schedule control execution;
+    // a stale or advanced tournament label must not strand scheduled matches.
+    // Explicit cancellation is the only top-level status that blocks matches.
+    if (tournament.status === "cancelled") {
+      console.log("Game scheduler skipped cancelled tournament:", tournamentDate);
+      return;
+    }
+
+    if (!tournament.groups || !tournament.assignmentsCreatedAt) {
+      console.log("Game scheduler waiting for assignments:", {
+        tournamentDate,
+        status: tournament.status || "missing",
+        hasGroups: Boolean(tournament.groups),
+        assignmentsCreatedAt: tournament.assignmentsCreatedAt || null
+      });
       return;
     }
 
