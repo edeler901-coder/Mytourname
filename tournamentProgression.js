@@ -1,5 +1,6 @@
 const crypto = require("crypto");
 const { db } = require("./firebase");
+const { settleTournament } = require("./tournamentSettlement");
 
 const GAME_SLOT_INTERVAL_MS = 10 * 60 * 1000;
 const GAMES_PER_SLOT = 2;
@@ -133,10 +134,14 @@ async function processTournamentProgression(tournamentDate) {
   const tournamentSnapshot = await tournamentRef.once("value");
   const tournament = tournamentSnapshot.val();
 
-  if (!tournament || tournament.status !== "assigned" ||
-      !tournament.assignmentsCreatedAt || !tournament.groups) {
+  if (!tournament) return;
+  // A completed tournament keeps retrying any interrupted, idempotent payout.
+  if (tournament.status === "completed") {
+    await settleTournament(tournamentDate);
     return;
   }
+  if (tournament.status !== "assigned" ||
+      !tournament.assignmentsCreatedAt || !tournament.groups) return;
 
   let bracket = tournament.bracket || {};
   let rounds = bracket.rounds || {};
@@ -189,16 +194,16 @@ async function processTournamentProgression(tournamentDate) {
     return;
   }
 
-  // Semi-final winners advance to one Grand Final.
-  // Both semi-final losers share third place equally; no extra match is played.
+  // The two semi-final winners play the Grand Final. The two losers
+  // play one third-place match so the 10% third-place prize has one recipient.
   bracket = (await tournamentRef.child("bracket").once("value")).val() || {};
   rounds = bracket.rounds || {};
   const semifinals = rounds.semifinals;
 
-  if (semifinals && (!rounds.final || !Array.isArray(bracket.thirdPlacePlayers))) {
+  if (semifinals && (!rounds.final || !rounds.thirdPlace)) {
     const semiEntries = Object.values(semifinals.matches || {});
     const finalists = [];
-    const jointThirdPlacePlayers = [];
+    const thirdPlacePlayers = [];
     let latestCompletion = 0;
 
     for (const entry of semiEntries) {
@@ -206,7 +211,6 @@ async function processTournamentProgression(tournamentDate) {
         "tournaments/" + tournamentDate + "/matches/" + entry.matchId
       ).once("value");
       const match = snapshot.val();
-
       if (!match || match.status !== "completed" || !match.winner) return;
 
       const winnerId = String(match.winner.telegramId);
@@ -216,69 +220,62 @@ async function processTournamentProgression(tournamentDate) {
       const loser = (entry.players || []).find(
         player => String(player.telegramId) !== winnerId
       );
-
       if (!winner || !loser) {
         throw new Error("Semi-final result has invalid participants.");
       }
-
       finalists.push(winner);
-      jointThirdPlacePlayers.push(loser);
+      thirdPlacePlayers.push(loser);
       latestCompletion = Math.max(
         latestCompletion,
         Number(match.completedAt || match.winner.claimedAt || 0)
       );
     }
 
-    if (finalists.length !== 2 || jointThirdPlacePlayers.length !== 2) return;
+    if (finalists.length !== 2 || thirdPlacePlayers.length !== 2) return;
 
     if (!rounds.final) {
       await saveNextStage(
-        tournamentDate,
-        "final",
-        "GRAND FINAL",
-        finalists,
-        latestCompletion + GAME_SLOT_INTERVAL_MS
+        tournamentDate, "final", "GRAND FINAL",
+        finalists, latestCompletion + GAME_SLOT_INTERVAL_MS
       );
     }
-
-    const thirdPlaceUpdates = {};
-    for (const player of jointThirdPlacePlayers) {
-      thirdPlaceUpdates[
-        "playerAssignments/" + String(player.telegramId)
-      ] = {
-        tournamentId: tournamentDate,
-        roundKey: "thirdPlace",
-        roundLabel: "JOINT 3RD PLACE",
-        placement: 3,
-        status: "completed",
-        completedAt: latestCompletion
-      };
+    if (!rounds.thirdPlace) {
+      await saveNextStage(
+        tournamentDate, "thirdPlace", "THIRD PLACE MATCH",
+        thirdPlacePlayers, latestCompletion + GAME_SLOT_INTERVAL_MS
+      );
     }
-
     await tournamentRef.update({
-      "bracket/thirdPlacePlayers": jointThirdPlacePlayers,
-      "bracket/thirdPlaceStatus": "shared",
-      ...thirdPlaceUpdates
+      "bracket/thirdPlacePlayers": thirdPlacePlayers,
+      "bracket/thirdPlaceStatus": "scheduled"
     });
-
-    console.log(
-      "Third place shared by two semi-final losers for " + tournamentDate + "."
-    );
+    console.log("Grand Final and third-place match created for " + tournamentDate + ".");
     return;
   }
 
-  // The tournament ends when the single Grand Final is completed.
+  // Settlement requires both the final and the third-place playoff.
   bracket = (await tournamentRef.child("bracket").once("value")).val() || {};
   rounds = bracket.rounds || {};
-  if (rounds.final && await stageIsComplete(tournamentDate, rounds.final)) {
-    await tournamentRef.transaction(current => {
-      if (!current || current.status === "completed") return current;
+  const finalComplete = rounds.final &&
+    await stageIsComplete(tournamentDate, rounds.final);
+  const thirdPlaceComplete = rounds.thirdPlace &&
+    await stageIsComplete(tournamentDate, rounds.thirdPlace);
+
+  if (finalComplete && thirdPlaceComplete) {
+    const completed = await tournamentRef.transaction(current => {
+      if (!current) return;
+      if (current.status === "completed") return current;
       current.status = "completed";
       current.completedAt = Date.now();
       current.bracket = current.bracket || {};
       current.bracket.status = "completed";
+      current.bracket.thirdPlaceStatus = "completed";
       return current;
     });
+    if (completed.snapshot && completed.snapshot.val() &&
+        completed.snapshot.val().status === "completed") {
+      await settleTournament(tournamentDate);
+    }
     console.log("Tournament progression completed:", tournamentDate);
   }
 }
