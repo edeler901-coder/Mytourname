@@ -347,12 +347,24 @@ async function showBrackets() {
       }
     }
 
+    const telegramUser = tg && tg.initDataUnsafe ? tg.initDataUnsafe.user : null;
+    const myPlayerName = telegramUser
+      ? (telegramUser.username
+          ? "@" + String(telegramUser.username).replace(/^@/, "")
+          : String(telegramUser.first_name || ""))
+      : "";
+    const isMyPlayerName = name => Boolean(
+      myPlayerName && String(name || "").toLowerCase() === myPlayerName.toLowerCase()
+    );
+    const myNameStyle = "color:#ffe08a;font-weight:800;background:rgba(255,210,90,.14);padding:4px 9px;border:1px solid rgba(255,210,90,.45);border-radius:8px;display:inline-block;";
+
     const groupRows = data.groups && data.groups.length
       ? data.groups.map(group => {
           const isMyGroup = Boolean(myMatchId && group.matchId === myMatchId);
-          const players = (group.players || []).map(player =>
-            `<div class="group-player"><span class="group-player-dot"></span><span class="group-player-name">${safe(player.name)}</span></div>`
-          ).join("");
+          const players = (group.players || []).map(player => {
+            const isMe = isMyPlayerName(player.name);
+            return `<div class="group-player"><span class="group-player-dot"></span><span class="group-player-name" style="${isMe ? myNameStyle : ""}">${safe(player.name)}</span>${isMe ? '<span style="color:#ffe08a;font-size:11px;font-weight:800;margin-left:6px;">YOU</span>' : ""}</div>`;
+          }).join("");
           const status = String(group.status || "scheduled").toLowerCase();
           const canPlay = isMyGroup && ["board_selection", "in_progress"].includes(myMatchStatus);
           const scheduledDate = group.scheduledAt
@@ -654,10 +666,18 @@ async function loadMyMatch() {
       const winner = String(group.winner || "");
       const playersHtml = (group.players || []).map(player => {
         const name = String(player.name || "Player");
+        const isMe = Boolean(
+          tg && tg.initDataUnsafe && tg.initDataUnsafe.user &&
+          (tg.initDataUnsafe.user.username
+            ? name.toLowerCase() === ("@" + String(tg.initDataUnsafe.user.username).replace(/^@/, "")).toLowerCase()
+            : name.toLowerCase() === String(tg.initDataUnsafe.user.first_name || "").toLowerCase())
+        );
         const colorStyle = isCompleted
           ? (winner && name === winner ? "color:#20b26b;font-weight:700;" : "color:#e05252;font-weight:700;")
-          : "";
-        return `<div style="padding:5px 0;${colorStyle}">${escapeMatchText(name)}</div>`;
+          : isMe
+            ? "color:#ffe08a;font-weight:800;background:rgba(255,210,90,.14);padding:4px 9px;border:1px solid rgba(255,210,90,.45);border-radius:8px;display:inline-block;"
+            : "";
+        return `<div style="padding:5px 0;${colorStyle}">${escapeMatchText(name)}${isMe ? ' <span style="font-size:11px;">YOU</span>' : ""}</div>`;
       }).join("");
 
       const time = group.scheduledAt
