@@ -1,5 +1,6 @@
 const crypto = require("crypto");
 const { db } = require("./firebase");
+const { createMatch } = require("./gameEngine");
 
 const {
   createGroups,
@@ -188,6 +189,21 @@ async function assignTournamentPlayers(tournamentDate) {
   });
 
   const tournament = result.snapshot.val();
+
+  // Prepare every preliminary match as soon as assignments are finalized.
+  // The game scheduler still checks/repairs these records before match time.
+  if (tournament?.assignmentsCreatedAt && tournament.groups) {
+    for (const group of Object.values(tournament.groups)) {
+      try {
+        await createMatch(tournamentDate, group);
+      } catch (error) {
+        console.error(
+          "Unable to prepare match " + group.matchId + ":",
+          error.message
+        );
+      }
+    }
+  }
 
   if (tournament?.assignmentsCreatedAt) {
     console.log(
