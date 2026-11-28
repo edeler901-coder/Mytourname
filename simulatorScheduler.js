@@ -149,9 +149,9 @@ async function prepareDailyBatch() {
 
   const transaction = await batchRef.transaction(current => {
     if (current && current.tournamentDate === tournamentDate &&
-        current.version === 1) return current;
+        current.version === 2) return current;
     return {
-      version: 1,
+      version: 2,
       registrationDate,
       tournamentDate,
       dailyTarget: selectedIds.length,
@@ -302,7 +302,7 @@ async function processDailyBatch() {
       processing: 0,
       registrationOpen: true,
       updatedAt: Date.now(),
-      system: "daily_batch_v1"
+      system: "daily_batch_v2"
     });
 
     if (attempted) {
