@@ -236,6 +236,10 @@ tabContent.style.display = "none";
 document.querySelector(".app").appendChild(tabContent);
 
 function showTab(tab) {
+  if (tab !== "matches") {
+    stopMyMatchesRefresh();
+    stopSpectatorRefresh();
+  }
   if (tab !== "brackets" && bracketCountdownInterval) {
     clearInterval(bracketCountdownInterval);
     bracketCountdownInterval = null;
