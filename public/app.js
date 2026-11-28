@@ -698,8 +698,20 @@ async function loadMyMatch() {
           <p>Scheduled: ${escapeMatchText(scheduledTime)}</p>
           <p>Status: ${escapeMatchText(status)}</p>
           <p>Players: ${escapeMatchText(match.playerCount)}</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+            ${["board_selection","in_progress"].includes(String(match.status || "").toLowerCase())
+              ? '<button type="button" id="myMatchPlayBtn">PLAY MATCH</button>' : ""}
+            <button type="button" id="myMatchWatchBtn">WATCH LIVE</button>
+          </div>
         </article>
       `;
+      const playButton = document.getElementById("myMatchPlayBtn");
+      if (playButton) playButton.addEventListener("click", () => {
+        gameReturnTab = "matches";
+        openGameRoom();
+      });
+      const watchButton = document.getElementById("myMatchWatchBtn");
+      if (watchButton) watchButton.addEventListener("click", () => openSpectatorMatch(match.matchId));
     }
 
   } catch (error) {
