@@ -738,7 +738,7 @@ async function loadMyMatch() {
           <p>Players: ${escapeMatchText(match.playerCount)}</p>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
             ${["board_selection","in_progress"].includes(String(match.status || "").toLowerCase())
-              ? '<button type="button" id="myMatchPlayBtn">PLAY MATCH</button>' : ""}
+              ? `<button type="button" id="myMatchPlayBtn">${String(match.status).toLowerCase() === "board_selection" ? "PLAY — SELECT BOARD" : "PLAY MATCH"}</button>` : ""}
             <button type="button" id="myMatchWatchBtn">WATCH LIVE</button>
           </div>
         </article>
