@@ -397,7 +397,18 @@ async function startMatch(tournamentDate, matchId) {
   const result = await matchRef.transaction(match => {
     rejectionReason = null;
 
-    if (!match || match.status !== "board_selection") {
+    if (!match) {
+      rejectionReason = "Match not found.";
+      return;
+    }
+
+    // Another scheduler instance may already have started this match.
+    // Treat an already-started or completed match as a successful no-op.
+    if (match.status === "in_progress" || match.status === "completed") {
+      return match;
+    }
+
+    if (match.status !== "board_selection") {
       rejectionReason = "Match is not in board selection.";
       return;
     }
