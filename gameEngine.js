@@ -331,6 +331,8 @@ async function selectBoard(
   await initializeCatalog();
 
   const matchRef = getMatchRef(tournamentDate, matchId);
+  const before = await matchRef.once("value");
+  if (!before.exists()) throw new Error("Match not found.");
 
   let rejectionReason = null;
 
@@ -401,7 +403,9 @@ async function selectBoard(
     return match;
   });
 
-  if (!result.committed) {
+  const finalMatch = result.snapshot && result.snapshot.val();
+  if (!result.committed &&
+      Number(finalMatch?.boardSelection?.playerBoards?.[telegramId]) !== boardNumber) {
     throw new Error(
       rejectionReason || "Board selection failed. Try again."
     );
@@ -466,6 +470,8 @@ async function getPlayerCard(
 
 async function startMatch(tournamentDate, matchId) {
   const matchRef = getMatchRef(tournamentDate, matchId);
+  const before = await matchRef.once("value");
+  if (!before.exists()) throw new Error("Match not found.");
 
   let rejectionReason = null;
 
@@ -580,7 +586,9 @@ async function startMatch(tournamentDate, matchId) {
     return match;
   });
 
-  if (!result.committed) {
+  const finalMatch = result.snapshot && result.snapshot.val();
+  if (!result.committed &&
+      !["in_progress", "completed"].includes(finalMatch?.status)) {
     throw new Error(
       rejectionReason || "Unable to start match."
     );
@@ -598,6 +606,8 @@ async function startMatch(tournamentDate, matchId) {
 
 async function callNextNumber(tournamentDate, matchId) {
   const matchRef = getMatchRef(tournamentDate, matchId);
+  const before = await matchRef.once("value");
+  if (!before.exists()) throw new Error("Match not found.");
   let drawnNumber = null;
   let rejectionReason = null;
 
