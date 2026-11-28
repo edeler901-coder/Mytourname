@@ -99,8 +99,8 @@ async function createMatch(tournamentDate, group) {
 
   const result = await matchRef.transaction(current => {
     if (current && current.status !== "scheduled") {
-      // Never rewrite a match after selection or play has begun.
-      return current;
+      // Leave active and completed matches completely untouched.
+      return;
     }
 
     if (current) {
@@ -128,7 +128,7 @@ async function createMatch(tournamentDate, group) {
         selectionIsValid &&
         current.status === "scheduled";
 
-      if (scheduledRecordIsHealthy) return current;
+      if (scheduledRecordIsHealthy) return;
     }
 
     const match = current || {};
