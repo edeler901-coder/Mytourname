@@ -842,7 +842,13 @@ async function syncMatchStats(tournamentDate, matchId) {
     const accountPath = participant.isSimulator === true
       ? "simulators/" + playerId
       : "players/" + playerId;
-    await db.ref(accountPath).transaction(account => {
+    const accountRef = db.ref(accountPath);
+    const beforeAccount = await accountRef.once("value");
+    if (!beforeAccount.exists()) {
+      console.error("Match statistics account missing:", playerId, accountPath);
+      continue;
+    }
+    await accountRef.transaction(account => {
       if (!account) return;
       account.matchResults = account.matchResults || {};
       if (account.matchResults[matchId]) return account;
