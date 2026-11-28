@@ -426,9 +426,21 @@ async function showBrackets() {
       if (!stage) return `<div class="bracket-round">${title} · Awaiting qualification</div>`;
       const matches = (stage.matches || []).map(match => {
         const players = (match.players || []).map(player=>safe(player.name)).join(" vs ");
-        const status = safe(String(match.status||"scheduled").replaceAll("_"," ").toUpperCase());
+        const matchStatus = String(match.status || "scheduled").toLowerCase();
+        const status = safe(matchStatus.replaceAll("_"," ").toUpperCase());
         const result = match.winner ? " · Winner: "+safe(match.winner) : "";
-        return `<div class="bracket-group"><strong>MATCH ${safe(match.matchNumber||"")}</strong><span>${players||"Players pending"}</span><small>${status}${result}</small></div>`;
+        const isMyMatch = Boolean(myMatchId && match.matchId === myMatchId);
+        const canPlay = isMyMatch && ["board_selection", "in_progress"].includes(myMatchStatus);
+        const playLabel = canPlay
+          ? (myMatchStatus === "board_selection" ? "PLAY — SELECT BOARD" : "PLAY MATCH")
+          : matchStatus === "completed" ? "MATCH COMPLETED" : "WAIT FOR MATCH TIME";
+        return `<div class="bracket-group" data-bracket-match data-match-id="${safe(match.matchId || "")}">
+          <strong>MATCH ${safe(match.matchNumber||"")}</strong>
+          ${isMyMatch ? '<span style="color:#ffe08a;font-size:11px;font-weight:800;">YOUR MATCH</span>' : ""}
+          <span>${players||"Players pending"}</span>
+          <small class="bracket-match-status">${status}${result}</small>
+          ${isMyMatch ? `<button type="button" class="bracket-play-button" ${canPlay ? "" : "disabled"}>${playLabel}</button>` : ""}
+        </div>`;
       }).join("");
       return `<h3>${title}</h3><div class="bracket-grid">${matches||"<p>Matches pending</p>"}</div>`;
     }).join("");
@@ -453,6 +465,10 @@ async function showBrackets() {
       if (play) play.addEventListener("click", () => { gameReturnTab = "brackets"; openGameRoom(); });
     });
 
+    document.querySelectorAll(".bracket-play-button").forEach(button => {
+      button.addEventListener("click", () => { gameReturnTab = "brackets"; openGameRoom(); });
+    });
+
     updateGroupCountdowns();
 
     async function refreshOwnGroupPlayButton() {
@@ -465,23 +481,44 @@ async function showBrackets() {
         const current = await response.json();
         if (!current.assigned || !current.assignment.matchId) return;
 
-        const ownCard = Array.from(document.querySelectorAll("[data-group-card]"))
-          .find(card => card.dataset.matchId === current.assignment.matchId);
-        if (!ownCard) return;
-
-        const button = ownCard.querySelector(".group-play-button");
-        if (!button) return;
-
         const status = String(current.matchStatus || "scheduled").toLowerCase();
         const active = ["board_selection", "in_progress"].includes(status);
-        button.disabled = !active;
-        button.textContent = status === "board_selection"
-          ? "PLAY — SELECT BOARD"
-          : status === "in_progress"
-            ? "PLAY MATCH"
-            : "WAIT FOR MATCH TIME";
-        const note = ownCard.querySelector(".group-wait-note");
-        if (note) note.hidden = active;
+
+        const ownGroupCard = Array.from(document.querySelectorAll("[data-group-card]"))
+          .find(card => card.dataset.matchId === current.assignment.matchId);
+        if (ownGroupCard) {
+          const button = ownGroupCard.querySelector(".group-play-button");
+          if (button) {
+            button.disabled = !active;
+            button.textContent = status === "board_selection"
+              ? "PLAY — SELECT BOARD"
+              : status === "in_progress"
+                ? "PLAY MATCH"
+                : status === "completed"
+                  ? "MATCH COMPLETED"
+                  : "WAIT FOR MATCH TIME";
+          }
+          const note = ownGroupCard.querySelector(".group-wait-note");
+          if (note) note.hidden = active || status === "completed";
+        }
+
+        const ownBracketMatch = Array.from(document.querySelectorAll("[data-bracket-match]"))
+          .find(card => card.dataset.matchId === current.assignment.matchId);
+        if (ownBracketMatch) {
+          const button = ownBracketMatch.querySelector(".bracket-play-button");
+          if (button) {
+            button.disabled = !active;
+            button.textContent = status === "board_selection"
+              ? "PLAY — SELECT BOARD"
+              : status === "in_progress"
+                ? "PLAY MATCH"
+                : status === "completed"
+                  ? "MATCH COMPLETED"
+                  : "WAIT FOR MATCH TIME";
+          }
+          const statusLabel = ownBracketMatch.querySelector(".bracket-match-status");
+          if (statusLabel) statusLabel.textContent = status.replaceAll("_", " ").toUpperCase();
+        }
       } catch (error) {
         console.error("Group play status refresh error:", error);
       }
