@@ -113,6 +113,7 @@ function updateTournamentStats(settings) {
   const firstPrizeElement = document.getElementById("firstPrizeAmount");
   const secondPrizeElement = document.getElementById("secondPrizeAmount");
   const thirdPrizeElement = document.getElementById("thirdPrizeAmount");
+  const housePrizeElement = document.getElementById("housePrizeAmount");
 
   if (firstPrizeElement) {
     firstPrizeElement.textContent = formatPrizeAmount(totalPrizePool * 0.50);
@@ -122,6 +123,9 @@ function updateTournamentStats(settings) {
   }
   if (thirdPrizeElement) {
     thirdPrizeElement.textContent = formatPrizeAmount(totalPrizePool * 0.10);
+  }
+  if (housePrizeElement) {
+    housePrizeElement.textContent = formatPrizeAmount(totalPrizePool * 0.10);
   }
 }
 
