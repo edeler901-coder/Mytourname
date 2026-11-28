@@ -428,41 +428,33 @@ function getCurrentTournamentDate() {
 
 async function getPlayerMatch(telegramId) {
   const tournamentDate = getCurrentTournamentDate();
+  const playerId = String(telegramId);
 
-  const snapshot = await db
-    .ref(`tournaments/${tournamentDate}`)
+  // Read only this player's assignment instead of downloading the full
+  // tournament (groups, brackets, registrations, and player records).
+  const assignmentSnapshot = await db
+    .ref(`tournaments/${tournamentDate}/playerAssignments/${playerId}`)
     .once("value");
 
-  const tournament = snapshot.val() || {};
-  const assignmentSnapshot = await db.ref(
-    "tournaments/" + tournamentDate + "/playerAssignments/" + String(telegramId)
-  ).once("value");
   const assignment = assignmentSnapshot.val();
 
-  const preliminaryMatches = Object.values(tournament.groups || {});
-  const knockoutMatches = Object.values(tournament.bracket?.rounds || {})
-    .flatMap(stage => Object.values(stage.matches || {}));
-  const allMatches = [...knockoutMatches, ...preliminaryMatches];
-
-  // The assignment record is updated at every advancement, so prefer its
-  // matchId rather than accidentally returning an earlier completed match.
-  let group = assignment
-    ? allMatches.find(item => item && item.matchId === assignment.matchId)
-    : null;
-
-  if (!group) {
-    group = allMatches.find(item =>
-      item &&
-      item.matchId &&
-      Array.isArray(item.players) &&
-      item.players.some(
-        player => String(player.telegramId) === String(telegramId)
-      )
-    );
+  if (!assignment || !assignment.matchId) {
+    throw new Error("Your match assignment was not found.");
   }
 
-  if (!group) {
-    throw new Error("Your match assignment was not found.");
+  // The assignment is updated whenever the player advances to a new round.
+  // Match state is stored separately under /matches/{matchId}.
+  const matchSnapshot = await db
+    .ref(`tournaments/${tournamentDate}/matches/${assignment.matchId}`)
+    .once("value");
+
+  const group = matchSnapshot.val();
+
+  if (!group || !Array.isArray(group.players) ||
+      !group.players.some(player =>
+        String(player.telegramId) === playerId
+      )) {
+    throw new Error("Your assigned match could not be found.");
   }
 
   return { tournamentDate, group };
