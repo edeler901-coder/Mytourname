@@ -917,6 +917,14 @@ async function refreshGameRoom() {
 
   } catch (error) {
     console.error("Game room refresh error:", error);
+    const selectionScreen = document.getElementById("selectionScreen");
+    const liveScreen = document.getElementById("liveGameScreen");
+    if (selectionScreen && liveScreen) {
+      selectionScreen.hidden = false;
+      liveScreen.hidden = true;
+      document.getElementById("selectionMessage").textContent = error.message || "Unable to load your match. Please refresh.";
+      document.getElementById("selectionTimer").textContent = "WAITING";
+    }
   }
 }
 
