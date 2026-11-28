@@ -41,23 +41,6 @@ function getAddisDate() {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
-async function earlierMatchesAreComplete(tournamentDate, group, tournament) {
-  const scheduledAt = new Date(group.scheduledAt).getTime();
-  if (!Number.isFinite(scheduledAt)) return false;
-  const sameStage = group.groupNumber !== undefined && group.groupNumber !== null
-    ? Object.values(tournament.groups || {})
-    : Object.values(tournament.bracket?.rounds?.[group.roundKey]?.matches || {});
-  const earlier = sameStage.filter(entry => {
-    const time = new Date(entry?.scheduledAt).getTime();
-    return entry?.matchId && Number.isFinite(time) && time < scheduledAt;
-  });
-  for (const entry of earlier) {
-    const snapshot = await db.ref("tournaments/" + tournamentDate + "/matches/" + entry.matchId).once("value");
-    const match = snapshot.val();
-    if (!match || match.status !== "completed" || !match.winner) return false;
-  }
-  return true;
-}
 async function processScheduledMatches() {
   if (schedulerRunning) return;
 
@@ -122,10 +105,7 @@ async function processScheduledMatches() {
           continue;
         }
 
-        // Later time slots wait for all earlier matches in this round.
-        const earlierComplete = await earlierMatchesAreComplete(tournamentDate, group, tournament);
-        if (!earlierComplete) continue;
-
+        // Every match opens independently at its own scheduled time.
         // Open the 100-second board selection window.
         const opened = await openBoardSelection(
           tournamentDate,
