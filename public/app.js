@@ -610,7 +610,7 @@ async function loadMyMatch() {
       <h2>YOUR MATCH</h2>
 
       <div class="tournament-card">
-        <p>Player: ${safe(result.playerName || "Player")}</p>
+        <p>Player: ${String(result.playerName || "Player").replace(/[&<>"']/g, char => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", "\"":"&quot;", "'":"&#39;" })[char])}</p>
         <p>${match.roundLabel || ("GROUP " + match.groupNumber)}</p>
         <h2>Match ${match.matchId}</h2>
         <p>Scheduled time: ${matchTime}</p>
