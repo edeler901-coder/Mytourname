@@ -236,6 +236,7 @@ tabContent.style.display = "none";
 document.querySelector(".app").appendChild(tabContent);
 
 function showTab(tab) {
+  if (tab !== "matches") stopMyMatchesRefresh();
   if (tab !== "matches") {
     stopMyMatchesRefresh();
     stopSpectatorRefresh();
@@ -646,7 +647,6 @@ function stopSpectatorRefresh() {
 
 async function loadMyMatch() {
   stopSpectatorRefresh();
-  stopMyMatchesRefresh();
 
   if (!tg || !tg.initData) {
     tabContent.innerHTML = `
@@ -717,6 +717,14 @@ async function loadMyMatch() {
   } catch (error) {
     console.error("My matches error:", error);
     tabContent.innerHTML = `<h2>MY MATCHES</h2><p>${escapeMatchText(error.message)}</p>`;
+  }
+
+  if (!myMatchesRefreshInterval) {
+    myMatchesRefreshInterval = setInterval(() => {
+      if (document.querySelector('.bottom-nav button[data-tab="matches"].active')) {
+        loadMyMatch();
+      }
+    }, 5000);
   }
 }
 
