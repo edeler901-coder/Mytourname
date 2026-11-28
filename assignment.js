@@ -75,7 +75,9 @@ async function assignTournamentPlayers(tournamentDate) {
   await tournamentRef.once("value");
 
   const result = await tournamentRef.transaction((current) => {
-    if (!current) return;
+    // Returning undefined aborts immediately. Return null so RTDB can
+    // retry the transaction against the server value if the local value
+    // was initially unavailable; a genuinely missing record remains null.
 
     // A completed or already-attempted tournament must never be assigned twice.
     if (current.assignmentsCreatedAt || current.assignmentAttemptedAt) {
