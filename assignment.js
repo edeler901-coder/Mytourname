@@ -105,7 +105,11 @@ async function assignTournamentPlayers(tournamentDate) {
         telegramId: String(id),
         registeredAt: registration.registeredAt || null,
         isSimulator: registration.isSimulator === true,
-        displayName: registration.displayName || registration.username || null
+        displayName: registration.displayName ||
+          (registration.username
+            ? "@" + String(registration.username).replace(/^@/, "")
+            : registration.firstName || registration.first_name || null),
+        username: registration.username || null
       }));
 
     const updated = JSON.parse(JSON.stringify(current));
