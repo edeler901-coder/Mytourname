@@ -509,6 +509,26 @@ async function showBrackets() {
                   ? "MATCH COMPLETED"
                   : "WAIT FOR MATCH TIME";
           }
+
+          const statusLabel = ownGroupCard.querySelector(".group-status");
+          if (statusLabel) {
+            statusLabel.textContent = status.replaceAll("_", " ").toUpperCase();
+          }
+
+          const countdown = ownGroupCard.querySelector("[data-group-countdown]");
+          if (countdown) {
+            countdown.dataset.status = status;
+            if (active) {
+              countdown.textContent = status === "board_selection" ? "BOARD SELECTION OPEN" : "LIVE NOW";
+            } else if (status === "completed") {
+              countdown.textContent = "COMPLETED";
+            }
+          }
+
+          ownGroupCard.classList.toggle("match-active", active);
+          ownGroupCard.classList.toggle("match-live", status === "in_progress");
+          ownGroupCard.classList.toggle("match-completed", status === "completed");
+
           const note = ownGroupCard.querySelector(".group-wait-note");
           if (note) note.hidden = active || status === "completed";
         }
