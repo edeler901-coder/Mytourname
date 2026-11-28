@@ -556,88 +556,241 @@ async function loadAssignment() {
 
 let gameRoomPoll = null;
 
+let myMatchesRefreshInterval = null;
+let spectatorRefreshInterval = null;
+let activeSpectatorMatchId = null;
+
+function escapeMatchText(value) {
+  return String(value == null ? "" : value).replace(/[&<>"']/g, char => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
+  })[char]);
+}
+
+function stopMyMatchesRefresh() {
+  if (myMatchesRefreshInterval) {
+    clearInterval(myMatchesRefreshInterval);
+    myMatchesRefreshInterval = null;
+  }
+}
+
+function stopSpectatorRefresh() {
+  if (spectatorRefreshInterval) {
+    clearInterval(spectatorRefreshInterval);
+    spectatorRefreshInterval = null;
+  }
+  activeSpectatorMatchId = null;
+}
+
 async function loadMyMatch() {
+  stopSpectatorRefresh();
+  stopMyMatchesRefresh();
+
   if (!tg || !tg.initData) {
     tabContent.innerHTML = `
       <h2>MY MATCHES</h2>
-      <p>Open Bingo Champions through Telegram to view your match.</p>
+      <p>Open Bingo Champions through Telegram to view matches.</p>
     `;
     return;
   }
 
-  tabContent.innerHTML = `
-    <h2>MY MATCHES</h2>
-    <p>Loading your match...</p>
-  `;
+  tabContent.innerHTML = "<h2>MY MATCHES</h2><p>Loading matches...</p>";
 
   try {
-    const response = await fetch(`${API_URL}/api/player/match`, {
-      headers: {
-        "X-Telegram-Init-Data": tg.initData
-      }
-    });
+    const headers = { "X-Telegram-Init-Data": tg.initData };
+    const [ownResponse, bracketsResponse] = await Promise.all([
+      fetch(`${API_URL}/api/player/match`, { headers }),
+      fetch(`${API_URL}/api/tournament/brackets`)
+    ]);
 
-    const result = await response.json();
+    const ownResult = await ownResponse.json();
+    const brackets = await bracketsResponse.json();
 
-    if (!response.ok) {
-      throw new Error(result.error || "Could not load your match.");
+    if (!ownResponse.ok) {
+      throw new Error(ownResult.error || "Could not load your match.");
+    }
+    if (!bracketsResponse.ok) {
+      throw new Error(brackets.error || "Could not load tournament matches.");
     }
 
-    if (!result.ready) {
-      tabContent.innerHTML = `
-        <h2>MY MATCHES</h2>
-        <p>${result.message || "Your match is not available yet."}</p>
+    const ownMatchId = ownResult.ready && ownResult.match
+      ? String(ownResult.match.matchId)
+      : "";
+
+    const ownMatchHtml = ownResult.ready && ownResult.match ? (() => {
+      const match = ownResult.match;
+      const matchTime = match.scheduledAt
+        ? new Date(match.scheduledAt).toLocaleTimeString("en-GB", {
+            timeZone: "Africa/Addis_Ababa", hour: "2-digit", minute: "2-digit"
+          })
+        : "Schedule pending";
+      const canPlay = ["board_selection", "in_progress"].includes(match.status);
+      const completed = match.status === "completed";
+      return `
+        <div class="tournament-card" style="margin-bottom:18px;">
+          <p><strong>YOUR MATCH</strong></p>
+          <p>${escapeMatchText(ownResult.playerName || "Player")}</p>
+          <h3>Match ${escapeMatchText(match.matchId)}</h3>
+          <p>Scheduled time: ${escapeMatchText(matchTime)}</p>
+          <p>Status: ${escapeMatchText(String(match.status || "scheduled").replaceAll("_", " ").toUpperCase())}</p>
+          <p>Players: ${escapeMatchText(match.playerCount)}</p>
+          <button id="enterMatchBtn" ${canPlay ? "" : "disabled"} style="width:100%;margin-top:12px;">
+            ${canPlay ? (match.status === "board_selection" ? "PLAY — SELECT BOARD" : "PLAY MATCH") : (completed ? "MATCH COMPLETED" : "WAIT FOR MATCH TIME")}
+          </button>
+        </div>
       `;
-      return;
-    }
+    })() : `<p>${escapeMatchText(ownResult.message || "Your match assignment is not available yet.")}</p>`;
 
-    const match = result.match;
+    const groups = Array.isArray(brackets.groups) ? brackets.groups : [];
+    const matchCards = groups.map(group => {
+      const matchId = String(group.matchId || "");
+      const status = String(group.status || "scheduled").toLowerCase();
+      const isOwnMatch = Boolean(ownMatchId && matchId === ownMatchId);
+      const isLive = status === "in_progress";
+      const isCompleted = status === "completed";
+      const winner = String(group.winner || "");
+      const playersHtml = (group.players || []).map(player => {
+        const name = String(player.name || "Player");
+        const colorStyle = isCompleted
+          ? (winner && name === winner ? "color:#20b26b;font-weight:700;" : "color:#e05252;font-weight:700;")
+          : "";
+        return `<div style="padding:5px 0;${colorStyle}">${escapeMatchText(name)}</div>`;
+      }).join("");
 
-    const matchTime = new Date(match.scheduledAt)
-      .toLocaleTimeString("en-GB", {
-        timeZone: "Africa/Addis_Ababa",
-        hour: "2-digit",
-        minute: "2-digit"
-      });
+      const time = group.scheduledAt
+        ? new Date(group.scheduledAt).toLocaleTimeString("en-GB", {
+            timeZone: "Africa/Addis_Ababa", hour: "2-digit", minute: "2-digit"
+          })
+        : "Schedule pending";
 
-    const canEnter = [
-      "board_selection",
-      "in_progress",
-      "completed"
-    ].includes(match.status);
+      let action = "";
+      if (isLive && !isOwnMatch) {
+        action = `<button type="button" class="watch-live-match-btn" data-match-id="${escapeMatchText(matchId)}" style="width:100%;margin-top:10px;">WATCH LIVE</button>`;
+      } else if (isCompleted) {
+        action = `<p style="margin-top:10px;font-weight:700;color:#999;">MATCH COMPLETED</p>`;
+      } else if (isOwnMatch) {
+        action = `<p style="margin-top:10px;color:#b9a5d2;">This is your match — use PLAY above.</p>`;
+      }
 
-    tabContent.innerHTML = `
-      <h2>YOUR MATCH</h2>
-
-      <div class="tournament-card">
-        <p>Player: ${String(result.playerName || "Player").replace(/[&<>"']/g, char => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", "\"":"&quot;", "'":"&#39;" })[char])}</p>
-        <p>${match.roundLabel || ("GROUP " + match.groupNumber)}</p>
-        <h2>Match ${match.matchId}</h2>
-        <p>Scheduled time: ${matchTime}</p>
-        <p>Status: ${match.status.replaceAll("_", " ").toUpperCase()}</p>
-        <p>Players: ${match.playerCount}</p>
-
-        <button id="enterMatchBtn"
-          ${canEnter ? "" : "disabled"}
-          style="width:100%;margin-top:15px;">
-          ${canEnter ? "PLAY MATCH" : "WAIT FOR MATCH TIME"}
-        </button>
-      </div>
-    `;
-
-    const enterButton = document.getElementById("enterMatchBtn");
-
-    if (canEnter) {
-      enterButton.addEventListener("click", openGameRoom);
-    }
-
-  } catch (error) {
-    console.error("My match error:", error);
+      return `
+        <article class="tournament-card" style="margin-bottom:12px;">
+          <h3>Match #${escapeMatchText(group.groupNumber || "")}</h3>
+          <p>${escapeMatchText(time)} · ${escapeMatchText(status.replaceAll("_", " ").toUpperCase())}</p>
+          <div>${playersHtml || '<p>Players pending</p>'}</div>
+          ${isCompleted && winner ? `<p style="color:#20b26b;font-weight:700;">Winner: ${escapeMatchText(winner)}</p>` : ""}
+          ${action}
+        </article>
+      `;
+    }).join("");
 
     tabContent.innerHTML = `
       <h2>MY MATCHES</h2>
-      <p>${error.message}</p>
+      ${ownMatchHtml}
+      <h3>ALL MATCHES</h3>
+      ${matchCards || "<p>No matches available yet.</p>"}
     `;
+
+    const enterButton = document.getElementById("enterMatchBtn");
+    if (enterButton && ownResult.ready && ["board_selection", "in_progress"].includes(ownResult.match.status)) {
+      enterButton.addEventListener("click", openGameRoom);
+    }
+
+    tabContent.querySelectorAll(".watch-live-match-btn").forEach(button => {
+      button.addEventListener("click", () => openSpectatorMatch(button.dataset.matchId));
+    });
+
+    myMatchesRefreshInterval = setInterval(() => {
+      if (!activeSpectatorMatchId && tabContent.style.display !== "none") {
+        loadMyMatch();
+      }
+    }, 5000);
+  } catch (error) {
+    console.error("My matches error:", error);
+    tabContent.innerHTML = `<h2>MY MATCHES</h2><p>${escapeMatchText(error.message)}</p>`;
+  }
+}
+
+async function openSpectatorMatch(matchId) {
+  stopMyMatchesRefresh();
+  stopSpectatorRefresh();
+  activeSpectatorMatchId = String(matchId);
+
+  tabContent.innerHTML = `
+    <h2>WATCH LIVE</h2>
+    <button type="button" id="backToMatchesBtn" style="margin-bottom:14px;">BACK TO MATCHES</button>
+    <div class="tournament-card">
+      <h3>Match ${escapeMatchText(matchId)}</h3>
+      <p id="spectatorStatus">Connecting to live match...</p>
+      <p>Players: <strong id="spectatorPlayerCount">—</strong></p>
+      <div id="spectatorPlayers"></div>
+      <h3>Latest Call: <span id="spectatorLatestCall">—</span></h3>
+      <p>Numbers called: <strong id="spectatorCallsCount">0</strong></p>
+      <div id="spectatorCalledNumbers" style="display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:5px;"></div>
+      <p id="spectatorWinner" style="font-weight:700;"></p>
+    </div>
+  `;
+
+  document.getElementById("backToMatchesBtn").addEventListener("click", loadMyMatch);
+  await refreshSpectatorMatch();
+  if (activeSpectatorMatchId) {
+    spectatorRefreshInterval = setInterval(refreshSpectatorMatch, 1000);
+  }
+}
+
+async function refreshSpectatorMatch() {
+  const matchId = activeSpectatorMatchId;
+  if (!matchId) return;
+
+  try {
+    const response = await fetch(`${API_URL}/api/tournament/matches/${encodeURIComponent(matchId)}/live`);
+    const result = await response.json();
+    if (!response.ok || !result.success) {
+      throw new Error(result.error || "Live match is unavailable.");
+    }
+
+    const match = result.match;
+    const statusElement = document.getElementById("spectatorStatus");
+    if (!statusElement) return;
+
+    statusElement.textContent = String(match.status || "").replaceAll("_", " ").toUpperCase();
+    document.getElementById("spectatorPlayerCount").textContent = match.playerCount || 0;
+    document.getElementById("spectatorCallsCount").textContent = (match.drawnNumbers || []).length;
+    const last = match.lastCalledNumber;
+    document.getElementById("spectatorLatestCall").textContent =
+      last ? `${last.letter}-${last.number}` : "—";
+
+    const playersElement = document.getElementById("spectatorPlayers");
+    playersElement.innerHTML = (match.players || []).map(player =>
+      `<div style="padding:5px 0;">${escapeMatchText(player.name)}</div>`
+    ).join("");
+
+    const called = new Set(match.drawnNumbers || []);
+    const numbersElement = document.getElementById("spectatorCalledNumbers");
+    numbersElement.innerHTML = "";
+    for (let number = 1; number <= 75; number++) {
+      const cell = document.createElement("div");
+      cell.textContent = number;
+      cell.style.cssText = "text-align:center;padding:6px 2px;border-radius:5px;background:" +
+        (called.has(number) ? "#20b26b" : "rgba(255,255,255,.08)") +
+        ";color:#fff;font-size:12px;";
+      numbersElement.appendChild(cell);
+    }
+
+    const winnerElement = document.getElementById("spectatorWinner");
+    if (match.winner) {
+      winnerElement.textContent = "Winner: " + match.winner.name;
+      winnerElement.style.color = "#20b26b";
+    } else {
+      winnerElement.textContent = "";
+    }
+
+    if (match.status === "completed") {
+      statusElement.textContent = "MATCH COMPLETED";
+      stopSpectatorRefresh();
+    }
+  } catch (error) {
+    console.error("Spectator match refresh error:", error);
+    const statusElement = document.getElementById("spectatorStatus");
+    if (statusElement) statusElement.textContent = error.message;
   }
 }
 
