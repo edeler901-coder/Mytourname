@@ -207,39 +207,50 @@ async function createMatch(tournamentDate, group) {
 
 async function openBoardSelection(tournamentDate, matchId) {
   const matchRef = getMatchRef(tournamentDate, matchId);
+  const before = await matchRef.once("value");
+  if (!before.exists()) throw new Error("Match record is missing before board selection.");
 
+  let rejectionReason = null;
   const result = await matchRef.transaction(match => {
-    if (!match || match.status !== "scheduled") {
+    rejectionReason = null;
+    if (!match) {
+      rejectionReason = "match_missing_in_transaction";
       return;
     }
-
+    if (match.status !== "scheduled") {
+      rejectionReason = "status_" + String(match.status || "unknown");
+      return;
+    }
     const scheduledTime = new Date(match.scheduledAt).getTime();
-
-    if (!Number.isFinite(scheduledTime) || Date.now() < scheduledTime) {
+    if (!Number.isFinite(scheduledTime)) {
+      rejectionReason = "invalid_scheduledAt";
       return;
     }
-
+    if (Date.now() < scheduledTime) {
+      rejectionReason = "not_due_yet";
+      return;
+    }
     match.status = "board_selection";
-
-    // Start the full selection window when the server actually opens it.
-    // Using scheduledTime here can make the window expire before players see it
-    // if the scheduler runs late or the server restarts after the match time.
     match.selectionStartedAt = Date.now();
     match.selectionEndsAt = match.selectionStartedAt + BOARD_SELECTION_MS;
-
     match.boardSelection = match.boardSelection || {
-      selectedBoards: {},
-      playerBoards: {}
+      selectedBoards: {}, playerBoards: {}
     };
-
     return match;
   });
 
-  if (result.committed) {
-    console.log(`Board selection opened: ${matchId}`);
+  const saved = result.snapshot && result.snapshot.val();
+  if (saved && ["board_selection", "in_progress", "completed"].includes(saved.status)) {
+    if (result.committed) console.log("Board selection opened: " + matchId);
+    return true;
   }
-
-  return result.committed;
+  if (!result.committed && rejectionReason !== "not_due_yet") {
+    console.error("Board selection transaction aborted:", {
+      matchId, reason: rejectionReason || "unknown_abort",
+      status: saved && saved.status
+    });
+  }
+  return false;
 }
 
 // =====================================
