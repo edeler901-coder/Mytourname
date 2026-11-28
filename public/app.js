@@ -693,9 +693,6 @@ async function loadMyMatch() {
       `;
     }
 
-    myMatchesRefreshInterval = setInterval(() => {
-      if (tabContent.style.display !== "none") loadMyMatch();
-    }, 5000);
   } catch (error) {
     console.error("My matches error:", error);
     tabContent.innerHTML = `<h2>MY MATCHES</h2><p>${escapeMatchText(error.message)}</p>`;
