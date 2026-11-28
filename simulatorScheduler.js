@@ -76,7 +76,7 @@ async function prepareDailyBatch() {
   const existingBatchSnapshot = await batchRef.once("value");
   const existingBatch = existingBatchSnapshot.val();
   if (existingBatch && existingBatch.tournamentDate === tournamentDate &&
-      existingBatch.version === 1) return existingBatch;
+      existingBatch.version === 2) return existingBatch;
 
   const tournament = await getOpenTournament(tournamentDate);
   if (!tournament) return null;
