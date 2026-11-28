@@ -59,7 +59,7 @@ async function processScheduledMatches() {
     const tournament = tournamentSnapshot.val();
 
     if (
-      tournament.status !== "assigned" ||
+      !["assigned", "completed"].includes(tournament.status) ||
       !tournament.groups ||
       !tournament.assignmentsCreatedAt
     ) {
