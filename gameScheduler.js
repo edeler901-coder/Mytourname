@@ -41,6 +41,23 @@ function getAddisDate() {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
+async function earlierMatchesAreComplete(tournamentDate, group, tournament) {
+  const scheduledAt = new Date(group.scheduledAt).getTime();
+  if (!Number.isFinite(scheduledAt)) return false;
+  const sameStage = group.groupNumber !== undefined && group.groupNumber !== null
+    ? Object.values(tournament.groups || {})
+    : Object.values(tournament.bracket?.rounds?.[group.roundKey]?.matches || {});
+  const earlier = sameStage.filter(entry => {
+    const time = new Date(entry?.scheduledAt).getTime();
+    return entry?.matchId && Number.isFinite(time) && time < scheduledAt;
+  });
+  for (const entry of earlier) {
+    const snapshot = await db.ref("tournaments/" + tournamentDate + "/matches/" + entry.matchId).once("value");
+    const match = snapshot.val();
+    if (!match || match.status !== "completed" || !match.winner) return false;
+  }
+  return true;
+}
 async function processScheduledMatches() {
   if (schedulerRunning) return;
 
@@ -110,8 +127,12 @@ async function processScheduledMatches() {
           continue;
         }
 
+        // Later time slots wait for all earlier matches in this round.
+        const earlierComplete = await earlierMatchesAreComplete(tournamentDate, group, tournament);
+        if (!earlierComplete) continue;
+
         // Open the 100-second board selection window.
-        await openBoardSelection(
+        const opened = await openBoardSelection(
           tournamentDate,
           group.matchId
         );
@@ -121,7 +142,14 @@ async function processScheduledMatches() {
           group.matchId
         );
 
-        if (!state) continue;
+        if (!state) {
+          console.error(matchLabel + ": match record missing after open attempt.");
+          continue;
+        }
+        if (state.status === "scheduled") {
+          console.error(matchLabel + ": board selection did not open. scheduledAt=" + state.scheduledAt + ", serverTime=" + new Date().toISOString() + ", openCommitted=" + opened);
+          continue;
+        }
 
         if (state.status === "board_selection") {
           // Give every simulator its own persistent random selection time,
