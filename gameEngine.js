@@ -827,6 +827,40 @@ async function claimWinner(
   return result.snapshot.val().winner;
 }
 
+// Apply match statistics idempotently. The scheduler retries this for
+// completed matches so a process restart cannot permanently lose the update.
+async function syncMatchStats(tournamentDate, matchId) {
+  const snapshot = await getMatchRef(tournamentDate, matchId).once("value");
+  const match = snapshot.val();
+  if (!match || match.status !== "completed" || !match.winner ||
+      !Array.isArray(match.players)) return false;
+
+  const winnerId = String(match.winner.telegramId);
+  for (const participant of match.players) {
+    const playerId = String(participant.telegramId || "");
+    if (!playerId) continue;
+    const accountPath = participant.isSimulator === true
+      ? "simulators/" + playerId
+      : "players/" + playerId;
+    await db.ref(accountPath).transaction(account => {
+      if (!account) return;
+      account.matchResults = account.matchResults || {};
+      if (account.matchResults[matchId]) return account;
+      const won = playerId === winnerId;
+      account.gamesPlayed = Number(account.gamesPlayed || 0) + 1;
+      if (won) account.gamesWon = Number(account.gamesWon || 0) + 1;
+      account.matchResults[matchId] = {
+        tournamentDate,
+        matchId,
+        result: won ? "won" : "played",
+        completedAt: Number(match.completedAt || match.winner.claimedAt || Date.now())
+      };
+      return account;
+    });
+  }
+  return true;
+}
+
 // =====================================
 // GET PUBLIC MATCH STATE
 // =====================================
@@ -888,6 +922,7 @@ module.exports = {
   hasWinningPattern,
   verifyBingo,
   claimWinner,
+  syncMatchStats,
 
   getMatchState
 };
