@@ -349,12 +349,23 @@ async function selectBoard(
   const before = await matchRef.once("value");
   if (!before.exists()) throw new Error("Match not found.");
 
+  // The Admin SDK can initially pass null to a transaction callback even
+  // after the preceding server read confirmed that this match exists.
+  // Use the confirmed read as the initial candidate; RTDB retries the
+  // transaction with the current server value if the record has changed.
+  const previouslyReadMatch = before.val();
+  if (!previouslyReadMatch || previouslyReadMatch.matchId !== matchId) {
+    throw new Error("Match record is invalid.");
+  }
+
   let rejectionReason = null;
 
-  const result = await matchRef.transaction(match => {
+  const result = await matchRef.transaction(currentMatch => {
     rejectionReason = null;
 
-    if (!match) {
+    const match = currentMatch || previouslyReadMatch;
+
+    if (!match || match.matchId !== matchId) {
       rejectionReason = "Match not found.";
       return;
     }
