@@ -383,7 +383,7 @@ async function showBrackets() {
             <article class="group-card" data-group-card data-match-id="${safe(group.matchId || "")}">
               <button type="button" class="group-card-toggle" aria-expanded="false">
                 <span class="group-card-top">
-                  <strong>Match #${safe(matchLabel)}</strong>
+                  <strong>Match #${safe(matchLabel)}</strong>${isMyGroup ? '<span style="color:#ffe08a;font-size:11px;font-weight:800;margin-left:8px;">YOUR MATCH</span>' : ""}
                   <span class="group-card-time">
                     <span class="group-clock-icon" aria-hidden="true">◷</span>
                     <span class="group-scheduled-date">${safe(scheduledDate)}</span>
@@ -450,7 +450,7 @@ async function showBrackets() {
         card.classList.toggle("expanded", !expanded);
       });
       const play = card.querySelector(".group-play-button");
-      if (play) play.addEventListener("click", openGameRoom);
+      if (play) play.addEventListener("click", () => { gameReturnTab = "brackets"; openGameRoom(); });
     });
 
     updateGroupCountdowns();
@@ -571,6 +571,7 @@ async function loadAssignment() {
 // ===================================
 
 let gameRoomPoll = null;
+let gameReturnTab = "brackets";
 
 let myMatchesRefreshInterval = null;
 let spectatorRefreshInterval = null;
@@ -1032,8 +1033,7 @@ function leaveGameRoom() {
   room.hidden = true;
   document.querySelector(".app").classList.remove("game-active");
 
-  tabContent.style.display = "block";
-  loadMyMatch();
+  showTab(gameReturnTab);
 }
 
 document.getElementById("bingoBtn")
