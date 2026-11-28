@@ -814,7 +814,7 @@ async function openGameRoom() {
 
   await refreshGameRoom();
 
-  gameRoomPoll = setInterval(refreshGameRoom, 1000);
+  gameRoomPoll = setInterval(refreshGameRoom, 2000);
 }
 
 // ===================================
