@@ -218,10 +218,20 @@ async function registerPlayerForTournament(playerId, tournament, options = {}) {
     throw new Error("Registration transaction did not complete. No entry fee was charged.");
   }
   const alreadyRegistered = registration.registrationToken !== token;
-  const listed = await listRef.transaction(existing => existing || ({
-    telegramId:id, tournamentId, entryFee:registration.entryFee,
-    registeredAt:registration.registeredAt, status:"registered"
-  }));
+  const listed = await listRef.transaction(existing => {
+    const entry = existing || {
+      telegramId:id, tournamentId, entryFee:registration.entryFee,
+      registeredAt:registration.registeredAt, status:"registered"
+    };
+    // Refresh public display fields from Telegram's verified initData.
+    if (options.username) {
+      entry.username = options.username;
+      entry.displayName = options.displayName || "@" + options.username.replace(/^@/, "");
+    } else if (!entry.displayName && options.firstName) {
+      entry.displayName = options.firstName;
+    }
+    return entry;
+  });
   if (!listed.snapshot.val() || listed.snapshot.val().status !== "registered") {
     throw new Error("Player payment is saved; tournament registration recovery is required.");
   }
@@ -283,9 +293,16 @@ router.post("/register", requireTelegramAuth, async (req, res) => {
 
     const tournament = tournamentSnapshot.val();
 
+    const telegramUsername = String(req.telegramUser.username || "").trim();
+    const telegramFirstName = String(req.telegramUser.first_name || "").trim();
+    const displayName = telegramUsername
+      ? "@" + telegramUsername.replace(/^@/, "")
+      : telegramFirstName || "Player";
+
     const result = await registerPlayerForTournament(
       req.telegramUser.id,
-      tournament
+      tournament,
+      { username: telegramUsername, firstName: telegramFirstName, displayName }
     );
 
     return res.json({
