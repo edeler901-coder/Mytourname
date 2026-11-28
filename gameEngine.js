@@ -103,6 +103,34 @@ async function createMatch(tournamentDate, group) {
       return current;
     }
 
+    if (current) {
+      const poolIsValid =
+        Array.isArray(current.numberPool) &&
+        current.numberPool.length === TOTAL_NUMBERS &&
+        new Set(current.numberPool).size === TOTAL_NUMBERS &&
+        current.numberPool.every(number =>
+          Number.isInteger(number) && number >= 1 && number <= TOTAL_NUMBERS
+        );
+      const selectionIsValid =
+        current.boardSelection &&
+        current.boardSelection.selectedBoards &&
+        current.boardSelection.playerBoards;
+
+      const scheduledRecordIsHealthy =
+        current.matchId === group.matchId &&
+        current.scheduledAt === group.scheduledAt &&
+        JSON.stringify(current.players) === JSON.stringify(group.players) &&
+        Array.isArray(current.drawnNumbers) &&
+        current.drawnNumbers.length === 0 &&
+        poolIsValid &&
+        Number(current.remainingNumbers) === TOTAL_NUMBERS &&
+        current.lastCalledNumber == null &&
+        selectionIsValid &&
+        current.status === "scheduled";
+
+      if (scheduledRecordIsHealthy) return current;
+    }
+
     const match = current || {};
     const validNumberPool =
       Array.isArray(match.numberPool) &&
