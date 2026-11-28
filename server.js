@@ -245,6 +245,84 @@ app.get("/api/tournament/brackets", async (req, res) => {
   }
 });
 
+// Public, read-only live match state for spectators.
+// Match IDs are resolved against the current tournament before any state is returned.
+app.get("/api/tournament/matches/:matchId/live", async (req, res) => {
+  try {
+    const matchId = String(req.params.matchId || "");
+    if (!matchId || matchId.length > 200) {
+      return res.status(400).json({ success: false, error: "Invalid match ID." });
+    }
+
+    const tournamentDate = getCurrentTournamentDate();
+    const tournamentSnapshot = await db
+      .ref("tournaments/" + tournamentDate)
+      .once("value");
+    const tournament = tournamentSnapshot.val();
+
+    if (!tournament) {
+      return res.status(404).json({ success: false, error: "Tournament not found." });
+    }
+
+    const preliminaryMatches = Object.values(tournament.groups || {});
+    const knockoutMatches = Object.values(tournament.bracket?.rounds || {})
+      .flatMap(stage => Object.values(stage.matches || {}));
+    const entry = [...preliminaryMatches, ...knockoutMatches]
+      .find(item => item && String(item.matchId) === matchId);
+
+    if (!entry) {
+      return res.status(404).json({ success: false, error: "Match not found." });
+    }
+
+    const state = await getMatchState(tournamentDate, matchId);
+    if (!state) {
+      return res.status(404).json({ success: false, error: "Match state is not ready yet." });
+    }
+
+    const players = (Array.isArray(state.players) ? state.players : []).map(player => ({
+      name: player.displayName ||
+        (player.username ? "@" + String(player.username).replace(/^@/, "") : null) ||
+        player.firstName ||
+        (player.isSimulator ? "Simulator" : "Player"),
+      isSimulator: player.isSimulator === true
+    }));
+
+    return res.json({
+      success: true,
+      match: {
+        matchId: state.matchId,
+        groupNumber: state.groupNumber,
+        roundKey: state.roundKey,
+        roundLabel: state.roundLabel,
+        matchNumber: state.matchNumber,
+        scheduledAt: state.scheduledAt,
+        status: state.status,
+        selectionStartedAt: state.selectionStartedAt,
+        selectionEndsAt: state.selectionEndsAt,
+        playerCount: players.length,
+        players,
+        selectedBoardCount: state.selectedBoardCount,
+        drawnNumbers: state.drawnNumbers,
+        lastCalledNumber: state.lastCalledNumber,
+        remainingNumbers: state.remainingNumbers,
+        winner: state.winner
+          ? {
+              name: players.find((player, index) =>
+                String(state.players[index]?.telegramId) === String(state.winner.telegramId)
+              )?.name || "Winner"
+            }
+          : null
+      }
+    });
+  } catch (error) {
+    console.error("Public live match lookup failed:", error);
+    return res.status(500).json({
+      success: false,
+      error: "Unable to load this live match."
+    });
+  }
+});
+
 // Player wallet
 app.get("/api/player/balance", requireTelegramAuth, async (req, res) => {
   try {
