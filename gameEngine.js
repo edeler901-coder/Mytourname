@@ -92,10 +92,14 @@ async function createMatch(tournamentDate, group) {
   await initializeCatalog();
 
   const matchRef = getMatchRef(tournamentDate, group.matchId);
+  let matchAlreadyExisted = false;
 
   const result = await matchRef.transaction(current => {
     // Preserve an existing match without aborting the transaction.
-    if (current) return current;
+    if (current) {
+      matchAlreadyExisted = true;
+      return current;
+    }
 
     return {
       matchId: group.matchId,
@@ -129,10 +133,12 @@ async function createMatch(tournamentDate, group) {
     throw new Error("Unable to create match.");
   }
 
-  console.log(
-    "Match initialized: " +
-    (group.roundLabel || ("Group " + group.groupNumber))
-  );
+  if (!matchAlreadyExisted) {
+    console.log(
+      "Match initialized: " +
+      (group.roundLabel || ("Group " + group.groupNumber))
+    );
+  }
 
   return result.snapshot.val();
 }
