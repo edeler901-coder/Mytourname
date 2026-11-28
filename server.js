@@ -360,6 +360,49 @@ app.get("/api/player/balance", requireTelegramAuth, async (req, res) => {
   }
 });
 
+// Authenticated player's completed match history.
+app.get("/api/player/history", requireTelegramAuth, async (req, res) => {
+  try {
+    const playerId = String(req.telegramUser.id);
+    const accountSnapshot = await db.ref("players/" + playerId).once("value");
+    const account = accountSnapshot.val();
+    if (!account) return res.status(404).json({ success: false, error: "Player account not found." });
+
+    const results = Object.values(account.matchResults || {})
+      .filter(item => item && item.matchId && item.tournamentDate)
+      .sort((a, b) => Number(b.completedAt || 0) - Number(a.completedAt || 0))
+      .slice(0, 50);
+
+    const history = await Promise.all(results.map(async item => {
+      const matchSnapshot = await db.ref(
+        "tournaments/" + item.tournamentDate + "/matches/" + item.matchId
+      ).once("value");
+      const match = matchSnapshot.val() || {};
+      const winnerId = match.winner ? String(match.winner.telegramId) : null;
+      return {
+        tournamentDate: item.tournamentDate,
+        matchId: item.matchId,
+        roundLabel: match.roundLabel || (match.groupNumber ? "GROUP " + match.groupNumber : "Tournament Match"),
+        matchNumber: match.matchNumber || match.groupNumber || null,
+        result: item.result,
+        status: match.status || "completed",
+        isWinner: winnerId === playerId,
+        completedAt: Number(item.completedAt || match.completedAt || 0)
+      };
+    }));
+
+    return res.json({
+      success: true,
+      gamesPlayed: Number(account.gamesPlayed || 0),
+      gamesWon: Number(account.gamesWon || 0),
+      history
+    });
+  } catch (error) {
+    console.error("Player history lookup failed:", error);
+    return res.status(500).json({ success: false, error: "Unable to load match history." });
+  }
+});
+
 // Get the authenticated player's tournament assignment
 app.get("/api/player/assignment", requireTelegramAuth, async (req, res) => {
   try {
