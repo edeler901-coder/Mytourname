@@ -411,6 +411,9 @@ app.get("/api/player/match", requireTelegramAuth, async (req, res) => {
     return res.json({
       success: true,
       ready: true,
+      playerName: req.telegramUser.username
+        ? "@" + String(req.telegramUser.username).replace(/^@/, "")
+        : String(req.telegramUser.first_name || "Player"),
       match: {
         matchId: state.matchId,
         groupNumber: state.groupNumber,
