@@ -721,6 +721,8 @@ async function openSpectatorMatch(matchId) {
       <p id="spectatorStatus">Connecting to live match...</p>
       <p>Players: <strong id="spectatorPlayerCount">—</strong></p>
       <div id="spectatorPlayers"></div>
+      <h3>PLAYER BOARDS</h3>
+      <div id="spectatorBoards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px;"></div>
       <h3>Latest Call: <span id="spectatorLatestCall">—</span></h3>
       <p>Numbers called: <strong id="spectatorCallsCount">0</strong></p>
       <div id="spectatorCalledNumbers" style="display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:5px;"></div>
@@ -763,6 +765,37 @@ async function refreshSpectatorMatch() {
     ).join("");
 
     const called = new Set(match.drawnNumbers || []);
+    const boardsElement = document.getElementById("spectatorBoards");
+    const letters = ["B", "I", "N", "G", "O"];
+    boardsElement.innerHTML = (match.players || []).map(player => {
+      const card = player.card;
+      if (!card) {
+        return `<section style="padding:12px;border:1px solid rgba(255,255,255,.16);border-radius:12px;">
+          <strong>${escapeMatchText(player.name)}</strong>
+          <p style="margin:8px 0 0;">${player.boardNumber ? "Loading board..." : "Board not selected yet"}</p>
+        </section>`;
+      }
+
+      const cells = [];
+      for (let row = 0; row < 5; row++) {
+        for (const letter of letters) {
+          const number = Number(card[letter]?.[row] ?? 0);
+          const marked = number === 0 || called.has(number);
+          cells.push(`<div style="min-width:0;aspect-ratio:1;display:flex;align-items:center;justify-content:center;border-radius:6px;background:${marked ? "#20b26b" : "rgba(255,255,255,.09)"};color:#fff;font-weight:700;font-size:clamp(11px,3vw,15px);">${number === 0 ? "FREE" : number}</div>`);
+        }
+      }
+
+      return `<section style="padding:10px;border:1px solid rgba(255,255,255,.16);border-radius:12px;min-width:0;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;">
+          <strong>${escapeMatchText(player.name)}</strong>
+          <small>BOARD #${player.boardNumber}</small>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-bottom:4px;">
+          ${letters.map(letter => `<div style="text-align:center;font-weight:900;color:#f3d58a;">${letter}</div>`).join("")}
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;">${cells.join("")}</div>
+      </section>`;
+    }).join("");
     const numbersElement = document.getElementById("spectatorCalledNumbers");
     numbersElement.innerHTML = "";
     for (let number = 1; number <= 75; number++) {
