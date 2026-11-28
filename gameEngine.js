@@ -529,59 +529,68 @@ async function startMatch(tournamentDate, matchId) {
 
 async function callNextNumber(tournamentDate, matchId) {
   const matchRef = getMatchRef(tournamentDate, matchId);
-
-  const snapshot = await matchRef.once("value");
-  const match = snapshot.val();
-
-  if (!match || match.status !== "in_progress") {
-    throw new Error("Match is not active.");
-  }
-
-  if (match.winner) {
-    throw new Error("Match already has a winner.");
-  }
-
   let drawnNumber = null;
+  let rejectionReason = null;
 
-  const poolRef = matchRef.child("numberPool");
+  // Draw, remove, record, and update the count in one atomic transaction.
+  // This prevents concurrent scheduler instances from losing or duplicating draws.
+  const result = await matchRef.transaction(match => {
+    drawnNumber = null;
+    rejectionReason = null;
 
-  const result = await poolRef.transaction(pool => {
-    if (!Array.isArray(pool) || pool.length === 0) {
+    if (!match || match.status !== "in_progress") {
+      rejectionReason = "Match is not active.";
       return;
     }
 
-    drawnNumber = pool[0];
+    if (match.winner) {
+      rejectionReason = "Match already has a winner.";
+      return;
+    }
 
-    return pool.slice(1);
+    const lastCalledAt = Number(match.lastCalledNumber?.calledAt || 0);
+    if (lastCalledAt > 0 && Date.now() - lastCalledAt < DRAW_INTERVAL_MS) {
+      rejectionReason = "Draw interval has not elapsed.";
+      return;
+    }
+
+    if (!Array.isArray(match.numberPool) || match.numberPool.length === 0) {
+      rejectionReason = "No more numbers available.";
+      return;
+    }
+
+    drawnNumber = match.numberPool[0];
+    match.numberPool = match.numberPool.slice(1);
+
+    const calledNumber = {
+      number: drawnNumber,
+      letter: getLetter(drawnNumber),
+      calledAt: Date.now()
+    };
+
+    match.drawnNumbers = Array.isArray(match.drawnNumbers)
+      ? match.drawnNumbers
+      : [];
+
+    if (match.drawnNumbers.includes(drawnNumber)) {
+      drawnNumber = null;
+      rejectionReason = "Number was already drawn.";
+      return;
+    }
+
+    match.drawnNumbers.push(drawnNumber);
+    match.lastCalledNumber = calledNumber;
+    match.remainingNumbers = match.numberPool.length;
+
+    return match;
   });
 
   if (!result.committed || drawnNumber === null) {
-    throw new Error("No more numbers available.");
+    if (rejectionReason === "Draw interval has not elapsed.") return null;
+    throw new Error(rejectionReason || "Unable to draw the next number.");
   }
 
-  const calledNumber = {
-    number: drawnNumber,
-    letter: getLetter(drawnNumber),
-    calledAt: Date.now()
-  };
-
-  await matchRef.child("drawnNumbers").transaction(current => {
-    const numbers = Array.isArray(current) ? current : [];
-
-    if (numbers.includes(drawnNumber)) {
-      return;
-    }
-
-    numbers.push(drawnNumber);
-    return numbers;
-  });
-
-  await matchRef.update({
-    lastCalledNumber: calledNumber,
-    remainingNumbers: result.snapshot.val().length
-  });
-
-  return calledNumber;
+  return result.snapshot.val().lastCalledNumber;
 }
 
 // =====================================
