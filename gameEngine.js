@@ -84,7 +84,10 @@ async function createMatch(tournamentDate, group) {
     !tournamentDate ||
     !group ||
     !group.matchId ||
-    !Array.isArray(group.players)
+    !Array.isArray(group.players) ||
+    !group.players.length ||
+    !group.scheduledAt ||
+    !Number.isFinite(new Date(group.scheduledAt).getTime())
   ) {
     throw new Error("Invalid match information.");
   }
@@ -92,55 +95,82 @@ async function createMatch(tournamentDate, group) {
   await initializeCatalog();
 
   const matchRef = getMatchRef(tournamentDate, group.matchId);
-  let matchAlreadyExisted = false;
+  let createdOrRepaired = false;
 
   const result = await matchRef.transaction(current => {
-    // Preserve an existing match without aborting the transaction.
-    if (current) {
-      matchAlreadyExisted = true;
+    if (current && current.status !== "scheduled") {
+      // Never rewrite a match after selection or play has begun.
       return current;
     }
 
-    return {
-      matchId: group.matchId,
-      tournamentDate,
-      groupNumber: group.groupNumber || null,
-      roundKey: group.roundKey || null,
-      roundLabel: group.roundLabel || (group.groupNumber ? "GROUP " + group.groupNumber : null),
-      matchNumber: group.matchNumber || null,
-      scheduledAt: group.scheduledAt,
-      status: "scheduled",
+    const match = current || {};
+    const validNumberPool =
+      Array.isArray(match.numberPool) &&
+      match.numberPool.length <= TOTAL_NUMBERS &&
+      match.numberPool.every(number =>
+        Number.isInteger(number) && number >= 1 && number <= TOTAL_NUMBERS
+      );
 
-      players: group.players,
+    match.matchId = group.matchId;
+    match.tournamentDate = tournamentDate;
+    match.groupNumber = group.groupNumber || null;
+    match.roundKey = group.roundKey || null;
+    match.roundLabel = group.roundLabel ||
+      (group.groupNumber ? "GROUP " + group.groupNumber : null);
+    match.matchNumber = group.matchNumber || null;
+    match.scheduledAt = group.scheduledAt;
+    match.status = "scheduled";
+    match.players = group.players;
 
-      boardSelection: {
-        selectedBoards: {},
-        playerBoards: {}
-      },
-
-      drawnNumbers: [],
-      numberPool: generateNumberPool(),
-
-      remainingNumbers: TOTAL_NUMBERS,
-      lastCalledNumber: null,
-      winner: null,
-
-      createdAt: Date.now()
+    match.boardSelection = {
+      selectedBoards: {},
+      playerBoards: {}
     };
+
+    match.drawnNumbers = [];
+    if (!validNumberPool || match.numberPool.length !== TOTAL_NUMBERS) {
+      match.numberPool = generateNumberPool();
+    }
+
+    match.remainingNumbers = TOTAL_NUMBERS;
+    match.lastCalledNumber = null;
+    match.winner = null;
+    match.createdAt = match.createdAt || Date.now();
+
+    delete match.selectionStartedAt;
+    delete match.selectionEndsAt;
+    delete match.boardsLockedAt;
+    delete match.startedAt;
+    delete match.completedAt;
+
+    createdOrRepaired = true;
+    return match;
   });
 
-  if (!result.committed && !result.snapshot.exists()) {
+  if (!result.snapshot.exists()) {
     throw new Error("Unable to create match.");
   }
 
-  if (!matchAlreadyExisted) {
+  const savedMatch = result.snapshot.val();
+
+  if (
+    !savedMatch ||
+    !savedMatch.matchId ||
+    !Array.isArray(savedMatch.players) ||
+    !savedMatch.scheduledAt ||
+    !["scheduled", "board_selection", "in_progress", "completed"].includes(savedMatch.status)
+  ) {
+    throw new Error("Existing match record is incomplete or has an invalid status.");
+  }
+
+  if (createdOrRepaired) {
     console.log(
-      "Match initialized: " +
+      "Match initialized or repaired: " +
       (group.roundLabel || ("Group " + group.groupNumber))
     );
   }
 
-  return result.snapshot.val();
+  return savedMatch;
 }
 
 // =====================================
