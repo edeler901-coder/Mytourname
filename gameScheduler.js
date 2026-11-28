@@ -102,15 +102,10 @@ async function processScheduledMatches() {
       try {
         const matchKey = `${tournamentDate}_${group.matchId}`;
 
-        // Initialize match without overwriting existing data.
-        if (!initializedMatches.has(matchKey)) {
-          await createMatch(tournamentDate, group);
-          initializedMatches.add(matchKey);
-
-          console.log(
-            `${matchLabel}: match initialized.`
-          );
-        }
+        // Ensure the match record exists on every scheduler cycle.
+        // createMatch is idempotent and never overwrites an existing match.
+        // This repairs a missing record after a restart or transient DB failure.
+        await createMatch(tournamentDate, group);
 
         const scheduledTime = new Date(
           group.scheduledAt
