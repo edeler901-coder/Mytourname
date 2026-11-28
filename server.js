@@ -154,10 +154,29 @@ app.get("/api/tournament/brackets", async (req, res) => {
         "tournaments/" + tournamentDate + "/matches/" + entry.matchId
       ).once("value");
       const match = matchSnapshot.val() || {};
-      const players = (entry.players || []).map(player => ({
-        name: player.displayName || player.username ||
-          (player.isSimulator ? "Simulator" : "Player"),
-        isSimulator: player.isSimulator === true
+      const players = await Promise.all((entry.players || []).map(async player => {
+        let savedName = player.displayName || player.username || null;
+
+        // Older group records may not contain a display name. Resolve it
+        // from the player's account using the Telegram ID.
+        if (!savedName && player.telegramId && !player.isSimulator) {
+          try {
+            const profileSnapshot = await db.ref(
+              "players/" + String(player.telegramId)
+            ).once("value");
+            const profile = profileSnapshot.val() || {};
+            savedName = profile.username
+              ? "@" + String(profile.username).replace(/^@/, "")
+              : profile.firstName || profile.first_name || profile.displayName || null;
+          } catch (profileError) {
+            console.error("Bracket player-name lookup failed:", profileError);
+          }
+        }
+
+        return {
+          name: savedName || (player.isSimulator ? "Simulator" : "Player"),
+          isSimulator: player.isSimulator === true
+        };
       }));
       const winnerId = match.winner
         ? String(match.winner.telegramId)
@@ -175,7 +194,7 @@ app.get("/api/tournament/brackets", async (req, res) => {
         status: match.status || entry.status || "scheduled",
         players,
         winner: winnerPlayer
-          ? winnerPlayer.displayName || winnerPlayer.username ||
+          ? (players[(entry.players || []).indexOf(winnerPlayer)] || {}).name ||
             (winnerPlayer.isSimulator ? "Simulator" : "Player")
           : null
       };
