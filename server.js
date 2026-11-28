@@ -245,8 +245,7 @@ app.get("/api/tournament/brackets", async (req, res) => {
   }
 });
 
-// Public, read-only live match state for spectators.
-// Match IDs are resolved against the current tournament before any state is returned.
+// Public, read-only live match state, including every player's permanent board.
 app.get("/api/tournament/matches/:matchId/live", async (req, res) => {
   try {
     const matchId = String(req.params.matchId || "");
@@ -255,63 +254,76 @@ app.get("/api/tournament/matches/:matchId/live", async (req, res) => {
     }
 
     const tournamentDate = getCurrentTournamentDate();
-    const tournamentSnapshot = await db
-      .ref("tournaments/" + tournamentDate)
+    const matchSnapshot = await db
+      .ref("tournaments/" + tournamentDate + "/matches/" + matchId)
       .once("value");
-    const tournament = tournamentSnapshot.val();
+    const state = matchSnapshot.val();
 
-    if (!tournament) {
-      return res.status(404).json({ success: false, error: "Tournament not found." });
-    }
-
-    const preliminaryMatches = Object.values(tournament.groups || {});
-    const knockoutMatches = Object.values(tournament.bracket?.rounds || {})
-      .flatMap(stage => Object.values(stage.matches || {}));
-    const entry = [...preliminaryMatches, ...knockoutMatches]
-      .find(item => item && String(item.matchId) === matchId);
-
-    if (!entry) {
+    if (!state) {
       return res.status(404).json({ success: false, error: "Match not found." });
     }
 
-    const state = await getMatchState(tournamentDate, matchId);
-    if (!state) {
-      return res.status(404).json({ success: false, error: "Match state is not ready yet." });
-    }
+    const drawnNumbers = Array.isArray(state.drawnNumbers) ? state.drawnNumbers : [];
+    const playerBoards = state.boardSelection?.playerBoards || {};
+    const players = await Promise.all(
+      (Array.isArray(state.players) ? state.players : []).map(async player => {
+        const telegramId = String(player.telegramId || "");
+        const boardNumber = Number(playerBoards[telegramId]) || null;
+        let card = null;
 
-    const players = (Array.isArray(state.players) ? state.players : []).map(player => ({
-      name: player.displayName ||
-        (player.username ? "@" + String(player.username).replace(/^@/, "") : null) ||
-        player.firstName ||
-        (player.isSimulator ? "Simulator" : "Player"),
-      isSimulator: player.isSimulator === true
-    }));
+        if (boardNumber) {
+          const boardSnapshot = await db
+            .ref("gameConfig/boardCatalog/" + boardNumber)
+            .once("value");
+          const boardData = boardSnapshot.val();
+          card = boardData?.card || null;
+        }
+
+        return {
+          name: player.displayName ||
+            (player.username ? "@" + String(player.username).replace(/^@/, "") : null) ||
+            player.firstName ||
+            (player.isSimulator ? "Simulator" : "Player"),
+          isSimulator: player.isSimulator === true,
+          boardNumber,
+          card
+        };
+      })
+    );
+
+    const winnerPlayer = state.winner
+      ? (Array.isArray(state.players) ? state.players : []).find(player =>
+          String(player.telegramId) === String(state.winner.telegramId)
+        )
+      : null;
+    const winner = state.winner ? {
+      name: winnerPlayer
+        ? (winnerPlayer.displayName ||
+          (winnerPlayer.username ? "@" + String(winnerPlayer.username).replace(/^@/, "") : null) ||
+          winnerPlayer.firstName ||
+          (winnerPlayer.isSimulator ? "Simulator" : "Player"))
+        : "Winner"
+    } : null;
 
     return res.json({
       success: true,
       match: {
         matchId: state.matchId,
         groupNumber: state.groupNumber,
-        roundKey: state.roundKey,
-        roundLabel: state.roundLabel,
-        matchNumber: state.matchNumber,
-        scheduledAt: state.scheduledAt,
+        roundKey: state.roundKey || null,
+        roundLabel: state.roundLabel || null,
+        matchNumber: state.matchNumber || null,
+        scheduledAt: state.scheduledAt || null,
         status: state.status,
-        selectionStartedAt: state.selectionStartedAt,
-        selectionEndsAt: state.selectionEndsAt,
+        selectionStartedAt: state.selectionStartedAt || null,
+        selectionEndsAt: state.selectionEndsAt || null,
         playerCount: players.length,
         players,
-        selectedBoardCount: state.selectedBoardCount,
-        drawnNumbers: state.drawnNumbers,
-        lastCalledNumber: state.lastCalledNumber,
+        selectedBoardCount: Object.keys(playerBoards).length,
+        drawnNumbers,
+        lastCalledNumber: state.lastCalledNumber || null,
         remainingNumbers: state.remainingNumbers,
-        winner: state.winner
-          ? {
-              name: players.find((player, index) =>
-                String(state.players[index]?.telegramId) === String(state.winner.telegramId)
-              )?.name || "Winner"
-            }
-          : null
+        winner
       }
     });
   } catch (error) {
