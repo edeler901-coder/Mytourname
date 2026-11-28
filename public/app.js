@@ -418,6 +418,7 @@ async function showBrackets() {
       ["round16","ROUND OF 16 — 8 MATCHES"],
       ["quarterfinals","QUARTER-FINALS — 4 MATCHES"],
       ["semifinals","SEMI-FINALS — 2 MATCHES"],
+      ["thirdPlace","THIRD PLACE MATCH"],
       ["final","GRAND FINAL"]
     ];
     const stageRows = stageDefinitions.map(([key,title]) => {
