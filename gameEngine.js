@@ -157,8 +157,11 @@ async function openBoardSelection(tournamentDate, matchId) {
 
     match.status = "board_selection";
 
-    match.selectionStartedAt = scheduledTime;
-    match.selectionEndsAt = scheduledTime + BOARD_SELECTION_MS;
+    // Start the full selection window when the server actually opens it.
+    // Using scheduledTime here can make the window expire before players see it
+    // if the scheduler runs late or the server restarts after the match time.
+    match.selectionStartedAt = Date.now();
+    match.selectionEndsAt = match.selectionStartedAt + BOARD_SELECTION_MS;
 
     match.boardSelection = match.boardSelection || {
       selectedBoards: {},
