@@ -236,7 +236,6 @@ tabContent.style.display = "none";
 document.querySelector(".app").appendChild(tabContent);
 
 function showTab(tab) {
-  if (tab !== "matches") stopMyMatchesRefresh();
   if (tab !== "matches") {
     stopMyMatchesRefresh();
     stopSpectatorRefresh();
@@ -742,6 +741,7 @@ async function loadMyMatch() {
       `;
       const playButton = document.getElementById("myMatchPlayBtn");
       if (playButton) playButton.addEventListener("click", () => {
+        stopMyMatchesRefresh();
         gameReturnTab = "matches";
         openGameRoom();
       });
