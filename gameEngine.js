@@ -94,8 +94,8 @@ async function createMatch(tournamentDate, group) {
   const matchRef = getMatchRef(tournamentDate, group.matchId);
 
   const result = await matchRef.transaction(current => {
-    // Never overwrite an existing match
-    if (current) return;
+    // Preserve an existing match without aborting the transaction.
+    if (current) return current;
 
     return {
       matchId: group.matchId,
