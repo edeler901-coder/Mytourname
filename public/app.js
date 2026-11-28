@@ -398,6 +398,7 @@ async function showBrackets() {
               </button>
               <div class="group-card-details" hidden>
                 <div class="group-player-list">${players || '<span class="group-empty">Players will appear after assignments.</span>'}</div>
+                <button type="button" class="watch-live-button" data-watch-match="${safe(group.matchId || "")}" ${group.matchId ? "" : "disabled"}>WATCH LIVE</button>
                 ${isMyGroup ? `<button type="button" class="group-play-button" ${canPlay ? "" : "disabled"}>${canPlay ? buttonLabel : "WAIT FOR MATCH TIME"}</button>` : ""}
                 ${isMyGroup && !canPlay ? '<p class="group-wait-note">PLAY opens when your 100-second board-selection window begins.</p>' : ""}
               </div>
@@ -439,6 +440,7 @@ async function showBrackets() {
           ${isMyMatch ? '<span style="color:#ffe08a;font-size:11px;font-weight:800;">YOUR MATCH</span>' : ""}
           <span>${players||"Players pending"}</span>
           <small class="bracket-match-status">${status}${result}</small>
+          <button type="button" class="watch-live-button" data-watch-match="${safe(match.matchId || "")}" ${match.matchId ? "" : "disabled"}>WATCH LIVE</button>
           ${isMyMatch ? `<button type="button" class="bracket-play-button" ${canPlay ? "" : "disabled"}>${playLabel}</button>` : ""}
         </div>`;
       }).join("");
@@ -467,6 +469,13 @@ async function showBrackets() {
 
     document.querySelectorAll(".bracket-play-button").forEach(button => {
       button.addEventListener("click", () => { gameReturnTab = "brackets"; openGameRoom(); });
+    });
+
+    document.querySelectorAll(".watch-live-button").forEach(button => {
+      button.addEventListener("click", () => {
+        const matchId = button.dataset.watchMatch;
+        if (matchId) openSpectatorMatch(matchId);
+      });
     });
 
     updateGroupCountdowns();
