@@ -567,28 +567,31 @@ async function showBrackets() {
         }).join("")
       : "";
 
+    function renderCollapsibleRound(title, meta, body, id) {
+      return `
+        <section class="bracket-round-accordion">
+          <button type="button" class="bracket-round-toggle" data-round-toggle="${id}" aria-expanded="false">
+            <span class="bracket-round-title-wrap">
+              <span class="bracket-round-kicker">COMPLETED ROUND</span>
+              <strong class="bracket-round-title">${title}</strong>
+              <span class="bracket-round-meta">${meta}</span>
+            </span>
+            <span class="bracket-round-chevron" aria-hidden="true">⌄</span>
+          </button>
+          <div class="bracket-round-content" data-round-content="${id}" hidden>${body}</div>
+        </section>
+      `;
+    }
+
     const pastStageSections = stageDefinitions.map(([key, title, count]) => {
       const stage = data.rounds && data.rounds[key];
       const matches = stage && Array.isArray(stage.matches) ? stage.matches : [];
       const completed = matches.length > 0 &&
         matches.every(match => String(match.status || "").toLowerCase() === "completed");
       return completed
-        ? `<section class="group-card-list"><h3>${title} <span style="color:#a99dbd;font-size:12px;font-weight:700;">· ${count}</span></h3>${renderKnockoutCards(matches, true)}</section>`
+        ? renderCollapsibleRound(title, count, renderKnockoutCards(matches, true), `past-${key}`)
         : "";
     }).filter(Boolean);
-
-    function renderCollapsibleRound(title, meta, body, id) {
-      return `
-        <section class="group-card-list">
-          <button type="button" class="group-card-toggle" data-round-toggle="${id}" aria-expanded="false"
-            style="width:100%;text-align:left;background:linear-gradient(145deg,#2b1945,#1d1231);border:1px solid #604184;border-radius:12px;padding:15px;color:inherit;display:flex;align-items:center;justify-content:space-between;gap:10px;">
-            <span><strong>${title}</strong> <span style="color:#a99dbd;font-size:12px;font-weight:700;">· ${meta}</span></span>
-            <span class="group-chevron" aria-hidden="true">⌄</span>
-          </button>
-          <div data-round-content="${id}" hidden>${body}</div>
-        </section>
-      `;
-    }
 
     const activeContent = preliminaryFinished
       ? (activeStage
