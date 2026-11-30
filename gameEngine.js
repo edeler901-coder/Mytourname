@@ -833,9 +833,14 @@ async function evaluateMatchWinner(tournamentDate, matchId) {
     return ids[require("crypto").randomInt(ids.length)];
   }
 
+  // Use the confirmed read as the initial transaction candidate. The
+  // Admin SDK may first provide null from its local cache; RTDB will retry
+  // with the authoritative server value if the record has changed.
+  const previouslyReadMatch = match;
   let resolvedWinner = null;
-  const result = await matchRef.transaction(current => {
+  const result = await matchRef.transaction(currentValue => {
     resolvedWinner = null;
+    const current = currentValue || previouslyReadMatch;
     if (!current || current.status !== "in_progress" || current.winner) return;
 
     const calledNumbers = Array.isArray(current.drawnNumbers)
