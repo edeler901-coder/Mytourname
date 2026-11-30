@@ -300,13 +300,25 @@ app.get("/api/tournament/matches/:matchId/live", async (req, res) => {
           String(player.telegramId) === String(state.winner.telegramId)
         )
       : null;
+    const winnerBoardNumber = state.winner
+      ? Number(playerBoards[String(state.winner.telegramId)] || 0)
+      : 0;
+    let winnerCard = null;
+    if (winnerBoardNumber) {
+      const winnerBoardSnapshot = await db
+        .ref("gameConfig/boardCatalog/" + winnerBoardNumber)
+        .once("value");
+      winnerCard = winnerBoardSnapshot.val()?.card || null;
+    }
     const winner = state.winner ? {
       name: winnerPlayer
         ? (winnerPlayer.displayName ||
           (winnerPlayer.username ? "@" + String(winnerPlayer.username).replace(/^@/, "") : null) ||
           winnerPlayer.firstName ||
           (winnerPlayer.isSimulator ? "Simulator" : "Player"))
-        : "Winner"
+        : "Winner",
+      boardNumber: winnerBoardNumber || null,
+      card: winnerCard
     } : null;
 
     return res.json({
@@ -591,6 +603,16 @@ app.get("/api/matches/my", requireTelegramAuth, async (req, res) => {
         winnerPlayer.firstName ||
         "Player"
       : null;
+    const winnerBoardNumber = match.winner
+      ? Number(match.boardSelection?.playerBoards?.[String(match.winner.telegramId)] || 0)
+      : 0;
+    let winnerCard = null;
+    if (winnerBoardNumber) {
+      const winnerBoardSnapshot = await db
+        .ref("gameConfig/boardCatalog/" + winnerBoardNumber)
+        .once("value");
+      winnerCard = winnerBoardSnapshot.val()?.card || null;
+    }
 
     const now = Date.now();
     const playerMatch = {
@@ -606,7 +628,13 @@ app.get("/api/matches/my", requireTelegramAuth, async (req, res) => {
       boardSelectionEndsAt,
       nextDrawAt,
       boardNumber: playerBoard,
-      winner: winnerName ? { displayName: winnerName } : null,
+      winner: winnerName ? {
+        displayName: winnerName,
+        boardNumber: winnerBoardNumber || null,
+        card: winnerCard,
+        isYou: Boolean(match.winner && String(match.winner.telegramId) === telegramId)
+      } : null,
+      drawnNumbers: Array.isArray(match.drawnNumbers) ? match.drawnNumbers : [],
       countdown: {
         phase: countdownPhase,
         targetAt: countdownTargetAt,
