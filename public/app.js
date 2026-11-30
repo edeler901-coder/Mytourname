@@ -642,6 +642,9 @@ let gameRoomPoll = null;
 let gameReturnTab = "brackets";
 
 let myMatchesRefreshInterval = null;
+let myMatchesCountdownInterval = null;
+let myMatchesServerOffset = 0;
+let myMatchesData = [];
 let spectatorRefreshInterval = null;
 let activeSpectatorMatchId = null;
 
@@ -655,6 +658,10 @@ function stopMyMatchesRefresh() {
   if (myMatchesRefreshInterval) {
     clearInterval(myMatchesRefreshInterval);
     myMatchesRefreshInterval = null;
+  }
+  if (myMatchesCountdownInterval) {
+    clearInterval(myMatchesCountdownInterval);
+    myMatchesCountdownInterval = null;
   }
 }
 
@@ -703,6 +710,85 @@ async function loadPlayerHistory() {
   }
 }
 
+function formatMatchCountdown(match) {
+  const status = String(match.status || "").toLowerCase();
+  if (status === "completed" || status === "cancelled") return "COMPLETED";
+  if (status === "pending_schedule" || !match.countdown || !match.countdown.targetAt) {
+    return "SCHEDULE PENDING";
+  }
+
+  const targetAt = Number(match.countdown.targetAt);
+  if (!Number.isFinite(targetAt)) return "SCHEDULE PENDING";
+
+  const remainingMs = Math.max(0, targetAt - (Date.now() + myMatchesServerOffset));
+  if (remainingMs === 0) return "STARTING...";
+
+  const totalSeconds = Math.floor(remainingMs / 1000);
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  const clock = [hours, minutes, seconds]
+    .map(value => String(value).padStart(2, "0"))
+    .join(":");
+
+  return days > 0 ? days + "d " + clock : clock;
+}
+
+function updateMyMatchCountdowns() {
+  document.querySelectorAll("[data-my-match-countdown]").forEach(timer => {
+    const index = Number(timer.dataset.matchIndex);
+    const match = myMatchesData[index];
+    if (match) timer.textContent = formatMatchCountdown(match);
+  });
+}
+
+function renderMyMatches() {
+  const rows = myMatchesData.map((match, index) => {
+    const status = String(match.status || "scheduled").replaceAll("_", " ").toUpperCase();
+    const scheduledTime = match.scheduledAt
+      ? new Date(Number(match.scheduledAt)).toLocaleString("en-GB", {
+          timeZone: "Africa/Addis_Ababa",
+          day: "2-digit",
+          month: "short",
+          hour: "2-digit",
+          minute: "2-digit"
+        })
+      : "Schedule pending";
+    const label = match.roundLabel || match.stage || "Tournament Match";
+    const phaseLabel = match.countdown && match.countdown.phase === "board_selection_ends"
+      ? "BOARD SELECTION CLOSES IN"
+      : match.countdown && match.countdown.phase === "next_number"
+        ? "NEXT NUMBER IN"
+        : "MATCH STARTS IN";
+
+    return `
+      <article class="my-match-card">
+        <div class="my-match-card-top">
+          <strong>${escapeMatchText(label)}</strong>
+          <span class="my-match-status">${escapeMatchText(status)}</span>
+        </div>
+        <p class="my-match-scheduled">Scheduled: ${escapeMatchText(scheduledTime)}</p>
+        <div class="my-match-countdown-label">${escapeMatchText(phaseLabel)}</div>
+        <div class="my-match-countdown" data-my-match-countdown data-match-index="${index}">${escapeMatchText(formatMatchCountdown(match))}</div>
+        <p class="my-match-board">${match.boardNumber ? "Your board: #" + escapeMatchText(match.boardNumber) : "Board not selected yet"}</p>
+        ${match.winner
+          ? `<p class="my-match-winner">Winner: ${escapeMatchText(match.winner.displayName || match.winner.name || "Confirmed")}</p>`
+          : ""}
+      </article>
+    `;
+  }).join("");
+
+  tabContent.innerHTML = `
+    <h2>MY MATCHES</h2>
+    <p class="my-match-intro">Your assigned tournament matches and live countdowns.</p>
+    <div class="my-match-list">
+      ${rows || '<p class="my-match-empty">Your matches will appear here after tournament assignments are ready.</p>'}
+    </div>
+  `;
+  updateMyMatchCountdowns();
+}
+
 async function loadMyMatch() {
   stopSpectatorRefresh();
 
@@ -714,68 +800,29 @@ async function loadMyMatch() {
     return;
   }
 
-  tabContent.innerHTML = "<h2>MY MATCHES</h2><p>Loading your assigned match...</p>";
+  if (!myMatchesData.length) {
+    tabContent.innerHTML = "<h2>MY MATCHES</h2><p>Loading your assigned matches...</p>";
+  }
 
   try {
-    const response = await fetch(`${API_URL}/api/player/match`, {
-      headers: { "X-Telegram-Init-Data": tg.initData }
+    const response = await fetch(`${API_URL}/api/matches/my`, {
+      headers: { "X-Telegram-Init-Data": tg.initData },
+      cache: "no-store"
     });
     const result = await response.json();
 
-    if (!response.ok) {
-      throw new Error(result.error || "Could not load your assigned match.");
+    if (!response.ok || !result.success) {
+      throw new Error(result.error || "Could not load your assigned matches.");
     }
 
-    if (!result.ready || !result.match) {
-      tabContent.innerHTML = `
-        <h2>MY MATCHES</h2>
-        <p>${escapeMatchText(result.message || "Your assigned match is being prepared.")}</p>
-      `;
-    } else {
-      const match = result.match;
-      const matchLabel = match.matchNumber || match.groupNumber || match.matchId;
-      const scheduledTime = match.scheduledAt
-        ? new Date(match.scheduledAt).toLocaleString("en-GB", {
-            timeZone: "Africa/Addis_Ababa",
-            day: "2-digit",
-            month: "short",
-            hour: "2-digit",
-            minute: "2-digit"
-          })
-        : "Schedule pending";
-      const status = String(match.status || "scheduled")
-        .replaceAll("_", " ")
-        .toUpperCase();
-
-      tabContent.innerHTML = `
-        <h2>MY MATCHES</h2>
-        <p>Only matches assigned to you appear here.</p>
-        <article class="tournament-card" style="margin-bottom:18px;">
-          <p><strong>YOUR ASSIGNED MATCH</strong></p>
-          <h3>${escapeMatchText(match.roundLabel || "Tournament Match")} #${escapeMatchText(matchLabel)}</h3>
-          <p>Scheduled: ${escapeMatchText(scheduledTime)}</p>
-          <p>Status: ${escapeMatchText(status)}</p>
-          <p>Players: ${escapeMatchText(match.playerCount)}</p>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
-            ${["board_selection","in_progress"].includes(String(match.status || "").toLowerCase())
-              ? `<button type="button" id="myMatchPlayBtn">${String(match.status).toLowerCase() === "board_selection" ? "PLAY — SELECT BOARD" : "PLAY MATCH"}</button>` : ""}
-            <button type="button" id="myMatchWatchBtn">WATCH LIVE</button>
-          </div>
-        </article>
-      `;
-      const playButton = document.getElementById("myMatchPlayBtn");
-      if (playButton) playButton.addEventListener("click", () => {
-        stopMyMatchesRefresh();
-        gameReturnTab = "matches";
-        openGameRoom();
-      });
-      const watchButton = document.getElementById("myMatchWatchBtn");
-      if (watchButton) watchButton.addEventListener("click", () => openSpectatorMatch(match.matchId));
-    }
-
+    myMatchesServerOffset = Number(result.serverNow || Date.now()) - Date.now();
+    myMatchesData = Array.isArray(result.matches) ? result.matches : [];
+    renderMyMatches();
   } catch (error) {
     console.error("My matches error:", error);
-    tabContent.innerHTML = `<h2>MY MATCHES</h2><p>${escapeMatchText(error.message)}</p>`;
+    if (!myMatchesData.length) {
+      tabContent.innerHTML = `<h2>MY MATCHES</h2><p>${escapeMatchText(error.message)}</p>`;
+    }
   }
 
   if (!myMatchesRefreshInterval) {
@@ -784,6 +831,9 @@ async function loadMyMatch() {
         loadMyMatch();
       }
     }, 5000);
+  }
+  if (!myMatchesCountdownInterval) {
+    myMatchesCountdownInterval = setInterval(updateMyMatchCountdowns, 1000);
   }
 }
 
