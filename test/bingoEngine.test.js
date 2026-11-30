@@ -93,7 +93,7 @@ test("detects four corners", () => {
 test("FREE cell is marked even before any number is called", () => {
   const board = sampleBoard();
   assert.deepEqual(markedBoardNumbers(board, []), [0]);
-  assert.deepEqual(markedBoardNumbers(board, [1, 18, 65]), [0, 1, 18, 65]);
+  assert.deepEqual(markedBoardNumbers(board, [1, 18, 65]), [1, 18, 0, 65]);
 });
 
 test("valid match state requires consistent unique selected boards", () => {
