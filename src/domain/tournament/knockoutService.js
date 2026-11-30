@@ -1,5 +1,6 @@
 const crypto = require("crypto");
 const { getDatabase } = require("../../config/firebase");
+const { TOURNAMENT } = require("../../config/tournament");
 
 const ROUND_ORDER = [
   { key: "round_of_32", label: "Round of 32", matchCount: 16 },
@@ -49,7 +50,7 @@ function createRoundMatches(round, entrants, now) {
       status: "pending_schedule",
       scheduledAt: null,
       playerCount: 2,
-      boardSelectionSeconds: 100,
+      boardSelectionSeconds: TOURNAMENT.BOARD_SELECTION_SECONDS,
       boardSelectionEndsAt: null,
       players: {
         [first.playerId]: {
