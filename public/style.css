@@ -2431,3 +2431,53 @@ body {
   color: #b8a9ca;
   font-size: 12px;
 }
+
+
+/* MATCHES SCREEN — REFERENCE CARD DESIGN */
+#tabContent .match-screen-heading h2{margin:0;color:#f2f3f8;font-size:27px;font-weight:900;letter-spacing:-.6px}
+#tabContent .match-screen-heading p{margin:7px 0 26px;color:#7d879d;font-size:14px}
+#tabContent .match-screen-tabs{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:28px}
+#tabContent .match-screen-tabs button{min-width:0;padding:17px 8px;border:1px solid #303650;border-radius:16px;background:#1b2038;color:#f0f2f8;font-size:16px;font-weight:800}
+#tabContent .match-screen-tabs button.active{background:#397ff0;border-color:#397ff0;color:#fff}
+#tabContent .match-screen-view[hidden]{display:none!important}
+#tabContent .match-screen-round{overflow:hidden;margin:0 0 18px;border:1px solid #303650;border-radius:23px;background:#1b2038}
+#tabContent .match-screen-round-header{display:flex;align-items:center;gap:12px;min-height:78px;padding:16px 18px;background:#20253f;border-bottom:1px solid #343a55}
+#tabContent .match-screen-round-header>div{flex:1;min-width:0}
+#tabContent .match-screen-round-header strong{display:block;color:#a77af5;font-size:20px;font-weight:900}
+#tabContent .match-screen-round-header small{display:block;margin-top:4px;color:#7d879d;font-size:13px}
+#tabContent .match-screen-round-header>span:nth-last-child(2){color:#aab3c8;font-size:15px;font-weight:800}
+#tabContent .match-screen-round-chevron{color:#e5e9f2;font-size:22px}
+#tabContent .match-screen-card{position:relative;overflow:hidden;border-bottom:1px solid #343a55;background:#1b2038}
+#tabContent .match-screen-card:last-child{border-bottom:0}
+#tabContent .match-screen-highlight{border-left:4px solid #a77af5}
+#tabContent .match-screen-toggle{display:block;width:100%;min-height:104px;padding:16px 18px 13px;border:0;background:transparent;color:#f0f2f8;text-align:left}
+#tabContent .match-screen-mainline{display:flex;align-items:center;gap:8px;min-width:0}
+#tabContent .match-screen-mainline>strong{flex:0 0 auto;color:#9ba5bc;font-size:16px;font-weight:900}
+#tabContent .match-screen-time{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0;margin-left:auto;color:#e7eaf2;font-size:14px;white-space:nowrap}
+#tabContent .match-screen-clock{font-size:19px}
+#tabContent .match-screen-time b{color:#f0f2f8;font-size:15px;font-weight:900;font-variant-numeric:tabular-nums}
+#tabContent .match-screen-meta{display:flex;align-items:center;gap:12px;margin-top:13px;min-height:26px}
+#tabContent .match-screen-star{color:#ffd84d;font-size:24px;line-height:1}
+#tabContent .match-screen-status{display:inline-flex;align-items:center;padding:5px 12px;border-radius:20px;background:#626b7d;color:#fff;font-size:12px;line-height:1;font-weight:900}
+#tabContent .match-screen-status.is-live{background:#6558e9}
+#tabContent .match-screen-status.is-completed{background:#267c58}
+#tabContent .match-screen-player-count{color:#8490a8;font-size:13px;font-weight:900}
+#tabContent .match-screen-chevron{margin-left:auto;color:#8993aa;font-size:22px;line-height:1;transition:transform .18s}
+#tabContent .match-screen-card.expanded .match-screen-chevron{transform:rotate(180deg)}
+#tabContent .match-screen-details{padding:0 18px 15px;border-top:1px dashed #343a55}
+#tabContent .match-screen-details[hidden]{display:none!important}
+#tabContent .match-screen-player-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;padding-top:9px}
+#tabContent .match-screen-player-list>span{display:flex;align-items:center;gap:7px;min-width:0;color:#f0f2f8;font-size:15px;font-weight:700;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#tabContent .match-screen-player-list i{flex:0 0 8px;width:8px;height:8px;border-radius:50%;background:#8791a8}
+#tabContent .match-screen-empty{grid-column:1/-1;color:#929bb0}
+#tabContent .match-screen-winner,#tabContent .match-screen-board{margin:10px 0 0;color:#8ce0ae;font-size:12px;font-weight:800}
+#tabContent .match-screen-past-list{overflow:hidden;border:1px solid #303650;border-radius:20px;background:#1b2038}
+#tabContent .match-screen-past-list .match-screen-card:last-child{border-bottom:0}
+@media(max-width:390px){
+ #tabContent .match-screen-toggle{padding-left:12px;padding-right:12px}
+ #tabContent .match-screen-mainline>strong{font-size:13px}
+ #tabContent .match-screen-time{gap:5px;font-size:11px}
+ #tabContent .match-screen-time b{font-size:12px}
+ #tabContent .match-screen-player-list>span{font-size:12px}
+ #tabContent .match-screen-meta{gap:9px}
+}
