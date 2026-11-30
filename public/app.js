@@ -557,15 +557,28 @@ async function showBrackets() {
         : "";
     }).filter(Boolean);
 
+    function renderCollapsibleRound(title, meta, body, id) {
+      return `
+        <section class="group-card-list">
+          <button type="button" class="group-card-toggle" data-round-toggle="${id}" aria-expanded="false"
+            style="width:100%;text-align:left;background:linear-gradient(145deg,#2b1945,#1d1231);border:1px solid #604184;border-radius:12px;padding:15px;color:inherit;display:flex;align-items:center;justify-content:space-between;gap:10px;">
+            <span><strong>${title}</strong> <span style="color:#a99dbd;font-size:12px;font-weight:700;">· ${meta}</span></span>
+            <span class="group-chevron" aria-hidden="true">⌄</span>
+          </button>
+          <div data-round-content="${id}" hidden>${body}</div>
+        </section>
+      `;
+    }
+
     const activeContent = preliminaryFinished
       ? (activeStage
           ? `<section class="group-card-list"><h3>${activeStageTitle} <span style="color:#a99dbd;font-size:12px;font-weight:700;">· ${activeStageCount}</span></h3>${activeStageCards || '<p class="group-empty">Matches are being prepared.</p>'}</section>`
           : '<p class="group-empty">The tournament is complete. All matches are now in Past Matches.</p>')
-      : `<section class="group-card-list"><h3>PRELIMINARY ROUND</h3>${groupRows}</section>`;
+      : renderCollapsibleRound("PRELIMINARY ROUND", "32 MATCHES", groupRows, "active-preliminary");
 
     const pastContent = [
       preliminaryFinished
-        ? `<section class="group-card-list"><h3>PRELIMINARY ROUND · 32 MATCHES</h3>${preliminaryPastCards}</section>`
+        ? renderCollapsibleRound("PRELIMINARY ROUND", "32 MATCHES", preliminaryPastCards, "past-preliminary")
         : "",
       ...pastStageSections
     ].filter(Boolean).join("") || '<p class="group-empty">Completed matches will appear here.</p>';
@@ -590,6 +603,17 @@ async function showBrackets() {
         tabContent.querySelectorAll("[data-bracket-panel]").forEach(panel =>
           panel.hidden = panel.dataset.bracketPanel !== view
         );
+      });
+    });
+
+    tabContent.querySelectorAll("[data-round-toggle]").forEach(button => {
+      button.addEventListener("click", () => {
+        const id = button.dataset.roundToggle;
+        const panel = tabContent.querySelector(`[data-round-content="${id}"]`);
+        const expanded = button.getAttribute("aria-expanded") === "true";
+        button.setAttribute("aria-expanded", String(!expanded));
+        panel.hidden = expanded;
+        button.classList.toggle("expanded", !expanded);
       });
     });
 
