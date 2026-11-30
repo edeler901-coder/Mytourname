@@ -11,8 +11,7 @@ const {
   getMatchState,
   getBoardSelectionState,
   selectBoard,
-  verifyBingo,
-  claimWinner,
+  evaluateMatchWinner,
   syncMatchStats
 } = require("./gameEngine");
 
@@ -65,50 +64,16 @@ async function drawForActiveMatch(tournamentDate, matchId, matchLabel) {
       `${matchLabel}: called ${result.letter}-${result.number}`
     );
 
-    // Check every assigned player after each successful draw.
-    // This automatically detects human and simulator Bingo wins.
-    for (const player of (state.players || [])) {
-      if (!player || player.telegramId === undefined || player.telegramId === null) {
-        continue;
-      }
-
-      try {
-        const verification = await verifyBingo(
-          tournamentDate,
-          matchId,
-          player.telegramId
-        );
-
-        if (!verification.valid) continue;
-
-        const winner = await claimWinner(
-          tournamentDate,
-          matchId,
-          player.telegramId
-        );
-
-        if (winner) {
-          console.log(
-            `Bingo winner confirmed in ${matchLabel}: ${player.telegramId}`
-          );
-          break;
-        }
-      } catch (error) {
-        const message = String(error.message || "");
-
-        if (
-          message.includes("already has a winner") ||
-          message.includes("Match is not active.")
-        ) {
-          break;
-        }
-
-        console.error(
-          "Bingo detection failed:",
-          player.telegramId,
-          message
+    // Evaluate every board as one group to detect same-called-number ties.
+    try {
+      const winner = await evaluateMatchWinner(tournamentDate, matchId);
+      if (winner) {
+        console.log(
+          `Bingo winner confirmed in ${matchLabel}: ${winner.telegramId}`
         );
       }
+    } catch (error) {
+      console.error("Bingo evaluation failed:", matchId, error.message);
     }
   } catch (error) {
     console.error(`${matchLabel} drawing error:`, error.message);
