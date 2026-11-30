@@ -1167,12 +1167,40 @@ function showWinnerPopup(winner, drawnNumbers, isWinner) {
 
   const called = new Set((drawnNumbers || []).map(Number));
   const letters = ["B", "I", "N", "G", "O"];
+  const winningCells = new Set();
+  const isMarked = (letter, index) => {
+    const number = Number(winner.card[letter]?.[index] ?? 0);
+    return number === 0 || called.has(number);
+  };
+
+  // Highlight every completed winning pattern on the winning board.
+  for (let row = 0; row < 5; row++) {
+    if (letters.every(letter => isMarked(letter, row))) {
+      letters.forEach(letter => winningCells.add(letter + "-" + row));
+    }
+  }
+  for (const letter of letters) {
+    if (Array.from({length: 5}, (_, row) => isMarked(letter, row)).every(Boolean)) {
+      for (let row = 0; row < 5; row++) winningCells.add(letter + "-" + row);
+    }
+  }
+  if (letters.every((letter, index) => isMarked(letter, index))) {
+    letters.forEach((letter, index) => winningCells.add(letter + "-" + index));
+  }
+  if (letters.every((letter, index) => isMarked(letter, 4 - index))) {
+    letters.forEach((letter, index) => winningCells.add(letter + "-" + (4 - index)));
+  }
+  if ([["B", 0], ["O", 0], ["B", 4], ["O", 4]].every(([letter, row]) => isMarked(letter, row))) {
+    [["B", 0], ["O", 0], ["B", 4], ["O", 4]].forEach(([letter, row]) => winningCells.add(letter + "-" + row));
+  }
+
   const cells = [];
   for (let row = 0; row < 5; row++) {
     for (const letter of letters) {
       const number = Number(winner.card[letter]?.[row] ?? 0);
       const marked = number === 0 || called.has(number);
-      cells.push(`<div class="winner-popup-cell${marked ? " is-marked" : ""}">${number === 0 ? "FREE" : number}</div>`);
+      const winning = winningCells.has(letter + "-" + row);
+      cells.push(`<div class="winner-popup-cell${marked ? " is-marked" : ""}${winning ? " is-winning-line" : ""}">${number === 0 ? "FREE" : number}</div>`);
     }
   }
 
@@ -1186,7 +1214,7 @@ function showWinnerPopup(winner, drawnNumbers, isWinner) {
       <div class="winner-popup-board-label">WINNING BOARD #${escapeMatchText(winner.boardNumber || "—")}</div>
       <div class="winner-popup-letters">${letters.map(letter => `<span>${letter}</span>`).join("")}</div>
       <div class="winner-popup-grid">${cells.join("")}</div>
-      <p class="winner-popup-marked-note">Green numbers were called during the match.</p>
+      <p class="winner-popup-marked-note">Gold numbers show the winning line. Green numbers were called.</p>
       <button type="button" class="winner-popup-close">CONTINUE</button>
     </section>
   `;
