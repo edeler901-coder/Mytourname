@@ -4,6 +4,8 @@ const { getBoard } = require("../../domain/bingo/boardCatalog");
 const { selectBoard } = require("../../domain/matches/boardSelectionService");
 const { getMatch } = require("../../domain/matches/matchService");
 const { matchPath } = require("../../domain/tournament/paths");
+const { getAddisDateKey } = require("../../utils/addisTime");
+const { getNextTournamentDate } = require("../../domain/tournament/tournamentService");
 const { requireTelegramAuth } = require("../middleware/telegramAuth");
 
 const router = express.Router();
@@ -25,18 +27,12 @@ router.get("/my", requireTelegramAuth, async (req, res) => {
     }
 
     const playerId = String(req.telegramUser.id);
-    const today = new Date().toLocaleDateString("en-CA", {
-      timeZone: "Africa/Addis_Ababa"
-    });
-    const tomorrowParts = today.split("-").map(Number);
-    const tomorrow = new Date(Date.UTC(
-      tomorrowParts[0], tomorrowParts[1] - 1, tomorrowParts[2] + 1
-    )).toISOString().slice(0, 10);
+    const today = getAddisDateKey();
     const date = requestedDate || today;
     let tournamentSnapshot = await getDatabase().ref("tournaments/" + date).get();
 
     if (!tournamentSnapshot.exists() && !requestedDate) {
-      tournamentSnapshot = await getDatabase().ref("tournaments/" + tomorrow).get();
+      tournamentSnapshot = await getDatabase().ref("tournaments/" + getNextTournamentDate()).get();
     }
 
     if (!tournamentSnapshot.exists()) {
