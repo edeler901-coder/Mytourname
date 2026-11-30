@@ -44,6 +44,39 @@ router.get("/:date/:matchId/boards", requireTelegramAuth, async (req, res) => {
   });
 });
 
+router.get("/:date/:matchId/boards/:boardNumber", requireTelegramAuth, async (req, res) => {
+  const { date, matchId } = req.params;
+  const boardNumber = Number(req.params.boardNumber);
+  if (!validDate(date) || !validMatchId(matchId) ||
+      !Number.isInteger(boardNumber) || boardNumber < 1 || boardNumber > 100) {
+    return res.status(400).json({ success: false, error: "Invalid board request." });
+  }
+
+  try {
+    const match = await getMatch(date, matchId);
+    if (!match) return res.status(404).json({ success: false, error: "Match not found." });
+
+    const playerId = String(req.telegramUser.id);
+    if (!match.players || !match.players[playerId]) {
+      return res.status(403).json({ success: false, error: "You are not assigned to this match." });
+    }
+
+    if (match.status !== "board_selection") {
+      return res.status(409).json({ success: false, error: "Board preview is available during board selection." });
+    }
+
+    const owner = match.boardSelections && match.boardSelections[String(boardNumber)];
+    if (owner && owner !== playerId) {
+      return res.status(409).json({ success: false, error: "That board has already been selected." });
+    }
+
+    return res.json({ success: true, board: getBoard(boardNumber) });
+  } catch (error) {
+    console.error("Board preview failed:", error);
+    return res.status(500).json({ success: false, error: "Unable to load board preview." });
+  }
+});
+
 router.post("/:date/:matchId/select-board", requireTelegramAuth, async (req, res) => {
   const { date, matchId } = req.params;
   const boardNumber = Number(req.body && req.body.boardNumber);
