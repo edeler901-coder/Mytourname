@@ -1,8 +1,8 @@
 const { getDatabase } = require("../../config/firebase");
 const { getAddisDateKey } = require("../../utils/addisTime");
-const { getNextTournamentDate } = require("./tournamentService");
 
-async function closeExpiredRegistration(tournamentDate = getNextTournamentDate()) {
+
+async function closeExpiredRegistration(tournamentDate = getAddisDateKey()) {
   const ref = getDatabase().ref("tournaments/" + tournamentDate);
   const closedAt = Date.now();
   let outcome = "unknown";
