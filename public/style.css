@@ -2365,3 +2365,69 @@ body {
 @media (prefers-reduced-motion: reduce) {
   #tabContent .group-card.match-active { animation: none; }
 }
+
+
+/* MY MATCHES — LIVE ONE-SECOND COUNTDOWNS */
+#tabContent .my-match-list {
+  display: grid;
+  gap: 12px;
+}
+#tabContent .my-match-card {
+  padding: 15px;
+  border: 1px solid #604784;
+  border-radius: 14px;
+  background: linear-gradient(145deg, #2b1b43, #1d142e);
+  box-shadow: inset 0 1px 0 #ffffff12;
+}
+#tabContent .my-match-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+#tabContent .my-match-card-top strong {
+  color: #f3d58a;
+  font-size: 14px;
+}
+#tabContent .my-match-status {
+  flex: 0 0 auto;
+  padding: 5px 8px;
+  border-radius: 20px;
+  background: #49345f;
+  color: #eee5fa;
+  font-size: 9px;
+  font-weight: 900;
+}
+#tabContent .my-match-scheduled,
+#tabContent .my-match-board {
+  margin: 9px 0 0;
+  color: #c4b5d8;
+  font-size: 11px;
+}
+#tabContent .my-match-countdown-label {
+  margin-top: 15px;
+  color: #c4b5d8;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 1px;
+}
+#tabContent .my-match-countdown {
+  margin-top: 5px;
+  color: #f3d58a;
+  font-size: clamp(24px, 7vw, 34px);
+  line-height: 1.15;
+  font-weight: 900;
+  letter-spacing: 1px;
+  font-variant-numeric: tabular-nums;
+}
+#tabContent .my-match-winner {
+  margin: 10px 0 0;
+  color: #78e6a8;
+  font-size: 12px;
+  font-weight: 800;
+}
+#tabContent .my-match-intro,
+#tabContent .my-match-empty {
+  color: #b8a9ca;
+  font-size: 12px;
+}
