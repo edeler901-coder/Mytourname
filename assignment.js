@@ -70,10 +70,38 @@ async function assignTournamentPlayers(tournamentDate) {
     throw new Error(`Invalid tournament date: ${tournamentDate}`);
   }
 
-  // Prime the Realtime Database local cache before the transaction.
-  // Without this read, the first transaction updater call may receive null
-  // and abort even though the tournament exists on the server.
-  await tournamentRef.once("value");
+  // Read the exact tournament node first and log a safe, read-only diagnostic.
+  // This distinguishes a missing path from an empty registrations list without
+  // exposing credentials or changing any tournament data.
+  const preflight = await tournamentRef.once("value");
+  if (!preflight.exists()) {
+    const rootSnapshot = await db.ref("tournaments").once("value");
+    const root = rootSnapshot.val() || {};
+    console.error("ASSIGNMENT READ DIAGNOSTIC", JSON.stringify({
+      expectedPath: `tournaments/${tournamentDate}`,
+      databaseURLHost: (() => {
+        try { return new URL(process.env.FIREBASE_DATABASE_URL).host; }
+        catch (_) { return "missing-or-invalid-database-url"; }
+      })(),
+      tournamentsRootExists: rootSnapshot.exists(),
+      availableTournamentDates: Object.keys(root).slice(0, 30),
+      exactTournamentExists: false
+    }));
+    return null;
+  }
+
+  const preflightTournament = preflight.val() || {};
+  const preflightRegistrations = preflightTournament.registrations || {};
+  console.log("ASSIGNMENT READ DIAGNOSTIC", JSON.stringify({
+    expectedPath: `tournaments/${tournamentDate}`,
+    databaseURLHost: (() => {
+      try { return new URL(process.env.FIREBASE_DATABASE_URL).host; }
+      catch (_) { return "missing-or-invalid-database-url"; }
+    })(),
+    exactTournamentExists: true,
+    registrationCount: Object.keys(preflightRegistrations).length,
+    registeredCount: Object.values(preflightRegistrations).filter(p => p && p.status === "registered").length
+  }));
 
   const result = await tournamentRef.transaction((current) => {
     // A missing tournament node must abort safely. Returning null would
