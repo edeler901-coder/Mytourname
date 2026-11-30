@@ -13,12 +13,27 @@ function makeTournament() {
     },
     knockout: {
       status: "completed",
+      finalists: [
+        { playerId: "p1", displayName: "Player 1", sourceMatchId: "semi_1" },
+        { playerId: "p2", displayName: "Player 2", sourceMatchId: "semi_2" }
+      ],
       rounds: {
+        semi_finals: { matches: ["semi_1", "semi_2"] },
         third_place: { matches: ["third_match"] },
         grand_final: { matches: ["final_match"] }
       }
     },
     matches: {
+      semi_1: {
+        status: "completed",
+        winner: { playerId: "p1" },
+        players: { p1: { displayName: "Player 1" }, p4: { displayName: "Player 4" } }
+      },
+      semi_2: {
+        status: "completed",
+        winner: { playerId: "p2" },
+        players: { p2: { displayName: "Player 2" }, p3: { displayName: "Simulator 3" } }
+      },
       third_match: {
         status: "completed",
         winner: { playerId: "p3" },
@@ -72,4 +87,38 @@ test("completed settlement is recognized as already settled", () => {
   tournament.prizeSettlement = { id: "prizes_2026-12-01", status: "completed" };
   const result = buildPrizeSettlement(tournament, "2026-12-01");
   assert.equal(result.alreadySettled, true);
+});
+
+
+test("settlement rejects third-place players who are not the semifinal losers", () => {
+  const tournament = makeTournament();
+  tournament.matches.third_match.players = {
+    p3: { displayName: "Simulator 3" },
+    p2: { displayName: "Player 2" }
+  };
+  assert.throws(() => buildPrizeSettlement(tournament, "2026-12-01"), /semifinal losers/);
+});
+
+test("settlement rejects a Grand Final that does not contain both semifinal winners", () => {
+  const tournament = makeTournament();
+  tournament.matches.final_match.players = {
+    p1: { displayName: "Player 1" },
+    p4: { displayName: "Player 4" }
+  };
+  assert.throws(() => buildPrizeSettlement(tournament, "2026-12-01"), /semifinal winners/);
+});
+
+test("settlement validates fourth place but does not award a fourth-place prize", () => {
+  const tournament = makeTournament();
+  delete tournament.registrations.p4;
+  assert.throws(() => buildPrizeSettlement(tournament, "2026-12-01"), /Fourth-place player/);
+});
+
+test("settlement rejects duplicated semifinal participants", () => {
+  const tournament = makeTournament();
+  tournament.matches.semi_2.players = {
+    p2: { displayName: "Player 2" },
+    p4: { displayName: "Player 4" }
+  };
+  assert.throws(() => buildPrizeSettlement(tournament, "2026-12-01"), /four different players/);
 });
