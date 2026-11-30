@@ -809,6 +809,10 @@ async function loadMyMatch() {
       headers: { "X-Telegram-Init-Data": tg.initData },
       cache: "no-store"
     });
+    const contentType = response.headers.get("content-type") || "";
+    if (!contentType.includes("application/json")) {
+      throw new Error("The My Matches API returned an invalid response. Please try again after the server update is live.");
+    }
     const result = await response.json();
 
     if (!response.ok || !result.success) {
