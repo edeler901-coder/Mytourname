@@ -1042,7 +1042,9 @@ function renderMyMatches() {
           ${winner ? `<p class="match-screen-winner">Winner: ${escapeMatchText(winner)}</p>` : ""}
           ${rawStatus === "board_selection"
             ? '<button type="button" class="my-match-play-button" data-play-assigned-match>PLAY — SELECT BOARD</button>'
-            : ""}
+            : rawStatus === "in_progress"
+              ? '<button type="button" class="my-match-play-button" data-play-assigned-match>OPEN LIVE MATCH</button>'
+              : ""}
           ${match.boardNumber ? `<p class="match-screen-board">Your board: #${escapeMatchText(match.boardNumber)}</p>` : ""}
         </div>
       </article>
