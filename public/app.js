@@ -404,7 +404,7 @@ async function showBrackets() {
                   </span>
                 </span>
                 <span class="group-card-meta">
-                  <span class="group-status">${safe(status === "scheduled" ? "Scheduled" : status.replaceAll("_", " "))}</span>
+                  <span class="group-status status-${safe(status)}">${safe(status === "scheduled" ? "Scheduled" : status.replaceAll("_", " "))}</span>
                   <span class="group-player-count">${safe(group.playerCount)}P</span>
                   <span class="group-chevron" aria-hidden="true">⌄</span>
                 </span>
@@ -422,7 +422,7 @@ async function showBrackets() {
           <article class="group-card" data-group-card>
             <button type="button" class="group-card-toggle" aria-expanded="false">
               <span class="group-card-top"><strong>Match #${index+1}</strong><span class="group-scheduled-date">Schedule pending</span></span>
-              <span class="group-card-meta"><span class="group-status">Scheduled</span><span class="group-player-count">0P</span><span class="group-chevron" aria-hidden="true">⌄</span></span>
+              <span class="group-card-meta"><span class="group-status status-scheduled">Scheduled</span><span class="group-player-count">0P</span><span class="group-chevron" aria-hidden="true">⌄</span></span>
             </button>
             <div class="group-card-details" hidden><p class="group-empty">Players will appear after assignments.</p></div>
           </article>
@@ -517,7 +517,7 @@ async function showBrackets() {
                 </span>
               </span>
               <span class="group-card-meta">
-                <span class="group-status">${safe(matchStatus === "scheduled" ? "Scheduled" : matchStatus.replaceAll("_", " "))}</span>
+                <span class="group-status status-${safe(matchStatus)}">${safe(matchStatus === "scheduled" ? "Scheduled" : matchStatus.replaceAll("_", " "))}</span>
                 <span class="group-player-count">${matchPlayers.length}P</span>
                 <span class="group-chevron" aria-hidden="true">⌄</span>
               </span>
