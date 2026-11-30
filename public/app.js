@@ -640,24 +640,6 @@ async function showBrackets() {
       });
     });
 
-    // Active match cards are always open; only Past Matches use folding.
-    const activeBracketPanel = tabContent.querySelector('[data-bracket-panel="active"]');
-    if (activeBracketPanel) {
-      activeBracketPanel.querySelectorAll("[data-group-card]").forEach(card => {
-        const toggle = card.querySelector(".group-card-toggle");
-        const details = card.querySelector(".group-card-details");
-        if (toggle) {
-          const header = document.createElement("div");
-          header.className = "group-card-toggle";
-          header.innerHTML = toggle.innerHTML;
-          const chevron = header.querySelector(".group-chevron");
-          if (chevron) chevron.remove();
-          toggle.replaceWith(header);
-        }
-        if (details) details.hidden = false;
-      });
-    }
-
     document.querySelectorAll("[data-group-card]").forEach(card => {
       const toggle = card.querySelector(".group-card-toggle");
       const details = card.querySelector(".group-card-details");
