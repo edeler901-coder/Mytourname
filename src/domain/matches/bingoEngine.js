@@ -45,6 +45,39 @@ function markedBoardNumbers(board, calledNumbers) {
   return marked;
 }
 
+function validateMatchState(match) {
+  if (!Array.isArray(match.calledNumbers)) return "invalid_called_numbers";
+  if (match.calledNumbers.length > 75) return "too_many_called_numbers";
+
+  const called = new Set();
+  for (const number of match.calledNumbers) {
+    if (!Number.isInteger(number) || number < 1 || number > 75 || called.has(number)) {
+      return "invalid_called_numbers";
+    }
+    called.add(number);
+  }
+
+  const players = match.players || {};
+  const playerBoards = match.playerBoards || {};
+  const boardSelections = match.boardSelections || {};
+  const usedBoards = new Set();
+
+  for (const [playerId, rawBoardNumber] of Object.entries(playerBoards)) {
+    const boardNumber = Number(rawBoardNumber);
+    if (!players[playerId] || !Number.isInteger(boardNumber) ||
+        boardNumber < 1 || boardNumber > 100 ||
+        !getBoard(boardNumber) ||
+        boardSelections[String(boardNumber)] !== playerId ||
+        usedBoards.has(boardNumber)) {
+      return "invalid_player_board";
+    }
+    usedBoards.add(boardNumber);
+  }
+
+  if (usedBoards.size === 0) return "no_selected_boards";
+  return null;
+}
+
 async function drawNextNumber(tournamentDate, matchId, now = Date.now()) {
   const ref = getDatabase().ref(matchPath(tournamentDate, matchId));
   let outcome = "not_due";
@@ -54,13 +87,22 @@ async function drawNextNumber(tournamentDate, matchId, now = Date.now()) {
     if (!match || match.status !== "in_progress") return;
     if (Number(match.nextDrawAt || 0) > now) return match;
 
-    const calledNumbers = Array.isArray(match.calledNumbers)
-      ? match.calledNumbers.slice()
-      : [];
+    const invalidState = validateMatchState(match);
+    if (invalidState) {
+      match.status = "cancelled";
+      match.gameFinishedAt = now;
+      match.cancelReason = invalidState;
+      match.nextDrawAt = null;
+      outcome = "cancelled_invalid_state";
+      return match;
+    }
+
+    const calledNumbers = match.calledNumbers.slice();
     if (calledNumbers.length >= 75) {
       match.status = "completed";
       match.gameFinishedAt = now;
       match.cancelReason = "all_numbers_called_without_winner";
+      match.nextDrawAt = null;
       outcome = "completed_without_winner";
       return match;
     }
@@ -137,5 +179,6 @@ module.exports = {
   DRAW_INTERVAL_MS,
   findWinningPattern,
   markedBoardNumbers,
+  validateMatchState,
   drawNextNumber
 };
