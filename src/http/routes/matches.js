@@ -14,7 +14,7 @@ function validDate(value) {
 
 function validMatchId(value) {
   return typeof value === "string" &&
-    /^preliminary_group_\d{2}$/.test(value);
+    /^(?:preliminary_group_\\d{2}|knockout_(?:round_of_32|round_of_16|quarter_finals|semi_finals|grand_final)_match_\\d{2})$/.test(value);
 }
 
 router.get("/:date/:matchId/boards", requireTelegramAuth, async (req, res) => {
