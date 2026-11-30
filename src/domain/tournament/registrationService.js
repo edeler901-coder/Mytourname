@@ -8,12 +8,39 @@ const {
 } = require("../accounts/accounts");
 const { registrationPath } = require("./paths");
 
+function addOneDay(dateKey) {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
+}
+
+function getRegistrationDeadline(tournamentDate) {
+  const [year, month, day] = tournamentDate.split("-").map(Number);
+  // Midnight at the start of the tournament date in Addis Ababa (UTC+3).
+  return Date.UTC(year, month - 1, day, -3, 0, 0);
+}
+
+function getCurrentAddisDate() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Addis_Ababa",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).format(new Date());
+}
+
 function validateTournament(tournament, tournamentDate) {
   if (!tournament || tournament.registrationOpen !== true) {
     throw new Error("Tournament registration is closed.");
   }
   if (String(tournament.tournamentDate || tournament.id || "") !== tournamentDate) {
     throw new Error("Tournament date does not match.");
+  }
+  const today = getCurrentAddisDate();
+  if (tournamentDate !== addOneDay(today)) {
+    throw new Error("Registration is only available for the next tournament.");
+  }
+  if (Date.now() >= getRegistrationDeadline(tournamentDate)) {
+    throw new Error("Tournament registration deadline has passed.");
   }
 
   const fee = Number(tournament.entryFee || TOURNAMENT.ENTRY_FEE);
