@@ -1,6 +1,7 @@
 const { getDatabase } = require("../../config/firebase");
 const { getAddisDateKey } = require("../../utils/addisTime");
 const { advanceKnockout } = require("../tournament/knockoutService");
+const { settleTournamentPrizes } = require("../tournament/prizeSettlementService");
 const { ensureGroupMatch } = require("./matchService");
 const {
   openBoardSelection,
@@ -66,7 +67,11 @@ async function processScheduledMatches(tournamentDate = getAddisDateKey()) {
   }
 
   const knockout = await advanceKnockout(tournamentDate);
-  return { processed, groupCount: groups.length, knockout };
+  let prizeSettlement = null;
+  if (knockout && knockout.status === "tournament_completed") {
+    prizeSettlement = await settleTournamentPrizes(tournamentDate);
+  }
+  return { processed, groupCount: groups.length, knockout, prizeSettlement };
 }
 
 async function runMatchScheduler() {
