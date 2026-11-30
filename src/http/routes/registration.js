@@ -1,8 +1,8 @@
 const express = require("express");
 const { getDatabase } = require("../../config/firebase");
-const { TOURNAMENT } = require("../../config/tournament");
 const { requireTelegramAuth } = require("../middleware/telegramAuth");
 const { registerPlayerForTournament } = require("../../domain/tournament/registrationService");
+const { getAddisDateKey } = require("../../utils/addisTime");
 
 const router = express.Router();
 
@@ -12,13 +12,7 @@ function addOneDay(dateKey) {
 }
 
 function getTomorrowTournamentDate() {
-  const today = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Africa/Addis_Ababa",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit"
-  }).format(new Date());
-  return addOneDay(today);
+  return addOneDay(getAddisDateKey());
 }
 
 router.get("/status", requireTelegramAuth, async (req, res) => {
