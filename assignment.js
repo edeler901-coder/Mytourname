@@ -103,27 +103,35 @@ async function assignTournamentPlayers(tournamentDate) {
     registeredCount: Object.values(preflightRegistrations).filter(p => p && p.status === "registered").length
   }));
 
+  // The preflight read confirms that this tournament exists. RTDB may
+  // invoke the transaction callback first with a local null before loading
+  // the server value. Use the confirmed snapshot for that initial invocation;
+  // if the server value differs, RTDB retries with its authoritative value.
+  const transactionSeed = preflightTournament;
+
   const result = await tournamentRef.transaction((current) => {
-    // A missing tournament node must abort safely. Returning null would
-    // write null to this database path and could delete the tournament.
-    if (!current || typeof current !== "object") {
-      console.error(`Assignment transaction found no tournament data at tournaments/${tournamentDate}`);
+    const source = current && typeof current === "object"
+      ? current
+      : transactionSeed;
+
+    if (!source || typeof source !== "object") {
+      console.error(`Assignment transaction has no usable tournament data at tournaments/${tournamentDate}`);
       return;
     }
 
     // A completed or already-attempted tournament must never be assigned twice.
-    if (current.assignmentsCreatedAt || current.assignmentAttemptedAt) {
-      return current;
+    if (source.assignmentsCreatedAt || source.assignmentAttemptedAt) {
+      return source;
     }
 
     // Always use the canonical midnight Addis Ababa deadline.
     if (Date.now() < deadline) {
-      return current;
+      return source;
     }
 
-    if (current.status === "cancelled") return current;
+    if (source.status === "cancelled") return source;
 
-    const registrations = current.registrations || {};
+    const registrations = source.registrations || {};
     const players = Object.entries(registrations)
       .filter(([id, registration]) =>
         registration &&
@@ -162,8 +170,8 @@ async function assignTournamentPlayers(tournamentDate) {
       return updated;
     }
 
-    const startsAt = hasValidTimestamp(current.startsAt)
-      ? Number(current.startsAt)
+    const startsAt = hasValidTimestamp(source.startsAt)
+      ? Number(source.startsAt)
       : getDefaultTournamentStart(tournamentDate);
 
     if (!startsAt || !Number.isFinite(startsAt)) {
