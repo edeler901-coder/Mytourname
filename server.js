@@ -18,6 +18,8 @@ const {
   startGameScheduler
 } = require("./gameScheduler");
 
+const { startTestMatchScheduler } = require("./testMatchScheduler");
+
 const {
   getMatchState,
   getBoardSelectionState,
@@ -30,8 +32,11 @@ const {
   startTournamentSetup
 } = require("./tournamentSetup");
 
-require("./bot");
-require("./adminBot");
+// The isolated test deployment runs without Telegram bots.
+if (process.env.TEST_MATCH_ONLY !== "true") {
+  require("./bot");
+  require("./adminBot");
+}
 
 const {
   ENTRY_FEE,
@@ -44,6 +49,18 @@ const PORT = process.env.PORT || 3000;
 
 app.use(cors());
 app.use(express.json());
+
+// In test-only mode, expose only health and the read-only test spectator API.
+// This prevents the test deployment from serving production wallet, registration,
+// match-control, tournament, or payment endpoints.
+if (process.env.TEST_MATCH_ONLY === "true") {
+  app.use("/api", (req, res, next) => {
+    if (req.path === "/health" || /^\/test-matches\/[A-Za-z0-9_-]+\/live$/.test(req.path)) {
+      return next();
+    }
+    return res.status(404).json({ success: false, error: "Not available in test-only mode." });
+  });
+}
 
 // Frontend
 app.use(express.static(path.join(__dirname, "public")));
@@ -348,6 +365,75 @@ app.get("/api/tournament/matches/:matchId/live", async (req, res) => {
       success: false,
       error: "Unable to load this live match."
     });
+  }
+});
+
+// Public, read-only live state for isolated simulator test matches.
+app.get("/api/test-matches/:testId/live", async (req, res) => {
+  try {
+    const testId = String(req.params.testId || "");
+    if (!/^TEST_[A-Za-z0-9_-]{8,100}$/.test(testId)) {
+      return res.status(400).json({ success: false, error: "Invalid test match ID." });
+    }
+
+    const snapshot = await db
+      .ref("testMatches/" + testId + "/matches/" + testId)
+      .once("value");
+    const state = snapshot.val();
+
+    if (!state || state.matchId !== testId) {
+      return res.status(404).json({ success: false, error: "Test match not found." });
+    }
+
+    const drawnNumbers = Array.isArray(state.drawnNumbers) ? state.drawnNumbers : [];
+    const playerBoards = state.boardSelection && state.boardSelection.playerBoards
+      ? state.boardSelection.playerBoards : {};
+
+    const players = await Promise.all((Array.isArray(state.players) ? state.players : []).map(async player => {
+      const telegramId = String(player.telegramId || "");
+      const boardNumber = Number(playerBoards[telegramId]) || null;
+      let card = null;
+      if (boardNumber) {
+        const boardSnapshot = await db.ref("gameConfig/boardCatalog/" + boardNumber).once("value");
+        card = boardSnapshot.val() && boardSnapshot.val().card || null;
+      }
+      return {
+        name: player.displayName || player.username || "Simulator",
+        isSimulator: true,
+        boardNumber,
+        card
+      };
+    }));
+
+    const winnerPlayer = state.winner
+      ? (Array.isArray(state.players) ? state.players : []).find(player =>
+          String(player.telegramId) === String(state.winner.telegramId))
+      : null;
+
+    return res.json({
+      success: true,
+      testOnly: true,
+      match: {
+        matchId: state.matchId,
+        status: state.status,
+        scheduledAt: state.scheduledAt,
+        selectionStartedAt: state.selectionStartedAt || null,
+        selectionEndsAt: state.selectionEndsAt || null,
+        playerCount: players.length,
+        players,
+        selectedBoardCount: Object.keys(playerBoards).length,
+        drawnNumbers,
+        lastCalledNumber: state.lastCalledNumber || null,
+        remainingNumbers: state.remainingNumbers,
+        winner: state.winner ? {
+          name: winnerPlayer && (winnerPlayer.displayName || winnerPlayer.username) || "Simulator",
+          claimedAt: state.winner.claimedAt
+        } : null
+      }
+    });
+  } catch (error) {
+    console.error("Test match live lookup failed:", error);
+    return res.status(500).json({ success: false, error: "Unable to load test match." });
   }
 });
 
@@ -917,8 +1003,13 @@ app.post(["/api/sms/incoming", "/api/sms/incoming/:secret"], async (req, res) =>
 app.listen(PORT, () => {
   console.log(`Bingo Champions running on port ${PORT}`);
 
-  // Start tournament assignment immediately and independently.
-  // Simulator setup must never prevent overdue player distribution.
+  if (process.env.TEST_MATCH_ONLY === "true") {
+    // Test deployment: never create/fund simulator accounts or start production schedulers.
+    startTestMatchScheduler();
+    console.log("TEST-MATCH-ONLY mode active; production schedulers are disabled.");
+    return;
+  }
+
   try {
     startTournamentSetup();
     console.log("Tournament assignment scheduler started.");
@@ -926,13 +1017,10 @@ app.listen(PORT, () => {
     console.error("Tournament assignment scheduler failed to start:", error);
   }
 
-  // Keep simulator setup isolated from tournament assignment.
   (async () => {
     try {
-      // Create and safely fund simulator accounts before simulator registration.
       const simulatorSetup = await createSimulators();
       console.log("Simulator account setup result:", simulatorSetup);
-
       startSimulatorScheduler();
       console.log("Simulator registration scheduler started.");
     } catch (error) {
@@ -940,10 +1028,11 @@ app.listen(PORT, () => {
     }
   })();
 
-  // Game scheduling is also independent of simulator initialization.
   try {
     startGameScheduler();
     console.log("Bingo game scheduler started.");
+    startTestMatchScheduler();
+    console.log("Isolated test-match scheduler started.");
   } catch (error) {
     console.error("Bingo game scheduler failed to start:", error);
   }

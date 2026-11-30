@@ -8,16 +8,33 @@ const {
 // =====================================
 
 const TOTAL_NUMBERS = 75;
-const DRAW_INTERVAL_MS = 5000;
-const BOARD_SELECTION_MS = 100000;
+// Faster pacing is limited to the isolated test deployment.
+// Production retains the normal 5-second draw and 100-second selection window.
+const ISOLATED_TEST_MODE = process.env.TEST_MATCH_ONLY === "true";
+const DRAW_INTERVAL_MS = ISOLATED_TEST_MODE ? 1000 : 5000;
+const BOARD_SELECTION_MS = ISOLATED_TEST_MODE ? 10000 : 100000;
 
 const COLUMNS = ["B", "I", "N", "G", "O"];
 
 let catalogPromise = null;
 
-async function initializeCatalog() {
+async function initializeCatalog(tournamentDate) {
   if (!catalogPromise) {
-    catalogPromise = ensureBoardCatalog().catch(error => {
+    const isTestMatch = String(tournamentDate || "").startsWith("TEST_");
+    catalogPromise = (async () => {
+      if (isTestMatch) {
+        // Test matches must never write to the shared production board catalog.
+        const snapshot = await db.ref("gameConfig/boardCatalog").once("value");
+        const catalog = snapshot.val() || {};
+        for (let number = 1; number <= TOTAL_BOARDS; number++) {
+          if (!catalog[String(number)] || !catalog[String(number)].card) {
+            throw new Error("Permanent board catalog is incomplete; test mode will not modify it.");
+          }
+        }
+        return catalog;
+      }
+      return ensureBoardCatalog();
+    })().catch(error => {
       catalogPromise = null;
       throw error;
     });
@@ -63,8 +80,11 @@ function getLetter(number) {
 }
 
 function getMatchRef(tournamentDate, matchId) {
+  const namespace = String(tournamentDate).startsWith("TEST_")
+    ? "testMatches"
+    : "tournaments";
   return db.ref(
-    `tournaments/${tournamentDate}/matches/${matchId}`
+    `${namespace}/${tournamentDate}/matches/${matchId}`
   );
 }
 
@@ -92,7 +112,7 @@ async function createMatch(tournamentDate, group) {
     throw new Error("Invalid match information.");
   }
 
-  await initializeCatalog();
+  await initializeCatalog(tournamentDate);
 
   const matchRef = getMatchRef(tournamentDate, group.matchId);
   let createdOrRepaired = false;

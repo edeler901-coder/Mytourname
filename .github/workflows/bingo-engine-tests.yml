@@ -2,7 +2,7 @@ name: Bingo engine tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, test/isolated-simulator-match]
   pull_request:
   workflow_dispatch:
 
