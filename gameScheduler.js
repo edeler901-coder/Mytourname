@@ -77,6 +77,26 @@ async function drawForActiveMatch(tournamentDate, matchId, matchLabel) {
     }
   } catch (error) {
     console.error(`${matchLabel} drawing error:`, error.message);
+
+    // A match that has exhausted all 75 numbers still needs its final
+    // winner evaluation. callNextNumber throws before the normal evaluator
+    // runs, so perform the 75-number fallback here.
+    if (error.message === "No more numbers available.") {
+      try {
+        const winner = await evaluateMatchWinner(tournamentDate, matchId);
+        if (winner) {
+          console.log(
+            `75-number fallback winner confirmed in ${matchLabel}: ${winner.telegramId}`
+          );
+        }
+      } catch (evaluationError) {
+        console.error(
+          "Final Bingo evaluation failed:",
+          matchId,
+          evaluationError.message
+        );
+      }
+    }
   } finally {
     activeDrawLocks.delete(key);
   }
