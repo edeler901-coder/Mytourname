@@ -2490,3 +2490,22 @@ body {
  #tabContent .match-screen-player-list>span{font-size:12px}
  #tabContent .match-screen-meta{gap:9px}
 }
+
+
+/* Brackets match status colors */
+.group-status.status-scheduled {
+  background: #ffffff !important;
+  color: #252238 !important;
+}
+.group-status.status-board_selection {
+  background: #2878e5 !important;
+  color: #ffffff !important;
+}
+.group-status.status-in_progress {
+  background: #d9364f !important;
+  color: #ffffff !important;
+}
+.group-status.status-completed {
+  background: #159b68 !important;
+  color: #ffffff !important;
+}
