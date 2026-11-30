@@ -100,8 +100,10 @@ async function registerPlayerForTournament(playerId, tournament, options = {}) {
     : "transactions";
 
   let failure = null;
+  let alreadyRegistered = false;
   const debit = await accountRef.transaction(account => {
     failure = null;
+    alreadyRegistered = false;
     if (!account) {
       failure = "account_missing";
       return;
@@ -124,6 +126,7 @@ async function registerPlayerForTournament(playerId, tournament, options = {}) {
     const existingTransaction = account[transactionField][transactionId];
 
     if (existingRegistration && existingRegistration.status === "registered") {
+      alreadyRegistered = true;
       if (Number(existingRegistration.entryFee) !== fee) {
         failure = "existing_registration_fee_conflict";
         return;
@@ -238,7 +241,7 @@ async function registerPlayerForTournament(playerId, tournament, options = {}) {
 
   return {
     success: true,
-    alreadyRegistered: Number(savedRegistration.registeredAt) !== now,
+    alreadyRegistered,
     balance: Number(account.balance),
     registration: finalRecord
   };
