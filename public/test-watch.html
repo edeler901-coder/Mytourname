@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#160d2b">
+  <title>Bingo Champions - Test Match</title>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;background:#10091e;color:#f7f0ff;font-family:Arial,sans-serif;padding:18px}
+    main{max-width:900px;margin:auto}
+    header,.player{background:#211333;border:1px solid #50366b;border-radius:14px;padding:16px;margin-bottom:14px}
+    h1{font-size:22px;margin:0 0 8px;color:#f3d58a}
+    h2{font-size:17px;margin:0 0 10px}
+    .muted{color:#bba9ce;font-size:13px}
+    #numbers{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+    .number{background:#38234d;border-radius:7px;padding:7px 9px;font-weight:bold}
+    .number.latest{background:#f3d58a;color:#211333}
+    .boards{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:12px}
+    .card{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+    .cell{aspect-ratio:1;display:grid;place-items:center;border-radius:6px;background:#38234d;font-size:13px;font-weight:bold}
+    .cell.head{background:#604184;color:#fff}
+    .cell.marked{background:#f3d58a;color:#211333}
+    .cell.free{background:#8f6bb0;color:#fff}
+    .winner{color:#f3d58a;font-weight:bold;margin-top:8px}
+    .error{color:#ffaaaa}
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>🏆 BINGO CHAMPIONS — TEST MATCH</h1>
+    <div id="status" class="muted">Loading test match…</div>
+    <div id="summary" class="muted"></div>
+    <h2 style="margin-top:18px">Called numbers</h2>
+    <div id="numbers"></div>
+    <div id="winner" class="winner"></div>
+  </header>
+  <section id="boards" class="boards"></section>
+</main>
+<script>
+(function(){
+  const params=new URLSearchParams(location.search);
+  const testId=params.get("id")||"";
+  const statusEl=document.getElementById("status");
+  const summaryEl=document.getElementById("summary");
+  const numbersEl=document.getElementById("numbers");
+  const boardsEl=document.getElementById("boards");
+  const winnerEl=document.getElementById("winner");
+  if(!/^TEST_[A-Za-z0-9_-]{8,100}$/.test(testId)){
+    statusEl.textContent="Invalid test match link.";
+    statusEl.className="error";
+    return;
+  }
+  function escapeHtml(value){
+    return String(value).replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+  }
+  function render(match){
+    const called=new Set(match.drawnNumbers||[]);
+    statusEl.textContent="Status: "+String(match.status||"unknown").replace(/_/g," ").toUpperCase();
+    summaryEl.textContent="Test ID: "+testId+" • Players: "+match.playerCount+" • Boards selected: "+match.selectedBoardCount+" • Numbers remaining: "+match.remainingNumbers;
+    numbersEl.innerHTML=(match.drawnNumbers||[]).map((n,i)=>'<span class="number '+(i===match.drawnNumbers.length-1?'latest':'')+'">'+(i===match.drawnNumbers.length-1?'▶ ':'')+escapeHtml(n)+'</span>').join("")||'<span class="muted">No numbers called yet.</span>';
+    winnerEl.textContent=match.winner?"🏆 WINNER: "+match.winner.name:"";
+    boardsEl.innerHTML=(match.players||[]).map(player=>{
+      const letters=["B","I","N","G","O"];
+      let html='<article class="player"><h2>'+escapeHtml(player.name)+'</h2><div class="muted">Board '+escapeHtml(player.boardNumber||"Not selected")+'</div>';
+      if(player.card){
+        html+='<div class="card" style="margin-top:10px">';
+        for(const letter of letters) html+='<div class="cell head">'+letter+'</div>';
+        for(let row=0;row<5;row++){
+          for(const letter of letters){
+            const value=player.card[letter]&&player.card[letter][row];
+            const free=value===0;
+            const marked=free||called.has(value);
+            html+='<div class="cell '+(free?'free':marked?'marked':'')+'">'+(free?'FREE':escapeHtml(value))+'</div>';
+          }
+        }
+        html+='</div>';
+      }else{
+        html+='<p class="muted">Board will appear when selection is complete.</p>';
+      }
+      return html+'</article>';
+    }).join("");
+  }
+  async function refresh(){
+    try{
+      const response=await fetch("/api/test-matches/"+encodeURIComponent(testId)+"/live",{cache:"no-store"});
+      const data=await response.json();
+      if(!response.ok||!data.success) throw new Error(data.error||"Unable to load match.");
+      render(data.match);
+    }catch(error){
+      statusEl.textContent=error.message;
+      statusEl.className="error";
+    }
+  }
+  refresh();
+  setInterval(refresh,1500);
+})();
+</script>
+</body>
+</html>
