@@ -10,13 +10,20 @@ function getWinnerId(match) {
   return null;
 }
 
-function getLoserId(match) {
-  const winnerId = getWinnerId(match);
+function getMatchPlayers(match, label) {
   const ids = Object.keys(match && match.players || {});
-  if (!winnerId || ids.length !== 2 || !ids.includes(winnerId)) {
-    throw new Error("Completed final match must contain exactly two players and one winner.");
+  const winningId = getWinnerId(match);
+  if (!match || match.status !== "completed" || ids.length !== 2 ||
+      new Set(ids).size !== 2 || !winningId || !ids.includes(winningId)) {
+    throw new Error(label + " must be completed with exactly two players and one winner.");
   }
-  return ids.find(id => id !== winnerId);
+  return { ids, winnerId: winningId, loserId: ids.find(id => id !== winningId) };
+}
+
+function samePlayers(actual, expected) {
+  return actual.length === expected.length &&
+    actual.every(id => expected.includes(id)) &&
+    new Set(actual).size === new Set(expected).size;
 }
 
 function buildPrizeSettlement(tournament, tournamentDate) {
@@ -38,23 +45,47 @@ function buildPrizeSettlement(tournament, tournamentDate) {
   const thirdMatch = thirdMatchId && tournament.matches && tournament.matches[thirdMatchId];
   const finalMatch = finalMatchId && tournament.matches && tournament.matches[finalMatchId];
 
-  if (!thirdMatch || thirdMatch.status !== "completed" || !getWinnerId(thirdMatch)) {
-    throw new Error("Third-place match must be completed before prize settlement.");
+  const semifinalRound = rounds.semi_finals;
+  const semifinalIds = semifinalRound && semifinalRound.matches;
+  if (!Array.isArray(semifinalIds) || semifinalIds.length !== 2) {
+    throw new Error("Prize settlement requires exactly two completed semifinal matches.");
   }
-  if (!finalMatch || finalMatch.status !== "completed" || !getWinnerId(finalMatch)) {
-    throw new Error("Grand Final must be completed before prize settlement.");
+  const semifinalMatches = semifinalIds.map(id => tournament.matches && tournament.matches[id]);
+  const semifinalResults = semifinalMatches.map((match, index) =>
+    getMatchPlayers(match, "Semifinal " + (index + 1))
+  );
+  const semifinalWinners = semifinalResults.map(result => result.winnerId);
+  const semifinalLosers = semifinalResults.map(result => result.loserId);
+  if (new Set([...semifinalWinners, ...semifinalLosers]).size !== 4) {
+    throw new Error("Semifinals must produce four different players.");
   }
 
-  const firstId = getWinnerId(finalMatch);
-  const secondId = getLoserId(finalMatch);
-  const thirdId = getWinnerId(thirdMatch);
-  if (new Set([firstId, secondId, thirdId]).size !== 3) {
-    throw new Error("Prize winners must be three different registered players.");
+  const thirdResult = getMatchPlayers(thirdMatch, "Third-place match");
+  const finalResult = getMatchPlayers(finalMatch, "Grand Final");
+  if (!samePlayers(thirdResult.ids, semifinalLosers)) {
+    throw new Error("Third-place match players must be exactly the two semifinal losers.");
+  }
+  if (!samePlayers(finalResult.ids, semifinalWinners)) {
+    throw new Error("Grand Final players must be exactly the two semifinal winners.");
+  }
+
+  const finalists = tournament.knockout.finalists || [];
+  const finalistIds = finalists.map(player => player && player.playerId).filter(Boolean);
+  if (!samePlayers(finalistIds, semifinalWinners)) {
+    throw new Error("Recorded finalists do not match the semifinal winners.");
+  }
+
+  const firstId = finalResult.winnerId;
+  const secondId = finalResult.loserId;
+  const thirdId = thirdResult.winnerId;
+  const fourthId = thirdResult.loserId;
+  if (new Set([firstId, secondId, thirdId, fourthId]).size !== 4) {
+    throw new Error("First, second, third and fourth place must be four different players.");
   }
 
   const registrations = tournament.registrations || {};
-  const playerIds = [firstId, secondId, thirdId];
-  const recipients = playerIds.map((playerId, index) => {
+  const playerIds = [firstId, secondId, thirdId, fourthId];
+  const recipients = playerIds.slice(0, 3).map((playerId, index) => {
     const registration = registrations[playerId];
     if (!registration || registration.status !== "registered") {
       throw new Error("A prize winner does not have a valid tournament registration.");
@@ -69,6 +100,10 @@ function buildPrizeSettlement(tournament, tournamentDate) {
       place: index + 1
     };
   });
+  const fourthRegistration = registrations[fourthId];
+  if (!fourthRegistration || fourthRegistration.status !== "registered") {
+    throw new Error("Fourth-place player does not have a valid tournament registration.");
+  }
 
   const fee = Number(tournament.entryFee);
   if (!Number.isSafeInteger(fee) || fee <= 0) {
