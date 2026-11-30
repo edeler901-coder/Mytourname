@@ -32,10 +32,8 @@ const {
   startTournamentSetup
 } = require("./tournamentSetup");
 
-// Test-only deployment uses a separate bot token and exposes no wallet-credit commands.
-if (process.env.TEST_MATCH_ONLY === "true") {
-  require("./testAdminBot");
-} else {
+// The isolated test deployment runs without Telegram bots.
+if (process.env.TEST_MATCH_ONLY !== "true") {
   require("./bot");
   require("./adminBot");
 }
