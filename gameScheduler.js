@@ -25,6 +25,101 @@ let schedulerRunning = false;
 
 const initializedMatches = new Set();
 
+// Each active match draws on its own timer so other groups cannot delay it.
+const activeDrawTimers = new Map();
+const activeDrawLocks = new Set();
+
+function stopIndependentDrawing(key) {
+  const timer = activeDrawTimers.get(key);
+  if (timer) clearInterval(timer);
+  activeDrawTimers.delete(key);
+}
+
+async function drawForActiveMatch(tournamentDate, matchId, matchLabel) {
+  const key = tournamentDate + "_" + matchId;
+  if (activeDrawLocks.has(key)) return;
+
+  activeDrawLocks.add(key);
+
+  try {
+    const state = await getMatchState(tournamentDate, matchId);
+
+    if (!state || state.status !== "in_progress") {
+      stopIndependentDrawing(key);
+      return;
+    }
+
+    const lastCalledAt = state.lastCalledNumber
+      ? Number(state.lastCalledNumber.calledAt)
+      : 0;
+
+    if (lastCalledAt > 0 && Date.now() - lastCalledAt < DRAW_INTERVAL_MS) {
+      return;
+    }
+
+    const result = await callNextNumber(tournamentDate, matchId);
+
+    if (!result) return;
+
+    console.log(
+      `${matchLabel}: called ${result.letter}-${result.number}`
+    );
+
+    // Check simulator opponents immediately after each successful draw.
+    for (const player of (state.players || []).filter(item =>
+      item && item.isSimulator === true
+    )) {
+      try {
+        const verification = await verifyBingo(
+          tournamentDate,
+          matchId,
+          player.telegramId
+        );
+
+        if (verification.valid) {
+          const winner = await claimWinner(
+            tournamentDate,
+            matchId,
+            player.telegramId
+          );
+
+          console.log(
+            `Simulator ${player.telegramId} claimed Bingo in ${matchLabel}.`
+          );
+
+          if (winner) break;
+        }
+      } catch (error) {
+        if (!String(error.message || "").includes("already has a winner")) {
+          console.error(
+            "Simulator Bingo check failed:",
+            player.telegramId,
+            error.message
+          );
+        }
+      }
+    }
+  } catch (error) {
+    console.error(`${matchLabel} drawing error:`, error.message);
+  } finally {
+    activeDrawLocks.delete(key);
+  }
+}
+
+function startIndependentDrawing(tournamentDate, matchId, matchLabel) {
+  const key = tournamentDate + "_" + matchId;
+  if (activeDrawTimers.has(key)) return;
+
+  // Draw immediately when due, then check independently every second.
+  const timer = setInterval(() => {
+    drawForActiveMatch(tournamentDate, matchId, matchLabel);
+  }, 1000);
+
+  activeDrawTimers.set(key, timer);
+  drawForActiveMatch(tournamentDate, matchId, matchLabel);
+}
+
+
 function getAddisDate() {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Africa/Addis_Ababa",
@@ -226,59 +321,12 @@ async function processScheduledMatches() {
           continue;
         }
 
-        // Only draw numbers while the match is active.
-        if (!state || state.status !== "in_progress") {
-          continue;
-        }
-
-        // Respect the five-second interval between draws.
-        const lastCalledAt = state.lastCalledNumber
-          ? Number(state.lastCalledNumber.calledAt)
-          : 0;
-
-        if (
-          lastCalledAt > 0 &&
-          Date.now() - lastCalledAt < DRAW_INTERVAL_MS
-        ) {
-          continue;
-        }
-
-        const result = await callNextNumber(
+        // Drawing runs independently for each active match.
+        startIndependentDrawing(
           tournamentDate,
-          group.matchId
+          group.matchId,
+          matchLabel
         );
-
-        if (result) {
-          console.log(
-            `${matchLabel}: called ${result.letter}-${result.number}`
-          );
-
-          // Simulator opponents use the same server-side winning-pattern verification as humans.
-          for (const player of (state.players || []).filter(item => item && item.isSimulator === true)) {
-            try {
-              const verification = await verifyBingo(
-                tournamentDate,
-                group.matchId,
-                player.telegramId
-              );
-              if (verification.valid) {
-                const winner = await claimWinner(
-                  tournamentDate,
-                  group.matchId,
-                  player.telegramId
-                );
-                console.log(
-                  `Simulator ${player.telegramId} claimed Bingo in ${matchLabel}.`
-                );
-                if (winner) break;
-              }
-            } catch (error) {
-              if (!String(error.message || "").includes("already has a winner")) {
-                console.error("Simulator Bingo check failed:", player.telegramId, error.message);
-              }
-            }
-          }
-        }
 
       } catch (error) {
         console.error(
