@@ -32,9 +32,13 @@ const {
   startTournamentSetup
 } = require("./tournamentSetup");
 
-// A test-only deployment must not start the production player bot.
-if (process.env.TEST_MATCH_ONLY !== "true") require("./bot");
-require("./adminBot");
+// Test-only deployment uses a separate bot token and exposes no wallet-credit commands.
+if (process.env.TEST_MATCH_ONLY === "true") {
+  require("./testAdminBot");
+} else {
+  require("./bot");
+  require("./adminBot");
+}
 
 const {
   ENTRY_FEE,
