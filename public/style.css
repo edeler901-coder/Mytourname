@@ -2868,3 +2868,53 @@ body {
 .winner-popup-marked-note{margin:10px 0 14px;color:#aaa2be;font-size:10px;font-weight:700}
 .winner-popup-close{width:100%;padding:13px;border:0;border-radius:12px;background:linear-gradient(90deg,#f0cf72,#d9a943);color:#241a32;font-size:12px;font-weight:1000;letter-spacing:1px}
 @media(max-width:360px){.winner-popup{padding:16px 12px}.winner-popup h2{font-size:20px}.winner-popup-letters,.winner-popup-grid{gap:3px}.winner-popup-cell{border-radius:5px}}
+
+
+/* WATCH LIVE — expand to the full phone viewport */
+.app:has(#tabContent .spectator-screen) {
+  width: 100%;
+  max-width: none;
+  min-height: 100dvh;
+  margin: 0;
+  padding: env(safe-area-inset-top) 5px env(safe-area-inset-bottom);
+}
+.app:has(#tabContent .spectator-screen) #tabContent {
+  width: 100%;
+  margin: 0;
+  padding: 3px 0 0;
+}
+.app:has(#tabContent .spectator-screen) .bottom-nav {
+  display: none !important;
+}
+#tabContent .spectator-screen {
+  width: 100%;
+  height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 5px);
+  min-height: 0;
+}
+#tabContent .spectator-heading-row {
+  margin-bottom: 7px;
+}
+#tabContent .spectator-stats {
+  margin-bottom: 8px;
+}
+#tabContent .spectator-columns {
+  grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+  gap: 6px;
+}
+#tabContent .spectator-called-panel,
+#tabContent .spectator-cartelas-panel {
+  padding: 7px;
+}
+@media (max-width: 390px) {
+  .app:has(#tabContent .spectator-screen) {
+    padding-left: 3px;
+    padding-right: 3px;
+  }
+  #tabContent .spectator-columns {
+    gap: 4px;
+  }
+  #tabContent .spectator-called-panel,
+  #tabContent .spectator-cartelas-panel {
+    padding: 5px;
+  }
+}
