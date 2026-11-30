@@ -1215,6 +1215,7 @@ async function refreshSpectatorMatch() {
 
     const status = String(match.status || "").toLowerCase();
     statusElement.textContent = status.replaceAll("_", " ").toUpperCase();
+    statusElement.className = "spectator-status-" + (["scheduled", "board_selection", "in_progress", "completed"].includes(status) ? status : "unknown");
     document.getElementById("spectatorPlayerCount").textContent = match.playerCount || 0;
     document.getElementById("spectatorCallsCount").textContent = (match.drawnNumbers || []).length;
     const last = match.lastCalledNumber;
