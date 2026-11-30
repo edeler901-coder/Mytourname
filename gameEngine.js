@@ -63,8 +63,11 @@ function getLetter(number) {
 }
 
 function getMatchRef(tournamentDate, matchId) {
+  const namespace = String(tournamentDate).startsWith("TEST_")
+    ? "testMatches"
+    : "tournaments";
   return db.ref(
-    `tournaments/${tournamentDate}/matches/${matchId}`
+    `${namespace}/${tournamentDate}/matches/${matchId}`
   );
 }
 
