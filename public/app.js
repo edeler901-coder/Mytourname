@@ -502,9 +502,6 @@ async function showBrackets() {
             })
           : "Schedule pending";
         const buttonLabel = myMatchStatus === "board_selection" ? "PLAY — SELECT BOARD" : "PLAY MATCH";
-        const winnerLine = match.winner
-          ? `<p class="group-wait-note" style="color:#78e6a8!important;">Winner: ${safe(match.winner)}</p>`
-          : "";
         return `
           <article class="group-card" data-group-card data-match-id="${safe(match.matchId || "")}">
             <button type="button" class="group-card-toggle" aria-expanded="false">
@@ -525,7 +522,6 @@ async function showBrackets() {
             ${!isPast && isMyMatch ? `<button type="button" class="group-play-button" ${canPlay ? "" : "disabled"}>${canPlay ? buttonLabel : matchStatus === "completed" ? "MATCH COMPLETED" : "WAIT FOR MATCH TIME"}</button>` : ""}
             <div class="group-card-details" hidden>
               <div class="group-player-list">${players || '<span class="group-empty">Players will appear after qualification.</span>'}</div>
-              ${winnerLine}
               <button type="button" class="watch-live-button" data-watch-match="${safe(match.matchId || "")}" ${match.matchId ? "" : "disabled"}>WATCH LIVE</button>
               ${!isPast && isMyMatch && !canPlay && matchStatus !== "completed" ? '<p class="group-wait-note">PLAY opens when your 100-second board-selection window begins.</p>' : ""}
             </div>
