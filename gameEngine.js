@@ -15,9 +15,23 @@ const COLUMNS = ["B", "I", "N", "G", "O"];
 
 let catalogPromise = null;
 
-async function initializeCatalog() {
+async function initializeCatalog(tournamentDate) {
   if (!catalogPromise) {
-    catalogPromise = ensureBoardCatalog().catch(error => {
+    const isTestMatch = String(tournamentDate || "").startsWith("TEST_");
+    catalogPromise = (async () => {
+      if (isTestMatch) {
+        // Test matches must never write to the shared production board catalog.
+        const snapshot = await db.ref("gameConfig/boardCatalog").once("value");
+        const catalog = snapshot.val() || {};
+        for (let number = 1; number <= TOTAL_BOARDS; number++) {
+          if (!catalog[String(number)] || !catalog[String(number)].card) {
+            throw new Error("Permanent board catalog is incomplete; test mode will not modify it.");
+          }
+        }
+        return catalog;
+      }
+      return ensureBoardCatalog();
+    })().catch(error => {
       catalogPromise = null;
       throw error;
     });
@@ -95,7 +109,7 @@ async function createMatch(tournamentDate, group) {
     throw new Error("Invalid match information.");
   }
 
-  await initializeCatalog();
+  await initializeCatalog(tournamentDate);
 
   const matchRef = getMatchRef(tournamentDate, group.matchId);
   let createdOrRepaired = false;
