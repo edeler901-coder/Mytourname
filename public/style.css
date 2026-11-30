@@ -2458,9 +2458,10 @@ body {
 #tabContent .match-screen-time b{color:#f0f2f8;font-size:15px;font-weight:900;font-variant-numeric:tabular-nums}
 #tabContent .match-screen-meta{display:flex;align-items:center;gap:12px;margin-top:13px;min-height:26px}
 #tabContent .match-screen-star{color:#ffd84d;font-size:24px;line-height:1}
-#tabContent .match-screen-status{display:inline-flex;align-items:center;padding:5px 12px;border-radius:20px;background:#626b7d;color:#fff;font-size:12px;line-height:1;font-weight:900}
-#tabContent .match-screen-status.is-live{background:#6558e9}
-#tabContent .match-screen-status.is-completed{background:#267c58}
+#tabContent .match-screen-status{display:inline-flex;align-items:center;padding:5px 12px;border-radius:20px;background:#fff;color:#20243a;font-size:12px;line-height:1;font-weight:900}
+#tabContent .match-screen-status.is-scheduled{background:#fff;color:#20243a}
+#tabContent .match-screen-status.is-live{background:#d9364f;color:#fff}
+#tabContent .match-screen-status.is-completed{background:#159b68;color:#fff}
 #tabContent .match-screen-player-count{color:#8490a8;font-size:13px;font-weight:900}
 #tabContent .match-screen-chevron{margin-left:auto;color:#8993aa;font-size:22px;line-height:1;transition:transform .18s}
 #tabContent .match-screen-card.expanded .match-screen-chevron{transform:rotate(180deg)}
