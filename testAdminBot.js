@@ -11,20 +11,20 @@ if (!TOKEN || !ADMIN_ID) {
     { command: "testmatch", description: "Create an isolated simulator test match" }
   ]).catch(error => console.error("Test admin commands setup failed:", error.message));
 
-  bot.onText(/^\\/testmatch(?:@\\w+)?$/, async msg => {
+  bot.onText(/^\/testmatch(?:@\w+)?$/, async msg => {
     if (!msg.from || String(msg.from.id) !== ADMIN_ID ||
         msg.chat.type !== "private" || String(msg.chat.id) !== ADMIN_ID) return;
 
     try {
       const { createIsolatedTestMatch } = require("./testMatchScheduler");
       const match = await createIsolatedTestMatch();
-      const baseUrl = String(process.env.PUBLIC_APP_URL || "").replace(/\\/+$/, "");
+      const baseUrl = String(process.env.PUBLIC_APP_URL || "").replace(/\/+$/, "");
       await bot.sendMessage(
         msg.chat.id,
-        "TEST MATCH CREATED\\n\\n" +
-        "ID: " + match.testId + "\\n" +
-        "Players: " + match.playerCount + " simulator accounts\\n" +
-        "Entry fee: 0 Br\\nPrize payout: disabled\\nWallet changes: disabled\\n\\n" +
+        "TEST MATCH CREATED\n\n" +
+        "ID: " + match.testId + "\n" +
+        "Players: " + match.playerCount + " simulator accounts\n" +
+        "Entry fee: 0 Br\nPrize payout: disabled\nWallet changes: disabled\n\n" +
         "Watch: " + baseUrl + "/test-watch.html?id=" + encodeURIComponent(match.testId)
       );
     } catch (error) {
