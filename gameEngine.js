@@ -499,12 +499,22 @@ async function startMatch(tournamentDate, matchId) {
   const before = await matchRef.once("value");
   if (!before.exists()) throw new Error("Match not found.");
 
+  // Use the confirmed server read if the Admin SDK initially supplies null
+  // to the transaction callback. RTDB still validates the transaction
+  // against the server value and retries if the match changed meanwhile.
+  const previouslyReadMatch = before.val();
+  if (!previouslyReadMatch || previouslyReadMatch.matchId !== matchId) {
+    throw new Error("Match record is invalid.");
+  }
+
   let rejectionReason = null;
 
-  const result = await matchRef.transaction(match => {
+  const result = await matchRef.transaction(currentMatch => {
     rejectionReason = null;
 
-    if (!match) {
+    const match = currentMatch || previouslyReadMatch;
+
+    if (!match || match.matchId !== matchId) {
       rejectionReason = "Match not found.";
       return;
     }
@@ -634,16 +644,27 @@ async function callNextNumber(tournamentDate, matchId) {
   const matchRef = getMatchRef(tournamentDate, matchId);
   const before = await matchRef.once("value");
   if (!before.exists()) throw new Error("Match not found.");
+
+  // Use the confirmed server read if the Admin SDK initially supplies null
+  // to the transaction callback. RTDB still validates the transaction
+  // against the server value and retries if the match changed meanwhile.
+  const previouslyReadMatch = before.val();
+  if (!previouslyReadMatch || previouslyReadMatch.matchId !== matchId) {
+    throw new Error("Match record is invalid.");
+  }
+
   let drawnNumber = null;
   let rejectionReason = null;
 
   // Draw, remove, record, and update the count in one atomic transaction.
   // This prevents concurrent scheduler instances from losing or duplicating draws.
-  const result = await matchRef.transaction(match => {
+  const result = await matchRef.transaction(currentMatch => {
     drawnNumber = null;
     rejectionReason = null;
 
-    if (!match || match.status !== "in_progress") {
+    const match = currentMatch || previouslyReadMatch;
+
+    if (!match || match.matchId !== matchId || match.status !== "in_progress") {
       rejectionReason = "Match is not active.";
       return;
     }
