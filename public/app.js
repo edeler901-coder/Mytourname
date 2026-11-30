@@ -409,10 +409,10 @@ async function showBrackets() {
                   <span class="group-chevron" aria-hidden="true">⌄</span>
                 </span>
               </button>
+              ${isMyGroup ? `<button type="button" class="group-play-button" ${canPlay ? "" : "disabled"}>${canPlay ? buttonLabel : "WAIT FOR MATCH TIME"}</button>` : ""}
               <div class="group-card-details" hidden>
                 <div class="group-player-list">${players || '<span class="group-empty">Players will appear after assignments.</span>'}</div>
                 <button type="button" class="watch-live-button" data-watch-match="${safe(group.matchId || "")}" ${group.matchId ? "" : "disabled"}>WATCH LIVE</button>
-                ${isMyGroup ? `<button type="button" class="group-play-button" ${canPlay ? "" : "disabled"}>${canPlay ? buttonLabel : "WAIT FOR MATCH TIME"}</button>` : ""}
                 ${isMyGroup && !canPlay ? '<p class="group-wait-note">PLAY opens when your 100-second board-selection window begins.</p>' : ""}
               </div>
             </article>
@@ -479,7 +479,12 @@ async function showBrackets() {
         card.classList.toggle("expanded", !expanded);
       });
       const play = card.querySelector(".group-play-button");
-      if (play) play.addEventListener("click", () => { gameReturnTab = "brackets"; openGameRoom(); });
+      if (play) play.addEventListener("click", () => {
+        if (!play.disabled) {
+          gameReturnTab = "brackets";
+          openGameRoom();
+        }
+      });
     });
 
     document.querySelectorAll(".bracket-play-button").forEach(button => {
@@ -509,19 +514,29 @@ async function showBrackets() {
         const active = ["board_selection", "in_progress"].includes(status);
 
         const ownGroupCard = Array.from(document.querySelectorAll("[data-group-card]"))
-          .find(card => card.dataset.matchId === current.assignment.matchId);
+          .find(card => String(card.dataset.matchId || "") === String(current.assignment.matchId || ""));
         if (ownGroupCard) {
-          const button = ownGroupCard.querySelector(".group-play-button");
-          if (button) {
-            button.disabled = !active;
-            button.textContent = status === "board_selection"
-              ? "PLAY — SELECT BOARD"
-              : status === "in_progress"
-                ? "PLAY MATCH"
-                : status === "completed"
-                  ? "MATCH COMPLETED"
-                  : "WAIT FOR MATCH TIME";
+          let button = ownGroupCard.querySelector(".group-play-button");
+          if (!button) {
+            button = document.createElement("button");
+            button.type = "button";
+            button.className = "group-play-button";
+            ownGroupCard.querySelector(".group-card-toggle")?.insertAdjacentElement("afterend", button);
+            button.addEventListener("click", () => {
+              if (!button.disabled) {
+                gameReturnTab = "brackets";
+                openGameRoom();
+              }
+            });
           }
+          button.disabled = !active;
+          button.textContent = status === "board_selection"
+            ? "PLAY — SELECT BOARD"
+            : status === "in_progress"
+              ? "PLAY MATCH"
+              : status === "completed"
+                ? "MATCH COMPLETED"
+                : "WAIT FOR MATCH TIME";
 
           const statusLabel = ownGroupCard.querySelector(".group-status");
           if (statusLabel) {
