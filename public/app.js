@@ -595,14 +595,9 @@ async function showBrackets() {
 
     const activeContent = preliminaryFinished
       ? (activeStage
-          ? renderCollapsibleRound(
-              activeStageTitle,
-              activeStageCount,
-              activeStageCards || '<p class="group-empty">Matches are being prepared.</p>',
-              `active-${activeStageTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`
-            )
+          ? `<section class="active-round-section"><h3 class="bracket-round-title">${activeStageTitle}</h3><p class="bracket-round-meta">${activeStageCount}</p>${activeStageCards || '<p class="group-empty">Matches are being prepared.</p>'}</section>`
           : '<p class="group-empty">The tournament is complete. All matches are now in Past Matches.</p>')
-      : renderCollapsibleRound("PRELIMINARY ROUND", "32 MATCHES", groupRows, "active-preliminary");
+      : `<section class="active-round-section"><h3 class="bracket-round-title">PRELIMINARY ROUND</h3><p class="bracket-round-meta">32 MATCHES</p>${groupRows}</section>`;
 
     const pastContent = [
       preliminaryFinished
@@ -645,10 +640,28 @@ async function showBrackets() {
       });
     });
 
+    // Active match cards are always open; only Past Matches use folding.
+    const activeBracketPanel = tabContent.querySelector('[data-bracket-panel="active"]');
+    if (activeBracketPanel) {
+      activeBracketPanel.querySelectorAll("[data-group-card]").forEach(card => {
+        const toggle = card.querySelector(".group-card-toggle");
+        const details = card.querySelector(".group-card-details");
+        if (toggle) {
+          const header = document.createElement("div");
+          header.className = "group-card-toggle";
+          header.innerHTML = toggle.innerHTML;
+          const chevron = header.querySelector(".group-chevron");
+          if (chevron) chevron.remove();
+          toggle.replaceWith(header);
+        }
+        if (details) details.hidden = false;
+      });
+    }
+
     document.querySelectorAll("[data-group-card]").forEach(card => {
       const toggle = card.querySelector(".group-card-toggle");
       const details = card.querySelector(".group-card-details");
-      toggle.addEventListener("click", () => {
+      if (toggle && details) toggle.addEventListener("click", () => {
         const expanded = toggle.getAttribute("aria-expanded") === "true";
         toggle.setAttribute("aria-expanded", String(!expanded));
         details.hidden = expanded;
