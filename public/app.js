@@ -393,7 +393,7 @@ async function showBrackets() {
           const matchLabel = group.matchNumber || group.groupNumber;
           const buttonLabel = myMatchStatus === "board_selection" ? "PLAY — SELECT BOARD" : "PLAY MATCH";
           return `
-            <article class="group-card" data-group-card data-match-id="${safe(group.matchId || "")}">
+            <article class="group-card${status === "in_progress" ? " match-live-card" : ""}" data-group-card data-match-id="${safe(group.matchId || "")}">
               <button type="button" class="group-card-toggle" aria-expanded="false">
                 <span class="group-card-top">
                   <strong>Match #${safe(matchLabel)}</strong>${isMyGroup ? '<span style="color:#ffe08a;font-size:11px;font-weight:800;margin-left:8px;">YOUR MATCH</span>' : ""}
@@ -503,7 +503,7 @@ async function showBrackets() {
           : "Schedule pending";
         const buttonLabel = myMatchStatus === "board_selection" ? "PLAY — SELECT BOARD" : "PLAY MATCH";
         return `
-          <article class="group-card" data-group-card data-match-id="${safe(match.matchId || "")}">
+          <article class="group-card${matchStatus === "in_progress" ? " match-live-card" : ""}" data-group-card data-match-id="${safe(match.matchId || "")}">
             <button type="button" class="group-card-toggle" aria-expanded="false">
               <span class="group-card-top">
                 <strong>Match #${safe(match.matchNumber || "")}</strong>${isMyMatch ? '<span style="color:#ffe08a;font-size:11px;font-weight:800;margin-left:8px;">YOUR MATCH</span>' : ""}
