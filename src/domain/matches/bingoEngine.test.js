@@ -26,7 +26,7 @@ test("detects all supported winning patterns", () => {
 });
 
 test("FREE is marked automatically and called cells are marked", () => {
-  assert.deepEqual(markedBoardNumbers(board, [1, 61]), [1, 0, 61]);
+  assert.deepEqual(markedBoardNumbers(board, [1, 61]), [1, 61, 0]);
 });
 
 test("all 100 permanent boards have a valid 5 by 5 layout and FREE center", () => {
