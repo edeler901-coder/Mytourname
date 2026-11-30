@@ -800,6 +800,9 @@ function renderMyMatches() {
         <div class="my-match-countdown-label">${escapeMatchText(phaseLabel)}</div>
         <div class="my-match-countdown" data-my-match-countdown data-match-index="${index}">${escapeMatchText(formatMatchCountdown(match))}</div>
         <p class="my-match-board">${match.boardNumber ? "Your board: #" + escapeMatchText(match.boardNumber) : "Board not selected yet"}</p>
+        ${String(match.status || "").toLowerCase() === "board_selection"
+          ? '<button type="button" class="my-match-play-button" data-play-assigned-match>PLAY — SELECT BOARD</button>'
+          : ""}
         ${match.winner
           ? `<p class="my-match-winner">Winner: ${escapeMatchText(match.winner.displayName || match.winner.name || "Confirmed")}</p>`
           : ""}
@@ -814,6 +817,12 @@ function renderMyMatches() {
       ${rows || '<p class="my-match-empty">Your matches will appear here after tournament assignments are ready.</p>'}
     </div>
   `;
+  tabContent.querySelectorAll("[data-play-assigned-match]").forEach(button => {
+    button.addEventListener("click", () => {
+      gameReturnTab = "matches";
+      openGameRoom();
+    });
+  });
   updateMyMatchCountdowns();
 }
 
