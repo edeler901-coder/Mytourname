@@ -137,6 +137,8 @@ router.get("/:date/:matchId/live", async (req, res) => {
       scheduledAt: match.scheduledAt,
       boardSelectionEndsAt: match.boardSelectionEndsAt || null,
       calledNumbers: match.calledNumbers || [],
+      lastCalledNumber: match.lastCalledNumber || null,
+      nextDrawAt: match.nextDrawAt || null,
       players,
       winner: match.winner || null,
       gameStartedAt: match.gameStartedAt || null,
