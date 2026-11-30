@@ -33,7 +33,7 @@ function assertSimulatorAccount(account) {
 
 function readValidBalance(account) {
   const balance = Number(account && account.balance);
-  if (!Number.isSafeInteger(balance) || balance < 0) {
+  if (!Number.isFinite(balance) || balance < 0) {
     throw new Error("Account balance is invalid.");
   }
   return balance;
