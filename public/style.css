@@ -2788,3 +2788,59 @@ body {
     animation: none;
   }
 }
+
+
+/* ACTIVE MATCH CARDS — match the Past Matches accordion-card design */
+#tabContent .match-screen-round-matches {
+  display: grid;
+  gap: 13px;
+  padding: 12px 0;
+  background: transparent;
+}
+#tabContent .match-screen-round-matches .match-screen-card {
+  position: relative;
+  display: block;
+  width: 100%;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid rgba(151,112,190,.52);
+  border-radius: 15px;
+  border-bottom: 1px solid rgba(151,112,190,.52);
+  background: linear-gradient(145deg,#24163b 0%,#191129 100%);
+  box-shadow: 0 7px 20px rgba(8,5,18,.22), inset 0 1px 0 rgba(255,255,255,.035);
+}
+#tabContent .match-screen-round-matches .match-screen-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 1;
+  width: 3px;
+  background: linear-gradient(180deg,#e8c66b,#9b70c5);
+  opacity: .95;
+  pointer-events: none;
+}
+#tabContent .match-screen-round-matches .match-screen-card .match-screen-toggle {
+  min-height: 76px;
+  padding: 14px 16px 14px 19px;
+  background: transparent;
+}
+#tabContent .match-screen-round-matches .match-screen-card.match-live-card {
+  border-color: rgba(63,220,161,.72);
+  animation: active-match-live-glow 2.8s ease-in-out infinite;
+}
+#tabContent .match-screen-round-matches .match-screen-card.match-live-card::before {
+  background: linear-gradient(180deg,#65efb8,#23b77e);
+}
+#tabContent .match-screen-round-matches .match-screen-card.match-live-card .match-screen-toggle {
+  background: linear-gradient(110deg,rgba(30,190,127,.12),rgba(33,20,56,.08));
+}
+#tabContent .match-screen-round-matches .match-screen-card .match-screen-details {
+  border-top: 1px solid rgba(151,112,190,.3);
+  background: rgba(9,6,17,.18);
+}
+@media(max-width:390px) {
+  #tabContent .match-screen-round-matches .match-screen-card .match-screen-toggle {
+    padding-left: 16px;
+    padding-right: 12px;
+  }
+}
