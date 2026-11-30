@@ -2743,3 +2743,48 @@ body {
 @media (prefers-reduced-motion: reduce) {
   #tabContent .group-card.match-live-card { animation: none; }
 }
+
+
+/* ACTIVE MATCHES — polished individual cards with live-only glow */
+#tabContent .match-screen-round-matches {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+  background: linear-gradient(145deg, #211735, #191329);
+}
+#tabContent .match-screen-round-matches .match-screen-card {
+  overflow: hidden;
+  border: 1px solid #604784;
+  border-left: 3px solid #9b78d1;
+  border-radius: 16px;
+  background: linear-gradient(145deg, #302044, #20172f);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 5px 14px rgba(0,0,0,.16);
+  transition: border-color .25s ease, box-shadow .25s ease;
+}
+#tabContent .match-screen-round-matches .match-screen-card:last-child {
+  border-bottom: 1px solid #604784;
+}
+#tabContent .match-screen-round-matches .match-screen-card.match-live-card {
+  border-color: rgba(63, 220, 161, .72);
+  border-left-color: #42dda4;
+  animation: active-match-live-glow 2.8s ease-in-out infinite;
+}
+#tabContent .match-screen-round-matches .match-screen-card.match-live-card .match-screen-toggle {
+  background: linear-gradient(110deg, rgba(30,190,127,.12), rgba(33,20,56,.08));
+}
+#tabContent .match-screen-round-matches .match-screen-card.match-live-card .match-screen-status.is-live {
+  box-shadow: 0 0 10px rgba(63,220,161,.35);
+}
+@keyframes active-match-live-glow {
+  0%, 100% {
+    box-shadow: 0 0 0 1px rgba(63,220,161,.14), 0 0 8px rgba(63,220,161,.09);
+  }
+  50% {
+    box-shadow: 0 0 0 1px rgba(63,220,161,.4), 0 0 17px rgba(63,220,161,.23);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #tabContent .match-screen-round-matches .match-screen-card.match-live-card {
+    animation: none;
+  }
+}
