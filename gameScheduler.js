@@ -213,10 +213,14 @@ async function processScheduledMatches() {
       try {
         const matchKey = `${tournamentDate}_${group.matchId}`;
 
-        // Ensure the match record exists on every scheduler cycle.
-        // createMatch is idempotent and never overwrites an existing match.
-        // This repairs a missing record after a restart or transient DB failure.
-        await createMatch(tournamentDate, group);
+        // Initialize or repair each match once per server process.
+        // The set resets on restart, so missing records are still repaired.
+        // Avoiding a transaction every second reduces unnecessary RTDB work
+        // and prevents overlapping Firebase listener operations.
+        if (!initializedMatches.has(matchKey)) {
+          await createMatch(tournamentDate, group);
+          initializedMatches.add(matchKey);
+        }
 
         const scheduledTime = new Date(
           group.scheduledAt
