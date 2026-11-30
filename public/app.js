@@ -1158,20 +1158,37 @@ async function openSpectatorMatch(matchId) {
   activeSpectatorMatchId = String(matchId);
 
   tabContent.innerHTML = `
-    <h2>WATCH LIVE</h2>
-    <button type="button" id="backToMatchesBtn" style="margin-bottom:14px;">BACK TO MATCHES</button>
-    <div class="tournament-card">
-      <h3>Match ${escapeMatchText(matchId)}</h3>
-      <p id="spectatorStatus">Connecting to live match...</p>
-      <p>Players: <strong id="spectatorPlayerCount">—</strong></p>
-      <div id="spectatorPlayers"></div>
-      <h3>PLAYER BOARDS</h3>
-      <div id="spectatorBoards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px;"></div>
-      <h3>Latest Call: <span id="spectatorLatestCall">—</span></h3>
-      <p>Numbers called: <strong id="spectatorCallsCount">0</strong></p>
-      <div id="spectatorCalledNumbers" style="display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:5px;"></div>
-      <p id="spectatorWinner" style="font-weight:700;"></p>
-    </div>
+    <section class="spectator-screen">
+      <div class="spectator-screen-top">
+        <div class="spectator-heading-row">
+          <div>
+            <h2>WATCH LIVE</h2>
+            <p class="spectator-match-id">MATCH ${escapeMatchText(matchId)}</p>
+          </div>
+          <button type="button" id="backToMatchesBtn" class="spectator-back-button">BACK</button>
+        </div>
+        <div class="spectator-stats">
+          <div class="spectator-stat"><span>STATUS</span><strong id="spectatorStatus">CONNECTING...</strong></div>
+          <div class="spectator-stat"><span>PLAYERS</span><strong id="spectatorPlayerCount">—</strong></div>
+          <div class="spectator-stat"><span>COUNTDOWN</span><strong id="spectatorCountdown">—</strong></div>
+          <div class="spectator-stat"><span>LATEST CALL</span><strong id="spectatorLatestCall">—</strong></div>
+        </div>
+      </div>
+      <div class="spectator-columns">
+        <section class="spectator-called-panel">
+          <div class="spectator-panel-heading">
+            <strong>CALLED NUMBERS</strong>
+            <span><b id="spectatorCallsCount">0</b>/75</span>
+          </div>
+          <div id="spectatorCalledNumbers" class="spectator-called-grid"></div>
+          <p id="spectatorWinner" class="spectator-winner"></p>
+        </section>
+        <section class="spectator-cartelas-panel">
+          <div class="spectator-panel-heading"><strong>PLAYER CARTELAS</strong></div>
+          <div id="spectatorBoards" class="spectator-boards-scroll"></div>
+        </section>
+      </div>
+    </section>
   `;
 
   document.getElementById("backToMatchesBtn").addEventListener("click", loadMyMatch);
@@ -1196,17 +1213,25 @@ async function refreshSpectatorMatch() {
     const statusElement = document.getElementById("spectatorStatus");
     if (!statusElement) return;
 
-    statusElement.textContent = String(match.status || "").replaceAll("_", " ").toUpperCase();
+    const status = String(match.status || "").toLowerCase();
+    statusElement.textContent = status.replaceAll("_", " ").toUpperCase();
     document.getElementById("spectatorPlayerCount").textContent = match.playerCount || 0;
     document.getElementById("spectatorCallsCount").textContent = (match.drawnNumbers || []).length;
     const last = match.lastCalledNumber;
     document.getElementById("spectatorLatestCall").textContent =
       last ? `${last.letter}-${last.number}` : "—";
 
-    const playersElement = document.getElementById("spectatorPlayers");
-    playersElement.innerHTML = (match.players || []).map(player =>
-      `<div style="padding:5px 0;">${escapeMatchText(player.name)}</div>`
-    ).join("");
+    const countdownElement = document.getElementById("spectatorCountdown");
+    if (status === "board_selection" && match.selectionEndsAt) {
+      const seconds = Math.max(0, Math.ceil((Number(match.selectionEndsAt) - Date.now()) / 1000));
+      countdownElement.textContent = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+    } else if (status === "in_progress") {
+      countdownElement.textContent = "IN PROGRESS";
+    } else if (status === "completed") {
+      countdownElement.textContent = "FINISHED";
+    } else {
+      countdownElement.textContent = "—";
+    }
 
     const called = new Set(match.drawnNumbers || []);
     const boardsElement = document.getElementById("spectatorBoards");
@@ -1214,9 +1239,9 @@ async function refreshSpectatorMatch() {
     boardsElement.innerHTML = (match.players || []).map(player => {
       const card = player.card;
       if (!card) {
-        return `<section style="padding:12px;border:1px solid rgba(255,255,255,.16);border-radius:12px;">
+        return `<section class="spectator-player-card">
           <strong>${escapeMatchText(player.name)}</strong>
-          <p style="margin:8px 0 0;">${player.boardNumber ? "Loading board..." : "Board not selected yet"}</p>
+          <p>${player.boardNumber ? "Loading board..." : "Board not selected yet"}</p>
         </section>`;
       }
 
@@ -1225,42 +1250,38 @@ async function refreshSpectatorMatch() {
         for (const letter of letters) {
           const number = Number(card[letter]?.[row] ?? 0);
           const marked = number === 0 || called.has(number);
-          cells.push(`<div style="min-width:0;aspect-ratio:1;display:flex;align-items:center;justify-content:center;border-radius:6px;background:${marked ? "#20b26b" : "rgba(255,255,255,.09)"};color:#fff;font-weight:700;font-size:clamp(11px,3vw,15px);">${number === 0 ? "FREE" : number}</div>`);
+          cells.push(`<div class="spectator-bingo-cell${marked ? " is-marked" : ""}">${number === 0 ? "FREE" : number}</div>`);
         }
       }
 
-      return `<section style="padding:10px;border:1px solid rgba(255,255,255,.16);border-radius:12px;min-width:0;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;">
+      return `<section class="spectator-player-card">
+        <div class="spectator-player-card-heading">
           <strong>${escapeMatchText(player.name)}</strong>
           <small>BOARD #${player.boardNumber}</small>
         </div>
-        <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-bottom:4px;">
-          ${letters.map(letter => `<div style="text-align:center;font-weight:900;color:#f3d58a;">${letter}</div>`).join("")}
-        </div>
-        <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;">${cells.join("")}</div>
+        <div class="spectator-bingo-letters">${letters.map(letter => `<div>${letter}</div>`).join("")}</div>
+        <div class="spectator-bingo-grid">${cells.join("")}</div>
       </section>`;
     }).join("");
+
     const numbersElement = document.getElementById("spectatorCalledNumbers");
     numbersElement.innerHTML = "";
     for (let number = 1; number <= 75; number++) {
       const cell = document.createElement("div");
+      cell.className = "spectator-called-number" + (called.has(number) ? " is-called" : "");
       cell.textContent = number;
-      cell.style.cssText = "text-align:center;padding:6px 2px;border-radius:5px;background:" +
-        (called.has(number) ? "#20b26b" : "rgba(255,255,255,.08)") +
-        ";color:#fff;font-size:12px;";
       numbersElement.appendChild(cell);
     }
 
     const winnerElement = document.getElementById("spectatorWinner");
     if (match.winner) {
-      winnerElement.textContent = "Winner: " + match.winner.name;
-      winnerElement.style.color = "#20b26b";
+      winnerElement.textContent = "WINNER: " + match.winner.name;
     } else {
       winnerElement.textContent = "";
     }
 
-    if (match.status === "completed") {
-      statusElement.textContent = "MATCH COMPLETED";
+    if (status === "completed") {
+      statusElement.textContent = "COMPLETED";
       stopSpectatorRefresh();
     }
   } catch (error) {
