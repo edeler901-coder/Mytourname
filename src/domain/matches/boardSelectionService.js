@@ -2,6 +2,7 @@ const { getDatabase } = require("../../config/firebase");
 const { TOURNAMENT } = require("../../config/tournament");
 const { isValidBoardNumber } = require("../bingo/boardRules");
 const { matchPath } = require("../tournament/paths");
+const { DRAW_INTERVAL_MS } = require("./bingoEngine");
 
 async function selectBoard({ tournamentDate, matchId, playerId, boardNumber }) {
   if (!isValidBoardNumber(boardNumber)) {
@@ -54,7 +55,11 @@ async function selectBoard({ tournamentDate, matchId, playerId, boardNumber }) {
     return match;
   });
 
-  if (!result.committed) {
+  const savedMatch = result.snapshot.val();
+  const alreadySavedSameBoard = savedMatch && savedMatch.playerBoards &&
+    Number(savedMatch.playerBoards[playerId]) === boardNumber;
+
+  if (!result.committed && !alreadySavedSameBoard) {
     const messages = {
       match_missing: "Match not found.",
       selection_closed: "Board selection is not open.",
@@ -134,6 +139,7 @@ async function startMatchAfterSelection(tournamentDate, matchId) {
 
     match.status = "in_progress";
     match.gameStartedAt = now;
+    match.nextDrawAt = now + DRAW_INTERVAL_MS;
     outcome = "started";
     return match;
   });
