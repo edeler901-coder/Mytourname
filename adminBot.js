@@ -51,6 +51,31 @@ if (!TOKEN || !ADMIN_ID) {
     { command: "cancel", description: "Cancel current action" },
   ]).catch(error => console.error("Admin bot commands setup failed:", error.message));
 
+  bot.onText(/^\/testmatch(?:@\w+)?$/, async msg => {
+    if (!msg.from || !isAdmin(msg.from.id) ||
+        msg.chat.type !== "private" ||
+        String(msg.chat.id) !== ADMIN_ID) return;
+
+    try {
+      const { createIsolatedTestMatch } = require("./testMatchScheduler");
+      const testMatch = await createIsolatedTestMatch();
+      await bot.sendMessage(
+        msg.chat.id,
+        "TEST MATCH CREATED\n\n" +
+        "ID: " + testMatch.testId + "\n" +
+        "Players: " + testMatch.playerCount + " simulator accounts\n" +
+        "Entry fee: 0 Br\n" +
+        "Prize payout: disabled\n" +
+        "Wallet changes: disabled\n\n" +
+        "Watch: " + (process.env.PUBLIC_APP_URL || process.env.WEBAPP_URL || "") +
+        "/?testMatch=" + encodeURIComponent(testMatch.testId)
+      );
+    } catch (error) {
+      console.error("Isolated test match creation failed:", error);
+      await bot.sendMessage(msg.chat.id, "Test match was not created: " + error.message);
+    }
+  });
+
   bot.onText(/^\/(start|menu)(?:@\w+)?$/, async msg => {
     if (!isAdmin(msg.from.id)) return;
     sessions.set(ADMIN_ID, { step: "menu" });
