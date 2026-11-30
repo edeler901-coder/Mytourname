@@ -824,85 +824,92 @@ async function evaluateMatchWinner(tournamentDate, matchId) {
     boardEntries.push({ playerId, card: permanentBoard.card });
   }
 
-  const fallbackOrder = [...players]
+  const allPlayerIds = players
     .filter(player => player && player.telegramId != null)
     .map(player => String(player.telegramId));
-  for (let i = fallbackOrder.length - 1; i > 0; i--) {
-    const j = require("crypto").randomInt(i + 1);
-    [fallbackOrder[i], fallbackOrder[j]] = [fallbackOrder[j], fallbackOrder[i]];
+
+  function chooseRandom(ids) {
+    if (!ids.length) return null;
+    return ids[require("crypto").randomInt(ids.length)];
   }
 
   let resolvedWinner = null;
-  let rejectionReason = null;
   const result = await matchRef.transaction(current => {
     resolvedWinner = null;
-    rejectionReason = null;
     if (!current || current.status !== "in_progress" || current.winner) return;
 
-    const calledNumbers = current.drawnNumbers || [];
+    const calledNumbers = Array.isArray(current.drawnNumbers)
+      ? current.drawnNumbers
+      : [];
     const patternsByPlayer = {};
     for (const entry of boardEntries) {
-      patternsByPlayer[entry.playerId] = getWinningPatterns(entry.card, calledNumbers);
+      patternsByPlayer[entry.playerId] = getWinningPatterns(
+        entry.card,
+        calledNumbers
+      );
     }
 
-    const tieBreak = current.tieBreak || null;
+    // Ignore stale or malformed tie-break IDs that are not participants.
+    const activeTieIds = Array.isArray(current.tieBreak?.playerIds)
+      ? current.tieBreak.playerIds
+          .map(String)
+          .filter(id => allPlayerIds.includes(id))
+      : [];
+
     let winnerId = null;
 
-    if (tieBreak && Array.isArray(tieBreak.playerIds)) {
-      const secondLinePlayers = tieBreak.playerIds.filter(
+    if (activeTieIds.length > 0) {
+      // Only players tied on the first completed pattern may compete here.
+      const secondLinePlayers = activeTieIds.filter(
         id => (patternsByPlayer[id] || []).length >= 2
       );
-      if (secondLinePlayers.length === 1) {
-        winnerId = secondLinePlayers[0];
-      } else if (secondLinePlayers.length > 1) {
-        winnerId = fallbackOrder.find(id => secondLinePlayers.includes(id)) ||
-          secondLinePlayers[0];
+
+      if (secondLinePlayers.length > 0) {
+        // If multiple tied players complete their second distinct pattern
+        // on the same draw, select randomly among those players.
+        winnerId = chooseRandom(secondLinePlayers);
       } else if (calledNumbers.length >= TOTAL_NUMBERS) {
-        winnerId = fallbackOrder.find(id => tieBreak.playerIds.includes(id)) ||
-          tieBreak.playerIds[0];
+        // The 75-number fallback for an existing tie is limited to its
+        // original tied players.
+        winnerId = chooseRandom(activeTieIds);
       }
     } else {
-      const firstLinePlayers = Object.keys(patternsByPlayer).filter(
-        id => patternsByPlayer[id].length >= 1
+      const firstLinePlayers = allPlayerIds.filter(
+        id => (patternsByPlayer[id] || []).length >= 1
       );
+
       if (firstLinePlayers.length === 1) {
         winnerId = firstLinePlayers[0];
       } else if (firstLinePlayers.length > 1) {
+        // A same-draw tie is recorded before the next number is evaluated.
         current.tieBreak = {
           playerIds: firstLinePlayers,
           firstLineCompletedAtNumber: current.lastCalledNumber?.number || null,
           startedAt: Date.now()
         };
-        // If any tied player already has two distinct patterns on this same
-        // draw, the second-line condition is also satisfied.
-        const secondLinePlayers = firstLinePlayers.filter(
-          id => patternsByPlayer[id].length >= 2
-        );
-        if (secondLinePlayers.length === 1) {
-          winnerId = secondLinePlayers[0];
-        } else if (secondLinePlayers.length > 1) {
-          winnerId = fallbackOrder.find(id => secondLinePlayers.includes(id)) ||
-            secondLinePlayers[0];
+
+        if (calledNumbers.length >= TOTAL_NUMBERS) {
+          // If the tie begins on number 75, resolve it immediately rather
+          // than leaving the match active with no numbers remaining.
+          winnerId = chooseRandom(firstLinePlayers);
         }
       } else if (calledNumbers.length >= TOTAL_NUMBERS) {
-        winnerId = fallbackOrder[0] || null;
+        // No player completed a pattern: choose randomly from all players.
+        winnerId = chooseRandom(allPlayerIds);
       }
     }
 
-    if (!winnerId) {
-      if (calledNumbers.length >= TOTAL_NUMBERS && !current.tieBreak) {
-        winnerId = fallbackOrder[0] || null;
-      }
-      if (!winnerId) return current;
-    }
+    if (!winnerId) return current;
 
     const claimedAt = Date.now();
     current.winner = { telegramId: winnerId, claimedAt };
     current.status = "completed";
     current.completedAt = claimedAt;
-    current.winnerReason = tieBreak
+    current.winnerReason = activeTieIds.length > 0
       ? "second_line_or_75_number_tiebreak"
-      : (current.tieBreak ? "second_line_or_75_number_tiebreak" : "first_line_or_75_number_fallback");
+      : (current.tieBreak
+        ? "same_draw_tie_75_number_fallback"
+        : "first_line_or_75_number_fallback");
     resolvedWinner = current.winner;
     return current;
   });
