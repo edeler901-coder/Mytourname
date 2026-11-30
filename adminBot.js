@@ -49,6 +49,7 @@ if (!TOKEN || !ADMIN_ID) {
     { command: "start", description: "Open admin menu" },
     { command: "menu", description: "Open admin menu" },
     { command: "cancel", description: "Cancel current action" },
+    { command: "testmatch", description: "Create an isolated simulator test match" },
   ]).catch(error => console.error("Admin bot commands setup failed:", error.message));
 
   bot.onText(/^\/testmatch(?:@\w+)?$/, async msg => {
@@ -68,7 +69,7 @@ if (!TOKEN || !ADMIN_ID) {
         "Prize payout: disabled\n" +
         "Wallet changes: disabled\n\n" +
         "Watch: " + (process.env.PUBLIC_APP_URL || process.env.WEBAPP_URL || "") +
-        "/?testMatch=" + encodeURIComponent(testMatch.testId)
+        "/test-watch.html?id=" + encodeURIComponent(testMatch.testId)
       );
     } catch (error) {
       console.error("Isolated test match creation failed:", error);
