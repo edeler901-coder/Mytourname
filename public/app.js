@@ -595,7 +595,12 @@ async function showBrackets() {
 
     const activeContent = preliminaryFinished
       ? (activeStage
-          ? `<section class="group-card-list"><h3>${activeStageTitle} <span style="color:#a99dbd;font-size:12px;font-weight:700;">· ${activeStageCount}</span></h3>${activeStageCards || '<p class="group-empty">Matches are being prepared.</p>'}</section>`
+          ? renderCollapsibleRound(
+              activeStageTitle,
+              activeStageCount,
+              activeStageCards || '<p class="group-empty">Matches are being prepared.</p>',
+              `active-${activeStageTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`
+            )
           : '<p class="group-empty">The tournament is complete. All matches are now in Past Matches.</p>')
       : renderCollapsibleRound("PRELIMINARY ROUND", "32 MATCHES", groupRows, "active-preliminary");
 
