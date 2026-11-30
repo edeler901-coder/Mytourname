@@ -63,8 +63,9 @@ if (!TOKEN || !ADMIN_ID) {
     await bot.sendMessage(msg.chat.id, "Current action cancelled.", menu());
   });
 
-  // Secure manual recovery command, restricted to the configured Telegram admin.
-  bot.onText(/^\/assign(?:@\w+)?\s+(\d{4}-\d{2}-\d{2})$/, async msg => .catch(() => {});
+  bot.on("callback_query", async query => {
+    if (!isAdmin(query.from.id)) {
+      await bot.answerCallbackQuery(query.id, { text: "Not authorized." }).catch(() => {});
       return;
     }
 
