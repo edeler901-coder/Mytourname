@@ -2865,6 +2865,7 @@ body {
 .winner-popup-letters span{color:#f4d77e;font-size:14px;font-weight:1000}
 .winner-popup-cell{display:flex;align-items:center;justify-content:center;aspect-ratio:1;min-width:0;border-radius:7px;background:#34314a;color:#f7f5fc;font-size:clamp(10px,3vw,14px);font-weight:900}
 .winner-popup-cell.is-marked{background:#159d68;color:#fff;box-shadow:0 0 8px #159d6855}
+.winner-popup-cell.is-winning-line{background:linear-gradient(145deg,#ffe58a,#e5a91f);color:#281b08;border:1px solid #fff0b3;box-shadow:0 0 12px #ffd34f, inset 0 0 5px #fff7cf;transform:scale(1.04);z-index:1}
 .winner-popup-marked-note{margin:10px 0 14px;color:#aaa2be;font-size:10px;font-weight:700}
 .winner-popup-close{width:100%;padding:13px;border:0;border-radius:12px;background:linear-gradient(90deg,#f0cf72,#d9a943);color:#241a32;font-size:12px;font-weight:1000;letter-spacing:1px}
 @media(max-width:360px){.winner-popup{padding:16px 12px}.winner-popup h2{font-size:20px}.winner-popup-letters,.winner-popup-grid{gap:3px}.winner-popup-cell{border-radius:5px}}
