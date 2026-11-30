@@ -1,4 +1,6 @@
 const { createApp } = require("./app");
+const { startTournamentLifecycle } = require("./domain/tournament/tournamentLifecycle");
+const { startMatchScheduler } = require("./domain/matches/matchScheduler");
 
 const PORT = Number(process.env.PORT || 3000);
 
@@ -10,4 +12,6 @@ const app = createApp();
 
 app.listen(PORT, () => {
   console.log("Bingo Champions clean server listening on port " + PORT);
+  startTournamentLifecycle();
+  startMatchScheduler();
 });
