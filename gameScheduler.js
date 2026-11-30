@@ -48,6 +48,31 @@ async function drawForActiveMatch(tournamentDate, matchId, matchLabel) {
       return;
     }
 
+    // Recover matches that already exhausted all 75 numbers before this
+    // scheduler instance started. Do not attempt another draw first.
+    const drawnCount = Array.isArray(state.drawnNumbers)
+      ? state.drawnNumbers.length
+      : 0;
+    if (drawnCount >= 75 || Number(state.remainingNumbers) <= 0) {
+      const winner = await evaluateMatchWinner(tournamentDate, matchId);
+      if (winner) {
+        console.log(
+          `75-number recovery winner confirmed in ${matchLabel}: ${winner.telegramId}`
+        );
+      } else {
+        const refreshed = await getMatchState(tournamentDate, matchId);
+        if (refreshed && refreshed.status === "completed") {
+          console.log(`75-number recovery completed: ${matchLabel}`);
+        } else {
+          console.error(
+            `75-number recovery did not complete ${matchLabel}:`,
+            { drawnCount, remainingNumbers: state.remainingNumbers, playerCount: state.players?.length || 0 }
+          );
+        }
+      }
+      return;
+    }
+
     const lastCalledAt = state.lastCalledNumber
       ? Number(state.lastCalledNumber.calledAt)
       : 0;
