@@ -1011,7 +1011,7 @@ function renderMyMatches() {
             : '<small class="match-screen-empty">Player names will appear here.</small>'}
         </div>`;
     return `
-      <article class="match-screen-card ${isMyMatch ? "match-screen-highlight" : ""} ${isPast ? "match-screen-past" : ""}">
+      <article class="match-screen-card ${isMyMatch ? "match-screen-highlight" : ""} ${isPast ? "match-screen-past" : ""} ${rawStatus === "in_progress" ? "match-live-card" : ""}">
         <button type="button" class="match-screen-toggle" aria-expanded="false">
           <span class="match-screen-mainline">
             <strong>Match #${escapeMatchText(match.matchNumber || match.matchId || index + 1)}</strong>
