@@ -149,7 +149,7 @@ async function assignTournamentPlayers(tournamentDate) {
         username: registration.username || null
       }));
 
-    const updated = JSON.parse(JSON.stringify(current));
+    const updated = JSON.parse(JSON.stringify(source));
     updated.registrationClosesAt = deadline;
     updated.registrationOpen = false;
     updated.registrationClosedAt = updated.registrationClosedAt || Date.now();
