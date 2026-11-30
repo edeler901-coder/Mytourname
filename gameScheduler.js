@@ -65,10 +65,13 @@ async function drawForActiveMatch(tournamentDate, matchId, matchLabel) {
       `${matchLabel}: called ${result.letter}-${result.number}`
     );
 
-    // Check simulator opponents immediately after each successful draw.
-    for (const player of (state.players || []).filter(item =>
-      item && item.isSimulator === true
-    )) {
+    // Check every assigned player after each successful draw.
+    // This automatically detects human and simulator Bingo wins.
+    for (const player of (state.players || [])) {
+      if (!player || player.telegramId === undefined || player.telegramId === null) {
+        continue;
+      }
+
       try {
         const verification = await verifyBingo(
           tournamentDate,
@@ -76,27 +79,35 @@ async function drawForActiveMatch(tournamentDate, matchId, matchLabel) {
           player.telegramId
         );
 
-        if (verification.valid) {
-          const winner = await claimWinner(
-            tournamentDate,
-            matchId,
-            player.telegramId
-          );
+        if (!verification.valid) continue;
 
+        const winner = await claimWinner(
+          tournamentDate,
+          matchId,
+          player.telegramId
+        );
+
+        if (winner) {
           console.log(
-            `Simulator ${player.telegramId} claimed Bingo in ${matchLabel}.`
+            `Bingo winner confirmed in ${matchLabel}: ${player.telegramId}`
           );
-
-          if (winner) break;
+          break;
         }
       } catch (error) {
-        if (!String(error.message || "").includes("already has a winner")) {
-          console.error(
-            "Simulator Bingo check failed:",
-            player.telegramId,
-            error.message
-          );
+        const message = String(error.message || "");
+
+        if (
+          message.includes("already has a winner") ||
+          message.includes("Match is not active.")
+        ) {
+          break;
         }
+
+        console.error(
+          "Bingo detection failed:",
+          player.telegramId,
+          message
+        );
       }
     }
   } catch (error) {
