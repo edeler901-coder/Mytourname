@@ -841,40 +841,85 @@ async function claimWinner(
 ) {
   telegramId = String(telegramId);
 
-  const verification = await verifyBingo(
-    tournamentDate,
-    matchId,
-    telegramId
-  );
+  const matchRef = getMatchRef(tournamentDate, matchId);
+  const before = await matchRef.once("value");
+  if (!before.exists()) throw new Error("Match not found.");
 
-  if (!verification.valid) {
-    throw new Error(verification.reason);
+  const previouslyReadMatch = before.val();
+  if (!previouslyReadMatch || previouslyReadMatch.matchId !== matchId) {
+    throw new Error("Match record is invalid.");
   }
 
-  const matchRef = getMatchRef(tournamentDate, matchId);
+  if (previouslyReadMatch.status !== "in_progress") {
+    throw new Error("Match is not active.");
+  }
 
-  const result = await matchRef.transaction(match => {
-    if (
-      !match ||
-      match.status !== "in_progress" ||
-      match.winner
-    ) {
+  if (!isAssignedPlayer(previouslyReadMatch, telegramId)) {
+    throw new Error("Player is not assigned to this match.");
+  }
+
+  const boardNumber =
+    previouslyReadMatch.boardSelection?.playerBoards?.[telegramId];
+
+  if (!boardNumber) {
+    throw new Error("Player did not select a board.");
+  }
+
+  // Load the permanent board before the transaction. The transaction
+  // validates it against the latest called numbers atomically.
+  const permanentBoard = await getPermanentBoard(boardNumber);
+  let rejectionReason = null;
+
+  const result = await matchRef.transaction(currentMatch => {
+    rejectionReason = null;
+    const match = currentMatch || previouslyReadMatch;
+
+    if (!match || match.status !== "in_progress") {
+      rejectionReason = "Match is not active.";
       return;
     }
 
+    if (match.winner) {
+      rejectionReason = "This match already has a winner.";
+      return;
+    }
+
+    if (!isAssignedPlayer(match, telegramId)) {
+      rejectionReason = "Player is not assigned to this match.";
+      return;
+    }
+
+    const currentBoardNumber =
+      match.boardSelection?.playerBoards?.[telegramId];
+
+    if (String(currentBoardNumber) !== String(boardNumber)) {
+      rejectionReason = "Player board changed during Bingo verification.";
+      return;
+    }
+
+    if (!hasWinningPattern(
+      permanentBoard.card,
+      match.drawnNumbers || []
+    )) {
+      rejectionReason = "Winning pattern not completed.";
+      return;
+    }
+
+    const claimedAt = Date.now();
     match.winner = {
       telegramId,
-      claimedAt: Date.now()
+      claimedAt
     };
-
     match.status = "completed";
-    match.completedAt = Date.now();
+    match.completedAt = claimedAt;
 
     return match;
   });
 
   if (!result.committed) {
-    throw new Error("This match already has a winner.");
+    throw new Error(
+      rejectionReason || "This match already has a winner."
+    );
   }
 
   console.log(
