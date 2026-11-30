@@ -436,9 +436,17 @@ async function showBrackets() {
       ["final", "GRAND FINAL", "1 MATCH"]
     ];
 
+    // Once Round of 32 has been created, the tournament has advanced
+    // beyond Preliminary. Use the bracket progression as the authoritative
+    // signal so stale group status values cannot put Preliminary back in Active.
+    const round32Matches = data.rounds && data.rounds.round32 &&
+      Array.isArray(data.rounds.round32.matches)
+      ? data.rounds.round32.matches
+      : [];
     const preliminaryFinished = Boolean(
-      data.groups && data.groups.length &&
-      data.groups.every(group => String(group.status || "").toLowerCase() === "completed")
+      round32Matches.length > 0 ||
+      (data.groups && data.groups.length &&
+       data.groups.every(group => String(group.status || "").toLowerCase() === "completed"))
     );
 
     let activeStage = null;
