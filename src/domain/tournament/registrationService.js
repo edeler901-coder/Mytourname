@@ -3,10 +3,10 @@ const { TOURNAMENT } = require("../../config/tournament");
 const {
   accountReference,
   assertSafeAccountId,
-  assertSimulatorAccount,
   readValidBalance
 } = require("../accounts/accounts");
 const { registrationPath } = require("./paths");
+const { getAddisDateKey } = require("../../utils/addisTime");
 
 function addOneDay(dateKey) {
   const [year, month, day] = dateKey.split("-").map(Number);
@@ -19,14 +19,6 @@ function getRegistrationDeadline(tournamentDate) {
   return Date.UTC(year, month - 1, day, -3, 0, 0);
 }
 
-function getCurrentAddisDate() {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Africa/Addis_Ababa",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit"
-  }).format(new Date());
-}
 
 function validateTournament(tournament, tournamentDate) {
   if (!tournament || tournament.registrationOpen !== true) {
@@ -35,7 +27,7 @@ function validateTournament(tournament, tournamentDate) {
   if (String(tournament.tournamentDate || tournament.id || "") !== tournamentDate) {
     throw new Error("Tournament date does not match.");
   }
-  const today = getCurrentAddisDate();
+  const today = getAddisDateKey();
   if (tournamentDate !== addOneDay(today)) {
     throw new Error("Registration is only available for the next tournament.");
   }
