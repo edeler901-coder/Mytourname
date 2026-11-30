@@ -1160,6 +1160,45 @@ async function loadMyMatch() {
   }
 }
 
+const winnerPopupShownMatches = new Set();
+
+function showWinnerPopup(winner, drawnNumbers, isWinner) {
+  if (!winner || !winner.name || !winner.card) return;
+
+  const matchKey = String(activeSpectatorMatchId || document.getElementById("gameId")?.textContent || "");
+  const popupKey = matchKey + ":" + String(winner.boardNumber || winner.name);
+  if (winnerPopupShownMatches.has(popupKey)) return;
+  winnerPopupShownMatches.add(popupKey);
+
+  const called = new Set((drawnNumbers || []).map(Number));
+  const letters = ["B", "I", "N", "G", "O"];
+  const cells = [];
+  for (let row = 0; row < 5; row++) {
+    for (const letter of letters) {
+      const number = Number(winner.card[letter]?.[row] ?? 0);
+      const marked = number === 0 || called.has(number);
+      cells.push(`<div class="winner-popup-cell${marked ? " is-marked" : ""}">${number === 0 ? "FREE" : number}</div>`);
+    }
+  }
+
+  const overlay = document.createElement("div");
+  overlay.className = "winner-popup-overlay";
+  overlay.innerHTML = `
+    <section class="winner-popup" role="dialog" aria-modal="true" aria-label="Match winner">
+      <div class="winner-popup-trophy">🏆</div>
+      <p class="winner-popup-eyebrow">${isWinner ? "YOU WON!" : "MATCH WINNER"}</p>
+      <h2>${escapeMatchText(winner.name)}</h2>
+      <div class="winner-popup-board-label">WINNING BOARD #${escapeMatchText(winner.boardNumber || "—")}</div>
+      <div class="winner-popup-letters">${letters.map(letter => `<span>${letter}</span>`).join("")}</div>
+      <div class="winner-popup-grid">${cells.join("")}</div>
+      <p class="winner-popup-marked-note">Green numbers were called during the match.</p>
+      <button type="button" class="winner-popup-close">CONTINUE</button>
+    </section>
+  `;
+  document.body.appendChild(overlay);
+  overlay.querySelector(".winner-popup-close").addEventListener("click", () => overlay.remove());
+}
+
 async function openSpectatorMatch(matchId) {
   stopMyMatchesRefresh();
   stopSpectatorRefresh();
@@ -1283,14 +1322,11 @@ async function refreshSpectatorMatch() {
     }
 
     const winnerElement = document.getElementById("spectatorWinner");
-    if (match.winner) {
-      winnerElement.textContent = "WINNER: " + match.winner.name;
-    } else {
-      winnerElement.textContent = "";
-    }
+    winnerElement.textContent = match.winner ? "WINNER: " + match.winner.name : "";
 
     if (status === "completed") {
       statusElement.textContent = "COMPLETED";
+      if (match.winner) showWinnerPopup(match.winner, match.drawnNumbers || [], false);
       stopSpectatorRefresh();
     }
   } catch (error) {
@@ -1385,6 +1421,13 @@ async function refreshGameRoom() {
       if (match.status === "completed") {
         document.getElementById("bingoBtn").disabled = true;
         document.getElementById("bingoBtn").textContent = "MATCH FINISHED";
+        if (match.winner) {
+          showWinnerPopup({
+            name: match.winner.displayName || match.winner.name || "Winner",
+            boardNumber: match.winner.boardNumber,
+            card: match.winner.card
+          }, match.drawnNumbers || [], Boolean(match.winner.isYou));
+        }
         clearInterval(gameRoomPoll);
       }
     }
