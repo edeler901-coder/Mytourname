@@ -2468,6 +2468,14 @@ body {
 #tabContent .match-screen-details{padding:0 18px 15px;border-top:1px dashed #343a55}
 #tabContent .match-screen-details[hidden]{display:none!important}
 #tabContent .match-screen-player-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;padding-top:9px}
+#tabContent .match-screen-head-to-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 0 10px;min-width:0}
+#tabContent .match-screen-head-to-head>strong{flex:0 0 auto;color:#f4d66f;font-size:13px;font-weight:1000}
+#tabContent .match-screen-opponent{display:flex;align-items:center;gap:7px;min-width:0;max-width:44%;font-size:15px;font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#e8edf7}
+#tabContent .match-screen-opponent:before{content:"";flex:0 0 9px;width:9px;height:9px;border-radius:50%;background:#8993a8}
+#tabContent .match-screen-opponent.is-winner{color:#55d99b}
+#tabContent .match-screen-opponent.is-winner:before{background:#16b879}
+#tabContent .match-screen-opponent.is-loser{color:#ff6575}
+#tabContent .match-screen-opponent.is-loser:before{background:#e4475b}
 #tabContent .match-screen-player-list>span{display:flex;align-items:center;gap:7px;min-width:0;color:#f0f2f8;font-size:15px;font-weight:700;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #tabContent .match-screen-player-list i{flex:0 0 8px;width:8px;height:8px;border-radius:50%;background:#8791a8}
 #tabContent .match-screen-empty{grid-column:1/-1;color:#929bb0}
