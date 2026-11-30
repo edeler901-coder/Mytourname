@@ -70,7 +70,7 @@ router.post("/register", requireTelegramAuth, async (req, res) => {
         ? "You are already registered."
         : "Tournament registration successful.",
       tournamentDate,
-      entryFee: TOURNAMENT.ENTRY_FEE,
+      entryFee: result.registration.entryFee,
       balance: result.balance,
       alreadyRegistered: result.alreadyRegistered
     });
