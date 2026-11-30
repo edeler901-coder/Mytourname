@@ -2582,3 +2582,10 @@ body {
   #tabContent .spectator-stat span { font-size:7px; }
   #tabContent .spectator-panel-heading strong { font-size:9px; }
 }
+
+
+/* WATCH LIVE match status colors */
+#tabContent .spectator-stat strong.spectator-status-scheduled { color:#f4f5f8; }
+#tabContent .spectator-stat strong.spectator-status-board_selection { color:#55a8ff; }
+#tabContent .spectator-stat strong.spectator-status-in_progress { color:#ff6575; }
+#tabContent .spectator-stat strong.spectator-status-completed { color:#55d99b; }
