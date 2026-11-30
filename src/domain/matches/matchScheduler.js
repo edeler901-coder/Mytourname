@@ -26,7 +26,8 @@ async function processScheduledMatches(tournamentDate = getAddisDateKey()) {
   const groups = Object.values(tournament.groups);
 
   for (const group of groups) {
-    if (!group || !group.groupId || !Number.isFinite(Number(group.scheduledAt))) continue;
+    if (!group || !group.groupId || group.scheduledAt === null ||
+        group.scheduledAt === undefined || !Number.isFinite(Number(group.scheduledAt))) continue;
 
     const { matchId, match } = await ensureGroupMatch(tournamentDate, group);
     const now = Date.now();
