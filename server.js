@@ -53,7 +53,7 @@ app.use(express.json());
 // match-control, tournament, or payment endpoints.
 if (process.env.TEST_MATCH_ONLY === "true") {
   app.use("/api", (req, res, next) => {
-    if (req.path === "/health" || /^\\/test-matches\\/[A-Za-z0-9_-]+\\/live$/.test(req.path)) {
+    if (req.path === "/health" || /^\/test-matches\/[A-Za-z0-9_-]+\/live$/.test(req.path)) {
       return next();
     }
     return res.status(404).json({ success: false, error: "Not available in test-only mode." });
