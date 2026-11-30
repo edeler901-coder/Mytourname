@@ -476,77 +476,130 @@ async function showBrackets() {
       }
     }
 
+    function renderKnockoutCards(matches, isPast = false) {
+      return (matches || []).map(match => {
+        const isMyMatch = Boolean(myMatchId && match.matchId === myMatchId);
+        const matchPlayers = match.players || [];
+        const players = matchPlayers.map(player => {
+          const isMe = isMyPlayerName(player.name);
+          return `<div class="group-player"><span class="group-player-dot"></span><span class="group-player-name" style="${isMe ? myNameStyle : ""}">${safe(player.name)}</span>${isMe ? '<span style="color:#ffe08a;font-size:11px;font-weight:800;margin-left:6px;">YOU</span>' : ""}</div>`;
+        }).join("");
+        const matchStatus = String(match.status || "scheduled").toLowerCase();
+        const canPlay = !isPast && isMyMatch && ["board_selection", "in_progress"].includes(myMatchStatus);
+        const scheduledDate = match.scheduledAt
+          ? new Date(match.scheduledAt).toLocaleString("en-US", {
+              timeZone: "Africa/Addis_Ababa",
+              month: "short",
+              day: "numeric",
+              hour: "2-digit",
+              minute: "2-digit",
+              hour12: true
+            })
+          : "Schedule pending";
+        const buttonLabel = myMatchStatus === "board_selection" ? "PLAY — SELECT BOARD" : "PLAY MATCH";
+        const winnerLine = match.winner
+          ? `<p class="group-wait-note" style="color:#78e6a8!important;">Winner: ${safe(match.winner)}</p>`
+          : "";
+        return `
+          <article class="group-card" data-group-card data-match-id="${safe(match.matchId || "")}">
+            <button type="button" class="group-card-toggle" aria-expanded="false">
+              <span class="group-card-top">
+                <strong>Match #${safe(match.matchNumber || "")}</strong>${isMyMatch ? '<span style="color:#ffe08a;font-size:11px;font-weight:800;margin-left:8px;">YOUR MATCH</span>' : ""}
+                <span class="group-card-time">
+                  <span class="group-clock-icon" aria-hidden="true">◷</span>
+                  <span class="group-scheduled-date">${safe(scheduledDate)}</span>
+                  <b class="group-countdown" data-group-countdown data-start-at="${safe(match.scheduledAt || "")}" data-status="${safe(matchStatus)}">Loading...</b>
+                </span>
+              </span>
+              <span class="group-card-meta">
+                <span class="group-status">${safe(matchStatus === "scheduled" ? "Scheduled" : matchStatus.replaceAll("_", " "))}</span>
+                <span class="group-player-count">${matchPlayers.length}P</span>
+                <span class="group-chevron" aria-hidden="true">⌄</span>
+              </span>
+            </button>
+            ${!isPast && isMyMatch ? `<button type="button" class="group-play-button" ${canPlay ? "" : "disabled"}>${canPlay ? buttonLabel : matchStatus === "completed" ? "MATCH COMPLETED" : "WAIT FOR MATCH TIME"}</button>` : ""}
+            <div class="group-card-details" hidden>
+              <div class="group-player-list">${players || '<span class="group-empty">Players will appear after qualification.</span>'}</div>
+              ${winnerLine}
+              <button type="button" class="watch-live-button" data-watch-match="${safe(match.matchId || "")}" ${match.matchId ? "" : "disabled"}>WATCH LIVE</button>
+              ${!isPast && isMyMatch && !canPlay && matchStatus !== "completed" ? '<p class="group-wait-note">PLAY opens when your 100-second board-selection window begins.</p>' : ""}
+            </div>
+          </article>
+        `;
+      }).join("");
+    }
+
     const activeStageMatches = activeStage && Array.isArray(activeStage.matches)
       ? activeStage.matches
       : [];
-    const activeStageCards = activeStageMatches.map(match => {
-      const isMyMatch = Boolean(myMatchId && match.matchId === myMatchId);
-      const matchPlayers = match.players || [];
-      const players = matchPlayers.map(player => {
-        const isMe = isMyPlayerName(player.name);
-        return `<div class="group-player"><span class="group-player-dot"></span><span class="group-player-name" style="${isMe ? myNameStyle : ""}">${safe(player.name)}</span>${isMe ? '<span style="color:#ffe08a;font-size:11px;font-weight:800;margin-left:6px;">YOU</span>' : ""}</div>`;
-      }).join("");
-      const matchStatus = String(match.status || "scheduled").toLowerCase();
-      const canPlay = isMyMatch && ["board_selection", "in_progress"].includes(myMatchStatus);
-      const scheduledDate = match.scheduledAt
-        ? new Date(match.scheduledAt).toLocaleString("en-US", {
-            timeZone: "Africa/Addis_Ababa",
-            month: "short",
-            day: "numeric",
-            hour: "2-digit",
-            minute: "2-digit",
-            hour12: true
-          })
-        : "Schedule pending";
-      const buttonLabel = myMatchStatus === "board_selection" ? "PLAY — SELECT BOARD" : "PLAY MATCH";
-      const winnerLine = match.winner
-        ? `<p class="group-wait-note" style="color:#78e6a8!important;">Winner: ${safe(match.winner)}</p>`
-        : "";
-      return `
-        <article class="group-card" data-group-card data-match-id="${safe(match.matchId || "")}">
-          <button type="button" class="group-card-toggle" aria-expanded="false">
-            <span class="group-card-top">
-              <strong>Match #${safe(match.matchNumber || "")}</strong>${isMyMatch ? '<span style="color:#ffe08a;font-size:11px;font-weight:800;margin-left:8px;">YOUR MATCH</span>' : ""}
-              <span class="group-card-time">
-                <span class="group-clock-icon" aria-hidden="true">◷</span>
-                <span class="group-scheduled-date">${safe(scheduledDate)}</span>
-                <b class="group-countdown" data-group-countdown data-start-at="${safe(match.scheduledAt || "")}" data-status="${safe(matchStatus)}">Loading...</b>
-              </span>
-            </span>
-            <span class="group-card-meta">
-              <span class="group-status">${safe(matchStatus === "scheduled" ? "Scheduled" : matchStatus.replaceAll("_", " "))}</span>
-              <span class="group-player-count">${matchPlayers.length}P</span>
-              <span class="group-chevron" aria-hidden="true">⌄</span>
-            </span>
-          </button>
-          ${isMyMatch ? `<button type="button" class="group-play-button" ${canPlay ? "" : "disabled"}>${canPlay ? buttonLabel : matchStatus === "completed" ? "MATCH COMPLETED" : "WAIT FOR MATCH TIME"}</button>` : ""}
-          <div class="group-card-details" hidden>
-            <div class="group-player-list">${players || '<span class="group-empty">Players will appear after qualification.</span>'}</div>
-            ${winnerLine}
-            <button type="button" class="watch-live-button" data-watch-match="${safe(match.matchId || "")}" ${match.matchId ? "" : "disabled"}>WATCH LIVE</button>
-            ${isMyMatch && !canPlay && matchStatus !== "completed" ? '<p class="group-wait-note">PLAY opens when your 100-second board-selection window begins.</p>' : ""}
-          </div>
-        </article>
-      `;
-    }).join("");
+    const activeStageCards = renderKnockoutCards(activeStageMatches);
 
-    const tournamentStageContent = preliminaryFinished
-      ? `
-        <section class="group-card-list">
-          <h3>${activeStageTitle} <span style="color:#a99dbd;font-size:12px;font-weight:700;">· ${activeStageCount}</span></h3>
-          ${activeStageCards || '<p class="group-empty">Matches are being prepared.</p>'}
-        </section>
-      `
-      : `
-        <h3>PRELIMINARY ROUND</h3>
-        <div class="group-card-list">${groupRows}</div>
-      `;
+    const preliminaryPastCards = preliminaryFinished
+      ? (data.groups || []).map(group => {
+          const players = (group.players || []).map(player => {
+            const isMe = isMyPlayerName(player.name);
+            return `<div class="group-player"><span class="group-player-dot"></span><span class="group-player-name" style="${isMe ? myNameStyle : ""}">${safe(player.name)}</span>${isMe ? '<span style="color:#ffe08a;font-size:11px;font-weight:800;margin-left:6px;">YOU</span>' : ""}</div>`;
+          }).join("");
+          const scheduledDate = group.scheduledAt
+            ? new Date(group.scheduledAt).toLocaleString("en-US", {timeZone:"Africa/Addis_Ababa",month:"short",day:"numeric",hour:"2-digit",minute:"2-digit",hour12:true})
+            : "Schedule pending";
+          return `
+            <article class="group-card" data-group-card data-match-id="${safe(group.matchId || "")}">
+              <button type="button" class="group-card-toggle" aria-expanded="false">
+                <span class="group-card-top"><strong>Match #${safe(group.matchNumber || group.groupNumber || "")}</strong><span class="group-card-time"><span class="group-scheduled-date">${safe(scheduledDate)}</span><b class="group-countdown" data-group-countdown data-start-at="${safe(group.scheduledAt || "")}" data-status="completed">COMPLETED</b></span></span>
+                <span class="group-card-meta"><span class="group-status">Completed</span><span class="group-player-count">${safe(group.playerCount || (group.players || []).length)}P</span><span class="group-chevron" aria-hidden="true">⌄</span></span>
+              </button>
+              <div class="group-card-details" hidden><div class="group-player-list">${players || '<span class="group-empty">No player details available.</span>'}</div><button type="button" class="watch-live-button" data-watch-match="${safe(group.matchId || "")}" ${group.matchId ? "" : "disabled"}>WATCH LIVE</button></div>
+            </article>
+          `;
+        }).join("")
+      : "";
+
+    const pastStageSections = stageDefinitions.map(([key, title, count]) => {
+      const stage = data.rounds && data.rounds[key];
+      const matches = stage && Array.isArray(stage.matches) ? stage.matches : [];
+      const completed = matches.length > 0 &&
+        matches.every(match => String(match.status || "").toLowerCase() === "completed");
+      return completed
+        ? `<section class="group-card-list"><h3>${title} <span style="color:#a99dbd;font-size:12px;font-weight:700;">· ${count}</span></h3>${renderKnockoutCards(matches, true)}</section>`
+        : "";
+    }).filter(Boolean);
+
+    const activeContent = preliminaryFinished
+      ? (activeStage
+          ? `<section class="group-card-list"><h3>${activeStageTitle} <span style="color:#a99dbd;font-size:12px;font-weight:700;">· ${activeStageCount}</span></h3>${activeStageCards || '<p class="group-empty">Matches are being prepared.</p>'}</section>`
+          : '<p class="group-empty">The tournament is complete. All matches are now in Past Matches.</p>')
+      : `<section class="group-card-list"><h3>PRELIMINARY ROUND</h3>${groupRows}</section>`;
+
+    const pastContent = [
+      preliminaryFinished
+        ? `<section class="group-card-list"><h3>PRELIMINARY ROUND · 32 MATCHES</h3>${preliminaryPastCards}</section>`
+        : "",
+      ...pastStageSections
+    ].filter(Boolean).join("") || '<p class="group-empty">Completed matches will appear here.</p>';
 
     tabContent.innerHTML = `
       <h2>TOURNAMENT BRACKETS</h2>
       <p>${safe(data.tournamentDate)} · 32 groups · 32 qualifying places</p>
-      ${tournamentStageContent}
+      <div class="match-screen-tabs" role="tablist">
+        <button type="button" class="active" data-bracket-view="active">Active Matches</button>
+        <button type="button" data-bracket-view="past">Past Matches</button>
+      </div>
+      <div data-bracket-panel="active">${activeContent}</div>
+      <div data-bracket-panel="past" hidden>${pastContent}</div>
     `;
+
+    tabContent.querySelectorAll("[data-bracket-view]").forEach(button => {
+      button.addEventListener("click", () => {
+        const view = button.dataset.bracketView;
+        tabContent.querySelectorAll("[data-bracket-view]").forEach(item =>
+          item.classList.toggle("active", item === button)
+        );
+        tabContent.querySelectorAll("[data-bracket-panel]").forEach(panel =>
+          panel.hidden = panel.dataset.bracketPanel !== view
+        );
+      });
+    });
 
     document.querySelectorAll("[data-group-card]").forEach(card => {
       const toggle = card.querySelector(".group-card-toggle");
