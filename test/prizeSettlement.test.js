@@ -76,10 +76,10 @@ test("settlement refuses to pay before third-place match and final are complete"
   assert.throws(() => buildPrizeSettlement(tournament, "2026-12-01"), /Third-place match/);
 });
 
-test("settlement refuses duplicate or unregistered prize winners", () => {
+test("settlement rejects a third-place winner who is not in that match", () => {
   const tournament = makeTournament();
   tournament.matches.third_match.winner = { playerId: "p1" };
-  assert.throws(() => buildPrizeSettlement(tournament, "2026-12-01"), /three different/);
+  assert.throws(() => buildPrizeSettlement(tournament, "2026-12-01"), /Third-place match/);
 });
 
 test("completed settlement is recognized as already settled", () => {
