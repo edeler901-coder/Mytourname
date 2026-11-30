@@ -773,6 +773,144 @@ function hasWinningPattern(card, calledNumbers) {
   );
 }
 
+// Return every completed pattern separately. Four corners is one pattern.
+function getWinningPatterns(card, calledNumbers) {
+  const called = new Set(calledNumbers);
+  const marked = (letter, index) => {
+    const number = card[letter][index];
+    return number === 0 || called.has(number);
+  };
+  const patterns = [];
+
+  for (let row = 0; row < 5; row++) {
+    if (COLUMNS.every(letter => marked(letter, row))) {
+      patterns.push("row_" + row);
+    }
+  }
+  for (const letter of COLUMNS) {
+    if (card[letter].every(number => number === 0 || called.has(number))) {
+      patterns.push("column_" + letter);
+    }
+  }
+  if (COLUMNS.every((letter, index) => marked(letter, index))) {
+    patterns.push("diagonal_main");
+  }
+  if (COLUMNS.every((letter, index) => marked(letter, 4 - index))) {
+    patterns.push("diagonal_reverse");
+  }
+  const corners = [card.B[0], card.O[0], card.B[4], card.O[4]];
+  if (corners.every(number => number === 0 || called.has(number))) {
+    patterns.push("four_corners");
+  }
+  return patterns;
+}
+
+// Evaluate all players together after each draw so a same-number tie
+// cannot be awarded to whichever player happens to be checked first.
+async function evaluateMatchWinner(tournamentDate, matchId) {
+  const matchRef = getMatchRef(tournamentDate, matchId);
+  const before = await matchRef.once("value");
+  const match = before.val();
+  if (!match || match.status !== "in_progress" || match.winner) return null;
+
+  const players = Array.isArray(match.players) ? match.players : [];
+  const boardEntries = [];
+  for (const player of players) {
+    if (!player || player.telegramId == null) continue;
+    const playerId = String(player.telegramId);
+    const boardNumber = match.boardSelection?.playerBoards?.[playerId];
+    if (!boardNumber) continue;
+    const permanentBoard = await getPermanentBoard(boardNumber);
+    boardEntries.push({ playerId, card: permanentBoard.card });
+  }
+
+  const fallbackOrder = [...players]
+    .filter(player => player && player.telegramId != null)
+    .map(player => String(player.telegramId));
+  for (let i = fallbackOrder.length - 1; i > 0; i--) {
+    const j = require("crypto").randomInt(i + 1);
+    [fallbackOrder[i], fallbackOrder[j]] = [fallbackOrder[j], fallbackOrder[i]];
+  }
+
+  let resolvedWinner = null;
+  let rejectionReason = null;
+  const result = await matchRef.transaction(current => {
+    resolvedWinner = null;
+    rejectionReason = null;
+    if (!current || current.status !== "in_progress" || current.winner) return;
+
+    const calledNumbers = current.drawnNumbers || [];
+    const patternsByPlayer = {};
+    for (const entry of boardEntries) {
+      patternsByPlayer[entry.playerId] = getWinningPatterns(entry.card, calledNumbers);
+    }
+
+    const tieBreak = current.tieBreak || null;
+    let winnerId = null;
+
+    if (tieBreak && Array.isArray(tieBreak.playerIds)) {
+      const secondLinePlayers = tieBreak.playerIds.filter(
+        id => (patternsByPlayer[id] || []).length >= 2
+      );
+      if (secondLinePlayers.length === 1) {
+        winnerId = secondLinePlayers[0];
+      } else if (secondLinePlayers.length > 1) {
+        winnerId = fallbackOrder.find(id => secondLinePlayers.includes(id)) ||
+          secondLinePlayers[0];
+      } else if (calledNumbers.length >= TOTAL_NUMBERS) {
+        winnerId = fallbackOrder.find(id => tieBreak.playerIds.includes(id)) ||
+          tieBreak.playerIds[0];
+      }
+    } else {
+      const firstLinePlayers = Object.keys(patternsByPlayer).filter(
+        id => patternsByPlayer[id].length >= 1
+      );
+      if (firstLinePlayers.length === 1) {
+        winnerId = firstLinePlayers[0];
+      } else if (firstLinePlayers.length > 1) {
+        current.tieBreak = {
+          playerIds: firstLinePlayers,
+          firstLineCompletedAtNumber: current.lastCalledNumber?.number || null,
+          startedAt: Date.now()
+        };
+        // If any tied player already has two distinct patterns on this same
+        // draw, the second-line condition is also satisfied.
+        const secondLinePlayers = firstLinePlayers.filter(
+          id => patternsByPlayer[id].length >= 2
+        );
+        if (secondLinePlayers.length === 1) {
+          winnerId = secondLinePlayers[0];
+        } else if (secondLinePlayers.length > 1) {
+          winnerId = fallbackOrder.find(id => secondLinePlayers.includes(id)) ||
+            secondLinePlayers[0];
+        }
+      } else if (calledNumbers.length >= TOTAL_NUMBERS) {
+        winnerId = fallbackOrder[0] || null;
+      }
+    }
+
+    if (!winnerId) {
+      if (calledNumbers.length >= TOTAL_NUMBERS && !current.tieBreak) {
+        winnerId = fallbackOrder[0] || null;
+      }
+      if (!winnerId) return current;
+    }
+
+    const claimedAt = Date.now();
+    current.winner = { telegramId: winnerId, claimedAt };
+    current.status = "completed";
+    current.completedAt = claimedAt;
+    current.winnerReason = tieBreak
+      ? "second_line_or_75_number_tiebreak"
+      : (current.tieBreak ? "second_line_or_75_number_tiebreak" : "first_line_or_75_number_fallback");
+    resolvedWinner = current.winner;
+    return current;
+  });
+
+  if (!result.committed) return null;
+  return resolvedWinner || result.snapshot.val()?.winner || null;
+}
+
 // =====================================
 // VERIFY BINGO
 // =====================================
@@ -1030,6 +1168,7 @@ module.exports = {
   hasWinningPattern,
   verifyBingo,
   claimWinner,
+  evaluateMatchWinner,
   syncMatchStats,
 
   getMatchState
