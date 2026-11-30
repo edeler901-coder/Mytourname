@@ -39,18 +39,31 @@ function normalizeRegistrations(registrations) {
     );
 }
 
-function createGroupAssignments(players, createdAt) {
+function getAddisTimestamp(dateKey, hour, minute) {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  return Date.UTC(year, month - 1, day, hour - 3, minute, 0, 0);
+}
+
+function createGroupAssignments(players, createdAt, tournamentDate) {
   const shuffled = shuffle(players);
   const groups = {};
   const assignments = {};
+  const firstSlotMinutes = 16 * 60 + 30;
+  const slotIntervalMinutes = 10;
 
   for (let number = 1; number <= GROUP_COUNT; number += 1) {
     const groupId = "group_" + String(number).padStart(2, "0");
+    const slot = Math.floor((number - 1) / 2);
+    const totalMinutes = firstSlotMinutes + slot * slotIntervalMinutes;
+    const hour = Math.floor(totalMinutes / 60);
+    const minute = totalMinutes % 60;
+    const scheduledAt = getAddisTimestamp(tournamentDate, hour, minute);
+
     groups[groupId] = {
       groupId,
       groupNumber: number,
       status: "scheduled",
-      scheduledAt: null,
+      scheduledAt,
       createdAt,
       playerCount: 0,
       players: {}
@@ -117,7 +130,7 @@ async function createPreliminaryAssignments(tournamentDate) {
     }
 
     const createdAt = Date.now();
-    const generated = createGroupAssignments(players, createdAt);
+    const generated = createGroupAssignments(players, createdAt, tournamentDate);
 
     tournament.groups = generated.groups;
     tournament.assignments = generated.assignments;
