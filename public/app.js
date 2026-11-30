@@ -537,7 +537,7 @@ async function showBrackets() {
       : [];
     const activeStageCards = renderKnockoutCards(activeStageMatches);
 
-    const preliminaryPastCards = (data.groups || []).filter(
+    const preliminaryPastCards = preliminaryFinished ? (data.groups || []).filter(
       group => String(group.status || "").toLowerCase() === "completed"
     ).map(group => {
           const groupPlayers = group.players || [];
