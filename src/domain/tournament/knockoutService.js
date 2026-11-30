@@ -7,6 +7,7 @@ const ROUND_ORDER = [
   { key: "round_of_16", label: "Round of 16", matchCount: 8 },
   { key: "quarter_finals", label: "Quarter-finals", matchCount: 4 },
   { key: "semi_finals", label: "Semi-finals", matchCount: 2 },
+  { key: "third_place", label: "Third-place match", matchCount: 1 },
   { key: "grand_final", label: "Grand Final", matchCount: 1 }
 ];
 
@@ -25,6 +26,28 @@ function winnerId(match) {
   if (winner && typeof winner.playerId === "string") return winner.playerId;
   if (winner && typeof winner.telegramId === "string") return winner.telegramId;
   return null;
+}
+
+function semifinalLosers(matches) {
+  const losers = [];
+  for (const match of matches || []) {
+    const winningId = winnerId(match);
+    const playerIds = Object.keys(match && match.players || {});
+    if (!winningId || playerIds.length !== 2 || !playerIds.includes(winningId)) {
+      throw new Error("A completed semifinal must contain exactly two players and one winner.");
+    }
+    const losingId = playerIds.find(playerId => playerId !== winningId);
+    const losingPlayer = match.players[losingId] || {};
+    losers.push({
+      playerId: losingId,
+      displayName: losingPlayer.displayName || "Player",
+      sourceMatchId: match.matchId
+    });
+  }
+  if (losers.length !== 2 || new Set(losers.map(player => player.playerId)).size !== 2) {
+    throw new Error("The semifinals did not produce two unique third-place contenders.");
+  }
+  return losers;
 }
 
 function createRoundMatchId(roundKey, number) {
@@ -184,6 +207,61 @@ async function advanceKnockout(tournamentDate) {
       };
     });
 
+    if (currentRound.key === "semi_finals") {
+      const losers = semifinalLosers(completedMatches);
+      const thirdPlaceRound = ROUND_ORDER[currentIndex + 1];
+      const thirdPlaceMatches = createRoundMatches(thirdPlaceRound, losers, Date.now());
+      for (const [matchId, match] of Object.entries(thirdPlaceMatches)) {
+        match.tournamentDate = tournamentDate;
+        tournament.matches[matchId] = match;
+      }
+
+      currentRecord.status = "completed";
+      currentRecord.completedAt = Date.now();
+      knockout.finalists = winners;
+      knockout.rounds[thirdPlaceRound.key] = {
+        label: thirdPlaceRound.label,
+        matchCount: thirdPlaceRound.matchCount,
+        status: "pending_schedule",
+        matches: Object.keys(thirdPlaceMatches)
+      };
+      knockout.currentRound = thirdPlaceRound.key;
+      tournament.knockout = knockout;
+      outcome = "round_created";
+      response = { round: thirdPlaceRound.key, matchCount: thirdPlaceRound.matchCount };
+      return tournament;
+    }
+
+    if (currentRound.key === "third_place") {
+      const finalists = knockout.finalists;
+      if (!Array.isArray(finalists) || finalists.length !== 2 ||
+          new Set(finalists.map(player => player.playerId)).size !== 2) {
+        outcome = "invalid_finalists";
+        return;
+      }
+
+      const grandFinalRound = ROUND_ORDER[currentIndex + 1];
+      const finalMatches = createRoundMatches(grandFinalRound, finalists, Date.now());
+      for (const [matchId, match] of Object.entries(finalMatches)) {
+        match.tournamentDate = tournamentDate;
+        tournament.matches[matchId] = match;
+      }
+
+      currentRecord.status = "completed";
+      currentRecord.completedAt = Date.now();
+      knockout.rounds[grandFinalRound.key] = {
+        label: grandFinalRound.label,
+        matchCount: grandFinalRound.matchCount,
+        status: "pending_schedule",
+        matches: Object.keys(finalMatches)
+      };
+      knockout.currentRound = grandFinalRound.key;
+      tournament.knockout = knockout;
+      outcome = "round_created";
+      response = { round: grandFinalRound.key, matchCount: grandFinalRound.matchCount };
+      return tournament;
+    }
+
     if (currentRound.key === "grand_final") {
       knockout.status = "completed";
       knockout.champion = winners[0];
@@ -242,6 +320,7 @@ async function getKnockoutBracket(tournamentDate) {
 
 module.exports = {
   ROUND_ORDER,
+  semifinalLosers,
   advanceKnockout,
   getKnockoutBracket
 };
