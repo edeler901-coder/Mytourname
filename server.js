@@ -218,13 +218,17 @@ app.get("/api/tournament/brackets", async (req, res) => {
     const rounds = {};
     const savedRounds = tournament.bracket?.rounds || {};
     for (const [key, stage] of Object.entries(savedRounds)) {
+      // Firebase object keys are not match-order keys. Always return
+      // knockout matches in their explicit 1, 2, 3... matchNumber order.
+      const orderedMatches = Object.values(stage.matches || {}).sort(
+        (a, b) => Number(a.matchNumber || 0) - Number(b.matchNumber || 0)
+      );
+
       rounds[key] = {
         label: stage.label,
         status: stage.status || "scheduled",
         matches: await Promise.all(
-          Object.values(stage.matches || {}).map(entry =>
-            summarize(entry, stage.label)
-          )
+          orderedMatches.map(entry => summarize(entry, stage.label))
         )
       };
     }
