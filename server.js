@@ -32,7 +32,8 @@ const {
   startTournamentSetup
 } = require("./tournamentSetup");
 
-require("./bot");
+// A test-only deployment must not start the production player bot.
+if (process.env.TEST_MATCH_ONLY !== "true") require("./bot");
 require("./adminBot");
 
 const {
@@ -46,6 +47,18 @@ const PORT = process.env.PORT || 3000;
 
 app.use(cors());
 app.use(express.json());
+
+// In test-only mode, expose only health and the read-only test spectator API.
+// This prevents the test deployment from serving production wallet, registration,
+// match-control, tournament, or payment endpoints.
+if (process.env.TEST_MATCH_ONLY === "true") {
+  app.use("/api", (req, res, next) => {
+    if (req.path === "/health" || /^\\/test-matches\\/[A-Za-z0-9_-]+\\/live$/.test(req.path)) {
+      return next();
+    }
+    return res.status(404).json({ success: false, error: "Not available in test-only mode." });
+  });
+}
 
 // Frontend
 app.use(express.static(path.join(__dirname, "public")));
@@ -956,8 +969,13 @@ app.post(["/api/sms/incoming", "/api/sms/incoming/:secret"], async (req, res) =>
 app.listen(PORT, () => {
   console.log(`Bingo Champions running on port ${PORT}`);
 
-  // Start tournament assignment immediately and independently.
-  // Simulator setup must never prevent overdue player distribution.
+  if (process.env.TEST_MATCH_ONLY === "true") {
+    // Test deployment: never create/fund simulator accounts or start production schedulers.
+    startTestMatchScheduler();
+    console.log("TEST-MATCH-ONLY mode active; production schedulers are disabled.");
+    return;
+  }
+
   try {
     startTournamentSetup();
     console.log("Tournament assignment scheduler started.");
@@ -965,13 +983,10 @@ app.listen(PORT, () => {
     console.error("Tournament assignment scheduler failed to start:", error);
   }
 
-  // Keep simulator setup isolated from tournament assignment.
   (async () => {
     try {
-      // Create and safely fund simulator accounts before simulator registration.
       const simulatorSetup = await createSimulators();
       console.log("Simulator account setup result:", simulatorSetup);
-
       startSimulatorScheduler();
       console.log("Simulator registration scheduler started.");
     } catch (error) {
@@ -979,11 +994,9 @@ app.listen(PORT, () => {
     }
   })();
 
-  // Game scheduling is also independent of simulator initialization.
   try {
     startGameScheduler();
     console.log("Bingo game scheduler started.");
-
     startTestMatchScheduler();
     console.log("Isolated test-match scheduler started.");
   } catch (error) {
