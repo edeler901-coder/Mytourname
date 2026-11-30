@@ -17,6 +17,135 @@ function validMatchId(value) {
     /^(?:preliminary_group_\d{2}|knockout_(?:round_of_32|round_of_16|quarter_finals|semi_finals|grand_final)_match_\d{2})$/.test(value);
 }
 
+router.get("/my", requireTelegramAuth, async (req, res) => {
+  try {
+    const requestedDate = req.query.date;
+    if (requestedDate && !validDate(requestedDate)) {
+      return res.status(400).json({ success: false, error: "Invalid tournament date." });
+    }
+
+    const playerId = String(req.telegramUser.id);
+    const today = new Date().toLocaleDateString("en-CA", {
+      timeZone: "Africa/Addis_Ababa"
+    });
+    const tomorrowParts = today.split("-").map(Number);
+    const tomorrow = new Date(Date.UTC(
+      tomorrowParts[0], tomorrowParts[1] - 1, tomorrowParts[2] + 1
+    )).toISOString().slice(0, 10);
+    const date = requestedDate || today;
+    let tournamentSnapshot = await getDatabase().ref("tournaments/" + date).get();
+
+    if (!tournamentSnapshot.exists() && !requestedDate) {
+      tournamentSnapshot = await getDatabase().ref("tournaments/" + tomorrow).get();
+    }
+
+    if (!tournamentSnapshot.exists()) {
+      return res.json({
+        success: true,
+        tournamentDate: date,
+        serverNow: Date.now(),
+        matches: []
+      });
+    }
+
+    const tournament = tournamentSnapshot.val();
+    const tournamentDate = tournament.tournamentDate || date;
+    const matchesById = tournament.matches || {};
+    const results = [];
+
+    const assignment = tournament.assignments && tournament.assignments[playerId];
+    if (assignment) {
+      const group = tournament.groups &&
+        tournament.groups[assignment.groupId];
+      if (group) {
+        const matchId = "preliminary_" + assignment.groupId;
+        const match = matchesById[matchId] || null;
+        const scheduledAt = Number(group.scheduledAt || (match && match.scheduledAt) || 0) || null;
+        results.push({
+          matchId,
+          tournamentDate,
+          stage: "preliminary",
+          roundLabel: "Preliminary Group " + assignment.groupNumber,
+          groupNumber: assignment.groupNumber,
+          status: match ? match.status : group.status || "scheduled",
+          scheduledAt,
+          boardSelectionEndsAt: match && match.boardSelectionEndsAt || null,
+          nextDrawAt: match && match.nextDrawAt || null,
+          boardNumber: match && match.playerBoards
+            ? match.playerBoards[playerId] || null
+            : null,
+          winner: match && match.winner || null
+        });
+      }
+    }
+
+    for (const [matchId, match] of Object.entries(matchesById)) {
+      if (!match || match.stage === "preliminary" ||
+          !match.players || !match.players[playerId]) continue;
+
+      results.push({
+        matchId,
+        tournamentDate,
+        stage: match.stage,
+        roundLabel: match.roundLabel || match.stage,
+        matchNumber: match.matchNumber || null,
+        status: match.status,
+        scheduledAt: match.scheduledAt || null,
+        boardSelectionEndsAt: match.boardSelectionEndsAt || null,
+        nextDrawAt: match.nextDrawAt || null,
+        boardNumber: match.playerBoards
+          ? match.playerBoards[playerId] || null
+          : null,
+        winner: match.winner || null
+      });
+    }
+
+    const now = Date.now();
+    const matches = results.map(match => {
+      let countdownPhase = null;
+      let countdownTargetAt = null;
+
+      if (match.status === "scheduled" && match.scheduledAt) {
+        countdownPhase = "match_starts";
+        countdownTargetAt = match.scheduledAt;
+      } else if (match.status === "board_selection" && match.boardSelectionEndsAt) {
+        countdownPhase = "board_selection_ends";
+        countdownTargetAt = match.boardSelectionEndsAt;
+      } else if (match.status === "in_progress" && match.nextDrawAt) {
+        countdownPhase = "next_number";
+        countdownTargetAt = match.nextDrawAt;
+      }
+
+      return {
+        ...match,
+        countdown: {
+          phase: countdownPhase,
+          targetAt: countdownTargetAt,
+          remainingMs: countdownTargetAt
+            ? Math.max(0, countdownTargetAt - now)
+            : null
+        }
+      };
+    }).sort((a, b) =>
+      (a.scheduledAt || Number.MAX_SAFE_INTEGER) -
+      (b.scheduledAt || Number.MAX_SAFE_INTEGER)
+    );
+
+    return res.json({
+      success: true,
+      tournamentDate,
+      serverNow: now,
+      matches
+    });
+  } catch (error) {
+    console.error("Player matches lookup failed:", error);
+    return res.status(500).json({
+      success: false,
+      error: "Unable to load your matches."
+    });
+  }
+});
+
 router.get("/:date/:matchId/boards", requireTelegramAuth, async (req, res) => {
   const { date, matchId } = req.params;
   if (!validDate(date) || !validMatchId(matchId)) {
