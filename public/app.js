@@ -468,13 +468,26 @@ async function showBrackets() {
 
     }
 
+    function matchStatusForNames(status, winner) {
+      return String(status || "").toLowerCase() === "completed" && Boolean(winner);
+    }
+
     function renderKnockoutCards(matches, isPast = false) {
       return (matches || []).map(match => {
         const isMyMatch = Boolean(myMatchId && match.matchId === myMatchId);
         const matchPlayers = match.players || [];
+        const hasWinner = matchStatusForNames(match.status, match.winner);
+        const winnerName = hasWinner ? String(match.winner).trim().toLowerCase() : "";
         const players = matchPlayers.map(player => {
           const isMe = isMyPlayerName(player.name);
-          return `<div class="group-player"><span class="group-player-dot"></span><span class="group-player-name" style="${isMe ? myNameStyle : ""}">${safe(player.name)}</span>${isMe ? '<span style="color:#ffe08a;font-size:11px;font-weight:800;margin-left:6px;">YOU</span>' : ""}</div>`;
+          const isWinner = Boolean(winnerName && String(player.name || "").trim().toLowerCase() === winnerName);
+          const isLoser = Boolean(winnerName && matchPlayers.length === 2 && !isWinner);
+          const playerNameStyle = isWinner
+            ? "color:#55d99b;font-weight:800;"
+            : isLoser
+              ? "color:#ff6575;font-weight:800;"
+              : isMe ? myNameStyle : "";
+          return `<div class="group-player"><span class="group-player-dot" style="${isWinner ? "background:#55d99b;" : isLoser ? "background:#ff6575;" : ""}"></span><span class="group-player-name" style="${playerNameStyle}">${safe(player.name)}</span>${isMe ? '<span style="color:#ffe08a;font-size:11px;font-weight:800;margin-left:6px;">YOU</span>' : ""}</div>`;
         }).join("");
         const matchStatus = String(match.status || "scheduled").toLowerCase();
         const canPlay = !isPast && isMyMatch && ["board_selection", "in_progress"].includes(myMatchStatus);
