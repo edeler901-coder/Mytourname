@@ -2509,3 +2509,76 @@ body {
   background: #159b68 !important;
   color: #ffffff !important;
 }
+
+
+/* WATCH LIVE — fixed called-number panel and independently scrollable player cartelas */
+#tabContent .spectator-screen {
+  display:flex;
+  flex-direction:column;
+  height:calc(100dvh - 150px);
+  min-height:390px;
+  overflow:hidden;
+  color:#f0f2f8;
+}
+#tabContent .spectator-screen-top { flex:0 0 auto; }
+#tabContent .spectator-heading-row {
+  display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;
+}
+#tabContent .spectator-heading-row h2 { margin:0;color:#f2f3f8;font-size:23px;font-weight:900; }
+#tabContent .spectator-match-id { margin:4px 0 0;color:#9ba5bc;font-size:10px;font-weight:800;letter-spacing:1px; }
+#tabContent .spectator-back-button {
+  padding:9px 13px;border:1px solid #454d68;border-radius:10px;background:#252b45;color:#fff;font-size:10px;font-weight:900;
+}
+#tabContent .spectator-stats {
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:12px;
+}
+#tabContent .spectator-stat {
+  min-width:0;padding:9px 6px;border:1px solid #343b57;border-radius:10px;background:#1b2038;text-align:center;
+}
+#tabContent .spectator-stat span { display:block;color:#8994ad;font-size:8px;font-weight:900;letter-spacing:.5px; }
+#tabContent .spectator-stat strong {
+  display:block;margin-top:5px;color:#f3d58a;font-size:clamp(10px,2.8vw,14px);font-weight:900;overflow-wrap:anywhere;
+}
+#tabContent .spectator-columns {
+  display:grid;grid-template-columns:minmax(0,0.9fr) minmax(0,1.1fr);gap:8px;flex:1;min-height:0;overflow:hidden;
+}
+#tabContent .spectator-called-panel,
+#tabContent .spectator-cartelas-panel {
+  display:flex;flex-direction:column;min-width:0;min-height:0;padding:8px;border:1px solid #343b57;border-radius:12px;background:#1b2038;overflow:hidden;
+}
+#tabContent .spectator-panel-heading {
+  flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:5px;margin-bottom:8px;
+}
+#tabContent .spectator-panel-heading strong { color:#f3d58a;font-size:10px;font-weight:900;letter-spacing:.4px; }
+#tabContent .spectator-panel-heading span { color:#aab3c8;font-size:9px; }
+#tabContent .spectator-called-grid {
+  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;align-content:start;
+}
+#tabContent .spectator-called-number {
+  display:flex;align-items:center;justify-content:center;aspect-ratio:1;min-width:0;border-radius:5px;background:#30364e;color:#e8edf7;font-size:clamp(9px,2.6vw,12px);font-weight:700;
+}
+#tabContent .spectator-called-number.is-called { background:#20b26b;color:#fff;box-shadow:0 0 7px #20b26b55; }
+#tabContent .spectator-winner { flex:0 0 auto;margin:8px 0 0;color:#55d99b;font-size:11px;font-weight:900; }
+#tabContent .spectator-boards-scroll { flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding-right:3px; }
+#tabContent .spectator-player-card { margin-bottom:9px;padding:8px;border:1px solid #454d68;border-radius:10px;background:#242b45; }
+#tabContent .spectator-player-card:last-child { margin-bottom:0; }
+#tabContent .spectator-player-card-heading { display:flex;align-items:center;justify-content:space-between;gap:5px;margin-bottom:6px; }
+#tabContent .spectator-player-card-heading strong { min-width:0;color:#fff;font-size:11px;overflow-wrap:anywhere; }
+#tabContent .spectator-player-card-heading small { flex:0 0 auto;color:#f3d58a;font-size:8px;font-weight:900; }
+#tabContent .spectator-bingo-letters,
+#tabContent .spectator-bingo-grid { display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px; }
+#tabContent .spectator-bingo-letters { margin-bottom:3px; }
+#tabContent .spectator-bingo-letters div { color:#f3d58a;text-align:center;font-size:10px;font-weight:900; }
+#tabContent .spectator-bingo-cell {
+  display:flex;align-items:center;justify-content:center;min-width:0;aspect-ratio:1;border-radius:4px;background:#343b55;color:#fff;font-size:clamp(9px,2.5vw,12px);font-weight:800;
+}
+#tabContent .spectator-bingo-cell.is-marked { background:#20b26b; }
+#tabContent .spectator-player-card p { margin:6px 0 0;color:#aab3c8;font-size:10px; }
+@media(max-width:360px) {
+  #tabContent .spectator-screen { height:calc(100dvh - 130px); }
+  #tabContent .spectator-columns { grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:5px; }
+  #tabContent .spectator-called-panel,#tabContent .spectator-cartelas-panel { padding:6px; }
+  #tabContent .spectator-stat { padding:8px 3px; }
+  #tabContent .spectator-stat span { font-size:7px; }
+  #tabContent .spectator-panel-heading strong { font-size:9px; }
+}
