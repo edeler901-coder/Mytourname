@@ -1,6 +1,5 @@
 const crypto = require("crypto");
 const { getDatabase } = require("../../config/firebase");
-const { matchPath } = require("./paths");
 
 const ROUND_ORDER = [
   { key: "round_of_32", label: "Round of 32", matchCount: 16 },
@@ -27,35 +26,8 @@ function winnerId(match) {
   return null;
 }
 
-function getRoundMatchId(roundKey, number) {
+function createRoundMatchId(roundKey, number) {
   return "knockout_" + roundKey + "_match_" + String(number).padStart(2, "0");
-}
-
-async function readCompletedPreliminaryWinners(tournamentDate) {
-  const root = getDatabase().ref("tournaments/" + tournamentDate + "/matches");
-  const snapshot = await root.get();
-  const matches = snapshot.val() || {};
-  const winners = [];
-
-  for (let groupNumber = 1; groupNumber <= 32; groupNumber += 1) {
-    const groupId = "group_" + String(groupNumber).padStart(2, "0");
-    const match = matches["preliminary_" + groupId];
-    const id = match && winnerId(match);
-    if (!match || match.status !== "completed" || !id) {
-      return { ready: false, winners: [] };
-    }
-    winners.push({
-      playerId: id,
-      displayName: (match.players && match.players[id] && match.players[id].displayName) || "Player",
-      sourceMatchId: match.matchId
-    });
-  }
-
-  if (new Set(winners.map(player => player.playerId)).size !== 32) {
-    throw new Error("Preliminary stage did not produce 32 unique winners.");
-  }
-
-  return { ready: true, winners };
 }
 
 function createRoundMatches(round, entrants, now) {
@@ -64,18 +36,21 @@ function createRoundMatches(round, entrants, now) {
 
   for (let index = 0; index < round.matchCount; index += 1) {
     const matchNumber = index + 1;
-    const matchId = getRoundMatchId(round.key, matchNumber);
+    const matchId = createRoundMatchId(round.key, matchNumber);
     const first = shuffled[index * 2];
     const second = shuffled[index * 2 + 1];
 
     matches[matchId] = {
       matchId,
+      tournamentDate: null,
       stage: round.key,
       roundLabel: round.label,
       matchNumber,
       status: "pending_schedule",
       scheduledAt: null,
       playerCount: 2,
+      boardSelectionSeconds: 100,
+      boardSelectionEndsAt: null,
       players: {
         [first.playerId]: {
           playerId: first.playerId,
@@ -93,6 +68,8 @@ function createRoundMatches(round, entrants, now) {
       calledNumbers: [],
       markedNumbers: {},
       winner: null,
+      gameStartedAt: null,
+      gameFinishedAt: null,
       createdAt: now
     };
   }
@@ -100,33 +77,64 @@ function createRoundMatches(round, entrants, now) {
   return matches;
 }
 
-async function saveRoundMatches(tournamentDate, matches) {
-  const updates = {};
-  for (const [matchId, match] of Object.entries(matches)) {
-    updates[matchPath(tournamentDate, matchId)] = match;
+function preliminaryWinners(matches) {
+  const winners = [];
+  for (let groupNumber = 1; groupNumber <= 32; groupNumber += 1) {
+    const groupId = "group_" + String(groupNumber).padStart(2, "0");
+    const match = matches && matches["preliminary_" + groupId];
+    const id = match && winnerId(match);
+    if (!match || match.status !== "completed" || !id) return null;
+
+    winners.push({
+      playerId: id,
+      displayName: (match.players && match.players[id] && match.players[id].displayName) || "Player",
+      sourceMatchId: match.matchId
+    });
   }
-  await getDatabase().ref().update(updates);
+
+  if (new Set(winners.map(player => player.playerId)).size !== 32) {
+    throw new Error("Preliminary stage did not produce 32 unique winners.");
+  }
+  return winners;
 }
 
 async function advanceKnockout(tournamentDate) {
-  const db = getDatabase();
-  const knockoutRef = db.ref("tournaments/" + tournamentDate + "/knockout");
-  const knockoutSnapshot = await knockoutRef.get();
-  const knockout = knockoutSnapshot.val() || { status: "waiting_for_preliminary" };
+  const ref = getDatabase().ref("tournaments/" + tournamentDate);
+  let outcome = "waiting_for_preliminary";
+  let response = {};
 
-  if (!knockout.rounds || !knockout.rounds.round_of_32) {
-    const preliminary = await readCompletedPreliminaryWinners(tournamentDate);
-    if (!preliminary.ready) {
-      return { success: true, status: "waiting_for_preliminary" };
+  const result = await ref.transaction(tournament => {
+    outcome = "waiting_for_preliminary";
+    response = {};
+    if (!tournament) {
+      outcome = "tournament_missing";
+      return;
     }
 
-    const firstRound = ROUND_ORDER[0];
-    const firstMatches = createRoundMatches(firstRound, preliminary.winners, Date.now());
-    await saveRoundMatches(tournamentDate, firstMatches);
+    tournament.matches = tournament.matches || {};
+    let knockout = tournament.knockout || {
+      status: "waiting_for_preliminary",
+      currentRound: null,
+      rounds: {}
+    };
 
-    const result = await knockoutRef.transaction(current => {
-      if (current && current.rounds && current.rounds.round_of_32) return current;
-      return {
+    if (knockout.status === "completed") {
+      outcome = "tournament_completed";
+      response.champion = knockout.champion || null;
+      return tournament;
+    }
+
+    if (!knockout.rounds || !knockout.rounds.round_of_32) {
+      const entrants = preliminaryWinners(tournament.matches);
+      if (!entrants) return;
+      const firstRound = ROUND_ORDER[0];
+      const matches = createRoundMatches(firstRound, entrants, Date.now());
+      for (const [matchId, match] of Object.entries(matches)) {
+        match.tournamentDate = tournamentDate;
+        tournament.matches[matchId] = match;
+      }
+
+      knockout = {
         status: "in_progress",
         currentRound: firstRound.key,
         createdAt: Date.now(),
@@ -135,90 +143,92 @@ async function advanceKnockout(tournamentDate) {
             label: firstRound.label,
             matchCount: firstRound.matchCount,
             status: "pending_schedule",
-            matches: Object.keys(firstMatches)
+            matches: Object.keys(matches)
           }
         }
       };
+      tournament.knockout = knockout;
+      outcome = "round_created";
+      response = { round: firstRound.key, matchCount: firstRound.matchCount };
+      return tournament;
+    }
+
+    const currentIndex = ROUND_ORDER.findIndex(round => round.key === knockout.currentRound);
+    if (currentIndex < 0) {
+      outcome = "invalid_round";
+      return;
+    }
+
+    const currentRound = ROUND_ORDER[currentIndex];
+    const currentRecord = knockout.rounds[knockout.currentRound];
+    const matchIds = currentRecord && currentRecord.matches || [];
+    if (matchIds.length !== currentRound.matchCount) {
+      outcome = "incomplete_round_definition";
+      return;
+    }
+
+    const completedMatches = matchIds.map(matchId => tournament.matches[matchId]);
+    if (completedMatches.some(match => !match || match.status !== "completed" || !winnerId(match))) {
+      outcome = "waiting_for_round";
+      response.round = currentRound.key;
+      return tournament;
+    }
+
+    const winners = completedMatches.map(match => {
+      const id = winnerId(match);
+      return {
+        playerId: id,
+        displayName: (match.players && match.players[id] && match.players[id].displayName) || "Player",
+        sourceMatchId: match.matchId
+      };
     });
 
-    return {
-      success: true,
-      status: "round_created",
-      round: firstRound.key,
-      matchCount: firstRound.matchCount,
-      bracket: result.snapshot.val()
-    };
-  }
+    if (currentRound.key === "grand_final") {
+      knockout.status = "completed";
+      knockout.champion = winners[0];
+      knockout.completedAt = Date.now();
+      currentRecord.status = "completed";
+      currentRecord.completedAt = Date.now();
+      tournament.knockout = knockout;
+      outcome = "tournament_completed";
+      response.champion = winners[0];
+      return tournament;
+    }
 
-  const current = knockout.currentRound;
-  const currentIndex = ROUND_ORDER.findIndex(round => round.key === current);
-  if (currentIndex < 0) return { success: false, status: "invalid_round" };
+    const nextRound = ROUND_ORDER[currentIndex + 1];
+    if (knockout.rounds[nextRound.key]) {
+      outcome = "round_already_created";
+      response.round = nextRound.key;
+      return tournament;
+    }
 
-  const currentRound = ROUND_ORDER[currentIndex];
-  const currentRecord = knockout.rounds[current];
-  const matchIds = currentRecord && currentRecord.matches || [];
-  if (matchIds.length !== currentRound.matchCount) {
-    return { success: false, status: "incomplete_round_definition" };
-  }
+    const nextMatches = createRoundMatches(nextRound, winners, Date.now());
+    for (const [matchId, match] of Object.entries(nextMatches)) {
+      match.tournamentDate = tournamentDate;
+      tournament.matches[matchId] = match;
+    }
 
-  const matchSnapshots = await Promise.all(
-    matchIds.map(matchId => db.ref(matchPath(tournamentDate, matchId)).get())
-  );
-  const completedMatches = matchSnapshots.map(snapshot => snapshot.val());
-
-  if (completedMatches.some(match => !match || match.status !== "completed" || !winnerId(match))) {
-    return { success: true, status: "waiting_for_round", round: current };
-  }
-
-  const roundWinners = completedMatches.map(match => {
-    const id = winnerId(match);
-    return {
-      playerId: id,
-      displayName: (match.players && match.players[id] && match.players[id].displayName) || "Player",
-      sourceMatchId: match.matchId
-    };
-  });
-
-  if (current === "grand_final") {
-    const champion = roundWinners[0];
-    const result = await knockoutRef.transaction(value => {
-      if (value && value.status === "completed") return value;
-      value = value || {};
-      value.status = "completed";
-      value.champion = champion;
-      value.completedAt = Date.now();
-      return value;
-    });
-    return { success: true, status: "tournament_completed", champion, bracket: result.snapshot.val() };
-  }
-
-  const nextRound = ROUND_ORDER[currentIndex + 1];
-  const nextMatches = createRoundMatches(nextRound, roundWinners, Date.now());
-  await saveRoundMatches(tournamentDate, nextMatches);
-
-  const result = await knockoutRef.transaction(value => {
-    value = value || {};
-    value.rounds = value.rounds || {};
-    if (value.rounds[nextRound.key]) return value;
-
-    value.rounds[current].status = "completed";
-    value.rounds[current].completedAt = Date.now();
-    value.rounds[nextRound.key] = {
+    currentRecord.status = "completed";
+    currentRecord.completedAt = Date.now();
+    knockout.rounds[nextRound.key] = {
       label: nextRound.label,
       matchCount: nextRound.matchCount,
       status: "pending_schedule",
       matches: Object.keys(nextMatches)
     };
-    value.currentRound = nextRound.key;
-    return value;
+    knockout.currentRound = nextRound.key;
+    tournament.knockout = knockout;
+    outcome = "round_created";
+    response = { round: nextRound.key, matchCount: nextRound.matchCount };
+    return tournament;
   });
 
   return {
-    success: true,
-    status: "round_created",
-    round: nextRound.key,
-    matchCount: nextRound.matchCount,
-    bracket: result.snapshot.val()
+    success: result.committed || outcome === "waiting_for_preliminary" ||
+      outcome === "waiting_for_round" || outcome === "tournament_missing",
+    status: outcome,
+    ...response,
+    tournament: result.snapshot.val()
   };
 }
 
