@@ -974,7 +974,7 @@ function renderMyMatches() {
           </span>
           <span class="match-screen-meta">
             ${isMyMatch ? '<span class="match-screen-star">★</span>' : ""}
-            <span class="match-screen-status ${rawStatus === "completed" ? "is-completed" : rawStatus === "in_progress" ? "is-live" : ""}">${escapeMatchText(statusText)}</span>
+            <span class="match-screen-status ${rawStatus === "completed" ? "is-completed" : rawStatus === "in_progress" ? "is-live" : "is-scheduled"}">${escapeMatchText(statusText)}</span>
             <span class="match-screen-player-count">${players.length || match.playerCount || 0}P</span>
             <span class="match-screen-chevron" aria-hidden="true">⌄</span>
           </span>
