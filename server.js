@@ -515,6 +515,118 @@ async function getPlayerMatch(telegramId) {
   return { tournamentDate, group };
 }
 
+// Authenticated My Matches endpoint for the active Render server.
+app.get("/api/matches/my", requireTelegramAuth, async (req, res) => {
+  try {
+    const playerId = String(req.telegramUser.id);
+    const tournamentDate = getCurrentTournamentDate();
+    const assignmentSnapshot = await db
+      .ref("tournaments/" + tournamentDate + "/playerAssignments/" + playerId)
+      .once("value");
+    const assignment = assignmentSnapshot.val();
+
+    if (!assignment || !assignment.matchId) {
+      return res.json({
+        success: true,
+        tournamentDate,
+        serverNow: Date.now(),
+        matches: []
+      });
+    }
+
+    const matchSnapshot = await db
+      .ref("tournaments/" + tournamentDate + "/matches/" + assignment.matchId)
+      .once("value");
+    const match = matchSnapshot.val();
+
+    if (!match || !Array.isArray(match.players) ||
+        !match.players.some(player => String(player.telegramId) === playerId)) {
+      return res.json({
+        success: true,
+        tournamentDate,
+        serverNow: Date.now(),
+        matches: []
+      });
+    }
+
+    const status = String(match.status || "scheduled").toLowerCase();
+    const scheduledAt = match.scheduledAt
+      ? new Date(match.scheduledAt).getTime()
+      : null;
+    const boardSelectionEndsAt = Number(match.selectionEndsAt || 0) || null;
+    const lastCalledAt = Number(match.lastCalledNumber && match.lastCalledNumber.calledAt || 0);
+    const nextDrawAt = status === "in_progress"
+      ? (lastCalledAt || Number(match.startedAt || match.boardsLockedAt || 0) || Date.now()) + 5000
+      : null;
+    const playerBoard = match.boardSelection &&
+      match.boardSelection.playerBoards
+      ? match.boardSelection.playerBoards[playerId] || null
+      : null;
+
+    let countdownPhase = null;
+    let countdownTargetAt = null;
+    if (status === "scheduled" && Number.isFinite(scheduledAt)) {
+      countdownPhase = "match_starts";
+      countdownTargetAt = scheduledAt;
+    } else if (status === "board_selection" && boardSelectionEndsAt) {
+      countdownPhase = "board_selection_ends";
+      countdownTargetAt = boardSelectionEndsAt;
+    } else if (status === "in_progress" && nextDrawAt) {
+      countdownPhase = "next_number";
+      countdownTargetAt = nextDrawAt;
+    }
+
+    const winnerPlayer = match.winner
+      ? match.players.find(player =>
+          String(player.telegramId) === String(match.winner.telegramId)
+        )
+      : null;
+    const winnerName = winnerPlayer
+      ? winnerPlayer.displayName ||
+        (winnerPlayer.username ? "@" + String(winnerPlayer.username).replace(/^@/, "") : null) ||
+        winnerPlayer.firstName ||
+        "Player"
+      : null;
+
+    const now = Date.now();
+    const playerMatch = {
+      matchId: match.matchId,
+      tournamentDate,
+      stage: match.roundKey || "preliminary",
+      roundLabel: match.roundLabel ||
+        (match.groupNumber ? "Preliminary Group " + match.groupNumber : "Tournament Match"),
+      groupNumber: match.groupNumber || null,
+      matchNumber: match.matchNumber || null,
+      status,
+      scheduledAt: Number.isFinite(scheduledAt) ? scheduledAt : null,
+      boardSelectionEndsAt,
+      nextDrawAt,
+      boardNumber: playerBoard,
+      winner: winnerName ? { displayName: winnerName } : null,
+      countdown: {
+        phase: countdownPhase,
+        targetAt: countdownTargetAt,
+        remainingMs: countdownTargetAt
+          ? Math.max(0, countdownTargetAt - now)
+          : null
+      }
+    };
+
+    return res.json({
+      success: true,
+      tournamentDate,
+      serverNow: now,
+      matches: [playerMatch]
+    });
+  } catch (error) {
+    console.error("My matches lookup failed:", error);
+    return res.status(500).json({
+      success: false,
+      error: "Unable to load your matches."
+    });
+  }
+});
+
 // Load player's game room
 app.get("/api/player/match", requireTelegramAuth, async (req, res) => {
   try {
