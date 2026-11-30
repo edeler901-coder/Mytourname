@@ -192,7 +192,25 @@ function startTestMatchScheduler() {
   if (started) return;
   started = true;
   console.log("Isolated simulator test-match scheduler started.");
-  processTestMatches();
+
+  // One test match is created automatically on the separate test deployment.
+  // Existing test records are reused; no Telegram bot or manual command is needed.
+  (async () => {
+    const snapshot = await db.ref("testMatches").once("value");
+    const tests = snapshot.val() || {};
+    const hasTestMatch = Object.values(tests).some(
+      item => item && item.testOnly === true
+    );
+
+    if (!hasTestMatch) {
+      const match = await createIsolatedTestMatch();
+      console.log("Automatic isolated test match created:", match.testId);
+    }
+    await processTestMatches();
+  })().catch(error => {
+    console.error("Automatic isolated test match setup failed:", error.message);
+  });
+
   setInterval(processTestMatches, CHECK_INTERVAL_MS);
 }
 
