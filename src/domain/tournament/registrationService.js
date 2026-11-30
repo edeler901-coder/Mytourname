@@ -1,4 +1,3 @@
-const crypto = require("crypto");
 const { getDatabase } = require("../../config/firebase");
 const { TOURNAMENT } = require("../../config/tournament");
 const {
@@ -141,8 +140,7 @@ async function registerPlayerForTournament(playerId, tournament, options = {}) {
     return account;
   });
 
-  const account = debit.snapshot.val();
-  if (!account) {
+  if (!debit.committed) {
     const messages = {
       account_missing: "Player account was not found. No entry fee was charged.",
       simulator_flags_invalid: "Simulator account flags are invalid.",
@@ -153,6 +151,11 @@ async function registerPlayerForTournament(playerId, tournament, options = {}) {
       insufficient_funds: "Insufficient wallet balance. No entry fee was charged."
     };
     throw new Error(messages[failure] || "Registration payment could not be completed.");
+  }
+
+  const account = debit.snapshot.val();
+  if (!account) {
+    throw new Error("Account transaction completed without an account record.");
   }
 
   const savedRegistration = account[registrationField] &&
