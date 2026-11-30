@@ -458,22 +458,6 @@ async function showBrackets() {
         }
       }
 
-      // Keep the Grand Final visible after it has finished, as the tournament result.
-      if (!activeStage) {
-        const finalStage = data.rounds && data.rounds.final;
-        if (finalStage) {
-          activeStage = finalStage;
-          activeStageTitle = "GRAND FINAL";
-          activeStageCount = "1 MATCH";
-        }
-      }
-
-      // If progression has not created Round of 32 yet, show its card as awaiting qualification.
-      if (!activeStage) {
-        activeStage = { matches: [] };
-        activeStageTitle = "ROUND OF 32";
-        activeStageCount = "16 MATCHES";
-      }
     }
 
     function renderKnockoutCards(matches, isPast = false) {
