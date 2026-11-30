@@ -412,7 +412,7 @@ async function showBrackets() {
               ${isMyGroup ? `<button type="button" class="group-play-button" ${canPlay ? "" : "disabled"}>${canPlay ? buttonLabel : "WAIT FOR MATCH TIME"}</button>` : ""}
               <div class="group-card-details" hidden>
                 <div class="group-player-list">${players || '<span class="group-empty">Players will appear after assignments.</span>'}</div>
-                <button type="button" class="watch-live-button" data-watch-match="${safe(group.matchId || "")}" ${group.matchId ? "" : "disabled"}>WATCH LIVE</button>
+                ${["board_selection", "in_progress"].includes(status) && group.matchId ? `<button type="button" class="watch-live-button" data-watch-match="${safe(group.matchId)}">WATCH LIVE</button>` : ""}
                 ${isMyGroup && !canPlay ? '<p class="group-wait-note">PLAY opens when your 100-second board-selection window begins.</p>' : ""}
               </div>
             </article>
@@ -522,7 +522,7 @@ async function showBrackets() {
             ${!isPast && isMyMatch ? `<button type="button" class="group-play-button" ${canPlay ? "" : "disabled"}>${canPlay ? buttonLabel : matchStatus === "completed" ? "MATCH COMPLETED" : "WAIT FOR MATCH TIME"}</button>` : ""}
             <div class="group-card-details" hidden>
               <div class="group-player-list">${players || '<span class="group-empty">Players will appear after qualification.</span>'}</div>
-              <button type="button" class="watch-live-button" data-watch-match="${safe(match.matchId || "")}" ${match.matchId ? "" : "disabled"}>WATCH LIVE</button>
+              ${["board_selection", "in_progress"].includes(matchStatus) && match.matchId ? `<button type="button" class="watch-live-button" data-watch-match="${safe(match.matchId)}">WATCH LIVE</button>` : ""}
               ${!isPast && isMyMatch && !canPlay && matchStatus !== "completed" ? '<p class="group-wait-note">PLAY opens when your 100-second board-selection window begins.</p>' : ""}
             </div>
           </article>
@@ -550,7 +550,7 @@ async function showBrackets() {
                 <span class="group-card-top"><strong>Match #${safe(group.matchNumber || group.groupNumber || "")}</strong><span class="group-card-time"><span class="group-scheduled-date">${safe(scheduledDate)}</span><b class="group-countdown" data-group-countdown data-start-at="${safe(group.scheduledAt || "")}" data-status="completed">COMPLETED</b></span></span>
                 <span class="group-card-meta"><span class="group-status">Completed</span><span class="group-player-count">${safe(group.playerCount || (group.players || []).length)}P</span><span class="group-chevron" aria-hidden="true">⌄</span></span>
               </button>
-              <div class="group-card-details" hidden><div class="group-player-list">${players || '<span class="group-empty">No player details available.</span>'}</div><button type="button" class="watch-live-button" data-watch-match="${safe(group.matchId || "")}" ${group.matchId ? "" : "disabled"}>WATCH LIVE</button></div>
+              <div class="group-card-details" hidden><div class="group-player-list">${players || '<span class="group-empty">No player details available.</span>'}</div></div>
             </article>
           `;
         }).join("")
