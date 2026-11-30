@@ -18,6 +18,8 @@ const {
   startGameScheduler
 } = require("./gameScheduler");
 
+const { startTestMatchScheduler } = require("./testMatchScheduler");
+
 const {
   getMatchState,
   getBoardSelectionState,
@@ -332,6 +334,75 @@ app.get("/api/tournament/matches/:matchId/live", async (req, res) => {
       success: false,
       error: "Unable to load this live match."
     });
+  }
+});
+
+// Public, read-only live state for isolated simulator test matches.
+app.get("/api/test-matches/:testId/live", async (req, res) => {
+  try {
+    const testId = String(req.params.testId || "");
+    if (!/^TEST_[A-Za-z0-9_-]{8,100}$/.test(testId)) {
+      return res.status(400).json({ success: false, error: "Invalid test match ID." });
+    }
+
+    const snapshot = await db
+      .ref("testMatches/" + testId + "/matches/" + testId)
+      .once("value");
+    const state = snapshot.val();
+
+    if (!state || state.matchId !== testId) {
+      return res.status(404).json({ success: false, error: "Test match not found." });
+    }
+
+    const drawnNumbers = Array.isArray(state.drawnNumbers) ? state.drawnNumbers : [];
+    const playerBoards = state.boardSelection && state.boardSelection.playerBoards
+      ? state.boardSelection.playerBoards : {};
+
+    const players = await Promise.all((Array.isArray(state.players) ? state.players : []).map(async player => {
+      const telegramId = String(player.telegramId || "");
+      const boardNumber = Number(playerBoards[telegramId]) || null;
+      let card = null;
+      if (boardNumber) {
+        const boardSnapshot = await db.ref("gameConfig/boardCatalog/" + boardNumber).once("value");
+        card = boardSnapshot.val() && boardSnapshot.val().card || null;
+      }
+      return {
+        name: player.displayName || player.username || "Simulator",
+        isSimulator: true,
+        boardNumber,
+        card
+      };
+    }));
+
+    const winnerPlayer = state.winner
+      ? (Array.isArray(state.players) ? state.players : []).find(player =>
+          String(player.telegramId) === String(state.winner.telegramId))
+      : null;
+
+    return res.json({
+      success: true,
+      testOnly: true,
+      match: {
+        matchId: state.matchId,
+        status: state.status,
+        scheduledAt: state.scheduledAt,
+        selectionStartedAt: state.selectionStartedAt || null,
+        selectionEndsAt: state.selectionEndsAt || null,
+        playerCount: players.length,
+        players,
+        selectedBoardCount: Object.keys(playerBoards).length,
+        drawnNumbers,
+        lastCalledNumber: state.lastCalledNumber || null,
+        remainingNumbers: state.remainingNumbers,
+        winner: state.winner ? {
+          name: winnerPlayer && (winnerPlayer.displayName || winnerPlayer.username) || "Simulator",
+          claimedAt: state.winner.claimedAt
+        } : null
+      }
+    });
+  } catch (error) {
+    console.error("Test match live lookup failed:", error);
+    return res.status(500).json({ success: false, error: "Unable to load test match." });
   }
 });
 
@@ -912,6 +983,9 @@ app.listen(PORT, () => {
   try {
     startGameScheduler();
     console.log("Bingo game scheduler started.");
+
+    startTestMatchScheduler();
+    console.log("Isolated test-match scheduler started.");
   } catch (error) {
     console.error("Bingo game scheduler failed to start:", error);
   }
