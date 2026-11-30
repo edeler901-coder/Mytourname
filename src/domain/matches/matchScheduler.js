@@ -44,6 +44,26 @@ async function processScheduledMatches(tournamentDate = getAddisDateKey()) {
     }
   }
 
+  const allMatchesSnapshot = await getDatabase()
+    .ref("tournaments/" + tournamentDate + "/matches")
+    .get();
+  const allMatches = allMatchesSnapshot.val() || {};
+
+  for (const [matchId, match] of Object.entries(allMatches)) {
+    if (!match || match.stage === "preliminary" ||
+        !Number.isFinite(Number(match.scheduledAt))) continue;
+
+    const now = Date.now();
+    if (match.status === "scheduled" && now >= Number(match.scheduledAt)) {
+      await openBoardSelection(tournamentDate, matchId);
+      processed += 1;
+    } else if (match.status === "board_selection" &&
+               now >= Number(match.boardSelectionEndsAt || 0)) {
+      await startMatchAfterSelection(tournamentDate, matchId);
+      processed += 1;
+    }
+  }
+
   const knockout = await advanceKnockout(tournamentDate);
   return { processed, groupCount: groups.length, knockout };
 }
