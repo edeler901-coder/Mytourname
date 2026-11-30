@@ -772,57 +772,141 @@ function updateMyMatchCountdowns() {
 }
 
 function renderMyMatches() {
-  const rows = myMatchesData.map((match, index) => {
-    const status = String(match.status || "scheduled").replaceAll("_", " ").toUpperCase();
+  const activeMatches = myMatchesData.filter(match =>
+    !["completed", "cancelled"].includes(String(match.status || "").toLowerCase())
+  );
+  const pastMatches = myMatchesData.filter(match =>
+    ["completed", "cancelled"].includes(String(match.status || "").toLowerCase())
+  );
+  const grouped = new Map();
+
+  activeMatches.forEach((match, index) => {
+    const label = match.roundLabel || match.stage || "Tournament Matches";
+    if (!grouped.has(label)) grouped.set(label, []);
+    grouped.get(label).push({ match, index });
+  });
+
+  const renderMatchCard = ({ match, index }) => {
+    const rawStatus = String(match.status || "scheduled").toLowerCase();
+    const statusText = match.notificationStatus === "notified"
+      ? "Notified"
+      : rawStatus === "board_selection" ? "Board Selection"
+      : rawStatus === "in_progress" ? "Live"
+      : rawStatus === "completed" ? "Completed"
+      : rawStatus.replaceAll("_", " ").replace(/\b\w/g, letter => letter.toUpperCase());
     const scheduledTime = match.scheduledAt
-      ? new Date(Number(match.scheduledAt)).toLocaleString("en-GB", {
+      ? new Date(Number(match.scheduledAt)).toLocaleString("en-US", {
           timeZone: "Africa/Addis_Ababa",
-          day: "2-digit",
           month: "short",
+          day: "numeric",
           hour: "2-digit",
-          minute: "2-digit"
+          minute: "2-digit",
+          hour12: true
         })
       : "Schedule pending";
-    const label = match.roundLabel || match.stage || "Tournament Match";
-    const phaseLabel = match.countdown && match.countdown.phase === "board_selection_ends"
-      ? "BOARD SELECTION CLOSES IN"
-      : match.countdown && match.countdown.phase === "next_number"
-        ? "NEXT NUMBER IN"
-        : "MATCH STARTS IN";
-
+    const players = (match.players || match.participants || []).map(player =>
+      typeof player === "string" ? player : (player.displayName || player.name || player.username || "Player")
+    );
+    const isPast = ["completed", "cancelled"].includes(rawStatus);
+    const isMyMatch = Boolean(match.isMyMatch || match.isAssignedToMe || match.boardNumber);
+    const countdown = isPast ? statusText : formatMatchCountdown(match);
+    const winner = match.winner
+      ? (match.winner.displayName || match.winner.name || "Confirmed")
+      : "";
     return `
-      <article class="my-match-card">
-        <div class="my-match-card-top">
-          <strong>${escapeMatchText(label)}</strong>
-          <span class="my-match-status">${escapeMatchText(status)}</span>
+      <article class="match-screen-card ${isMyMatch ? "match-screen-highlight" : ""} ${isPast ? "match-screen-past" : ""}">
+        <button type="button" class="match-screen-toggle" aria-expanded="false">
+          <span class="match-screen-mainline">
+            <strong>Match #${escapeMatchText(match.matchNumber || match.matchId || index + 1)}</strong>
+            <span class="match-screen-time">
+              <span class="match-screen-clock" aria-hidden="true">◷</span>
+              <span>${escapeMatchText(scheduledTime)}</span>
+              <b ${isPast ? "" : `data-my-match-countdown data-match-index="${index}"`}>${escapeMatchText(countdown)}</b>
+            </span>
+          </span>
+          <span class="match-screen-meta">
+            ${isMyMatch ? '<span class="match-screen-star">★</span>' : ""}
+            <span class="match-screen-status ${rawStatus === "completed" ? "is-completed" : rawStatus === "in_progress" ? "is-live" : ""}">${escapeMatchText(statusText)}</span>
+            <span class="match-screen-player-count">${players.length || match.playerCount || 0}P</span>
+            <span class="match-screen-chevron" aria-hidden="true">⌄</span>
+          </span>
+        </button>
+        <div class="match-screen-details" hidden>
+          <div class="match-screen-player-list">
+            ${players.length
+              ? players.map(name => `<span><i></i>${escapeMatchText(name)}</span>`).join("")
+              : '<small class="match-screen-empty">Player names will appear here.</small>'}
+          </div>
+          ${winner ? `<p class="match-screen-winner">Winner: ${escapeMatchText(winner)}</p>` : ""}
+          ${rawStatus === "board_selection"
+            ? '<button type="button" class="my-match-play-button" data-play-assigned-match>PLAY — SELECT BOARD</button>'
+            : ""}
+          ${match.boardNumber ? `<p class="match-screen-board">Your board: #${escapeMatchText(match.boardNumber)}</p>` : ""}
         </div>
-        <p class="my-match-scheduled">Scheduled: ${escapeMatchText(scheduledTime)}</p>
-        <div class="my-match-countdown-label">${escapeMatchText(phaseLabel)}</div>
-        <div class="my-match-countdown" data-my-match-countdown data-match-index="${index}">${escapeMatchText(formatMatchCountdown(match))}</div>
-        <p class="my-match-board">${match.boardNumber ? "Your board: #" + escapeMatchText(match.boardNumber) : "Board not selected yet"}</p>
-        ${String(match.status || "").toLowerCase() === "board_selection"
-          ? '<button type="button" class="my-match-play-button" data-play-assigned-match>PLAY — SELECT BOARD</button>'
-          : ""}
-        ${match.winner
-          ? `<p class="my-match-winner">Winner: ${escapeMatchText(match.winner.displayName || match.winner.name || "Confirmed")}</p>`
-          : ""}
       </article>
     `;
-  }).join("");
+  };
+
+  const activeSections = Array.from(grouped.entries()).map(([label, entries]) => `
+    <section class="match-screen-round">
+      <header class="match-screen-round-header">
+        <div><strong>${escapeMatchText(label)}</strong><small>${escapeMatchText(entries[0]?.match?.tournamentDate || "")}</small></div>
+        <span>${entries.filter(item => String(item.match.status || "").toLowerCase() === "completed").length}/${entries.length}</span>
+        <span class="match-screen-round-chevron">⌃</span>
+      </header>
+      <div class="match-screen-round-matches">${entries.map(renderMatchCard).join("")}</div>
+    </section>
+  `).join("");
+
+  const pastCards = pastMatches.map((match, index) => renderMatchCard({match,index})).join("");
 
   tabContent.innerHTML = `
-    <h2>MY MATCHES</h2>
-    <p class="my-match-intro">Your assigned tournament matches and live countdowns.</p>
-    <div class="my-match-list">
-      ${rows || '<p class="my-match-empty">Your matches will appear here after tournament assignments are ready.</p>'}
+    <div class="match-screen-heading">
+      <h2>⚔️ Matches</h2>
+      <p>Daily Tournament — ${new Date().toLocaleDateString("en-US", {timeZone:"Africa/Addis_Ababa",weekday:"long",month:"long",day:"numeric"})}</p>
+    </div>
+    <div class="match-screen-tabs" role="tablist">
+      <button type="button" class="active" data-match-view="active">Active Matches</button>
+      <button type="button" data-match-view="past">Past Matches</button>
+    </div>
+    <div class="match-screen-view" data-match-panel="active">
+      ${activeSections || '<p class="my-match-empty">No active matches are available.</p>'}
+    </div>
+    <div class="match-screen-view" data-match-panel="past" hidden>
+      <div class="match-screen-past-list">${pastCards || '<p class="my-match-empty">No past matches yet.</p>'}</div>
     </div>
   `;
+
+  tabContent.querySelectorAll("[data-match-view]").forEach(button => {
+    button.addEventListener("click", () => {
+      const view = button.dataset.matchView;
+      tabContent.querySelectorAll("[data-match-view]").forEach(item =>
+        item.classList.toggle("active", item === button)
+      );
+      tabContent.querySelectorAll("[data-match-panel]").forEach(panel =>
+        panel.hidden = panel.dataset.matchPanel !== view
+      );
+    });
+  });
+
+  tabContent.querySelectorAll(".match-screen-toggle").forEach(button => {
+    button.addEventListener("click", () => {
+      const card = button.closest(".match-screen-card");
+      const details = card.querySelector(".match-screen-details");
+      const expanded = button.getAttribute("aria-expanded") === "true";
+      button.setAttribute("aria-expanded", String(!expanded));
+      details.hidden = expanded;
+      card.classList.toggle("expanded", !expanded);
+    });
+  });
+
   tabContent.querySelectorAll("[data-play-assigned-match]").forEach(button => {
     button.addEventListener("click", () => {
       gameReturnTab = "matches";
       openGameRoom();
     });
   });
+
   updateMyMatchCountdowns();
 }
 
