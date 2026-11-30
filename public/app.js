@@ -952,15 +952,41 @@ function renderMyMatches() {
           hour12: true
         })
       : "Schedule pending";
-    const players = (match.players || match.participants || []).map(player =>
-      typeof player === "string" ? player : (player.displayName || player.name || player.username || "Player")
+    const playerRecords = (match.players || match.participants || []).map(player =>
+      typeof player === "string"
+        ? { name: player, id: "" }
+        : {
+            name: player.displayName || player.name || player.username || "Player",
+            id: String(player.id || player.playerId || player.telegramId || "")
+          }
     );
+    const players = playerRecords.map(player => player.name);
     const isPast = ["completed", "cancelled"].includes(rawStatus);
     const isMyMatch = Boolean(match.isMyMatch || match.isAssignedToMe || match.boardNumber);
     const countdown = isPast ? statusText : formatMatchCountdown(match);
-    const winner = match.winner
-      ? (match.winner.displayName || match.winner.name || "Confirmed")
+    const winnerRecord = match.winner && typeof match.winner === "object" ? match.winner : null;
+    const winner = winnerRecord
+      ? (winnerRecord.displayName || winnerRecord.name || winnerRecord.username || "")
+      : String(match.winner || "");
+    const winnerId = winnerRecord
+      ? String(winnerRecord.id || winnerRecord.playerId || winnerRecord.telegramId || "")
       : "";
+    const normalizePlayerName = value => String(value || "").trim().replace(/^@/, "").toLowerCase();
+    const winnerPlayer = playerRecords.find(player =>
+      (winnerId && player.id && winnerId === player.id) ||
+      (winner && normalizePlayerName(player.name) === normalizePlayerName(winner))
+    );
+    const headToHead = playerRecords.length === 2
+      ? `<div class="match-screen-head-to-head">
+          <span class="match-screen-opponent ${winnerPlayer ? (winnerPlayer === playerRecords[0] ? "is-winner" : "is-loser") : ""}">${escapeMatchText(playerRecords[0].name)}</span>
+          <strong>VS</strong>
+          <span class="match-screen-opponent ${winnerPlayer ? (winnerPlayer === playerRecords[1] ? "is-winner" : "is-loser") : ""}">${escapeMatchText(playerRecords[1].name)}</span>
+        </div>`
+      : `<div class="match-screen-player-list">
+          ${players.length
+            ? players.map(name => `<span><i></i>${escapeMatchText(name)}</span>`).join("")
+            : '<small class="match-screen-empty">Player names will appear here.</small>'}
+        </div>`;
     return `
       <article class="match-screen-card ${isMyMatch ? "match-screen-highlight" : ""} ${isPast ? "match-screen-past" : ""}">
         <button type="button" class="match-screen-toggle" aria-expanded="false">
@@ -980,11 +1006,7 @@ function renderMyMatches() {
           </span>
         </button>
         <div class="match-screen-details" hidden>
-          <div class="match-screen-player-list">
-            ${players.length
-              ? players.map(name => `<span><i></i>${escapeMatchText(name)}</span>`).join("")
-              : '<small class="match-screen-empty">Player names will appear here.</small>'}
-          </div>
+          ${headToHead}
           ${winner ? `<p class="match-screen-winner">Winner: ${escapeMatchText(winner)}</p>` : ""}
           ${rawStatus === "board_selection"
             ? '<button type="button" class="my-match-play-button" data-play-assigned-match>PLAY — SELECT BOARD</button>'
