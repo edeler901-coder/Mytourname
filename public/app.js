@@ -285,19 +285,31 @@ function showTab(tab) {
 
 let bracketCountdownInterval = null;
 
+function parseBracketTimestamp(value) {
+  if (value === null || value === undefined || value === "") return null;
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  const text = String(value).trim();
+  if (/^\\d{10,13}$/.test(text)) {
+    const numeric = Number(text);
+    return text.length === 10 ? numeric * 1000 : numeric;
+  }
+  const parsed = Date.parse(text);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 function updateGroupCountdowns() {
-  document.querySelectorAll("[data-group-countdown]").forEach(timer => {
+  document.querySelectorAll("[data-group-countdown], [data-bracket-countdown]").forEach(timer => {
     const status = String(timer.dataset.status || "scheduled").toLowerCase();
     if (status === "completed") {
       timer.textContent = "COMPLETED";
       return;
     }
     if (status === "in_progress" || status === "board_selection") {
-      timer.textContent = status === "board_selection" ? "BOARD SELECTION" : "LIVE NOW";
+      timer.textContent = status === "board_selection" ? "BOARD SELECTION OPEN" : "LIVE NOW";
       return;
     }
-    const startAt = Date.parse(timer.dataset.startAt || "");
-    if (!Number.isFinite(startAt)) {
+    const startAt = parseBracketTimestamp(timer.dataset.startAt);
+    if (!startAt || status === "pending_schedule" || status === "awaiting_schedule") {
       timer.textContent = "SCHEDULE PENDING";
       return;
     }
@@ -312,7 +324,7 @@ function updateGroupCountdowns() {
     const minutes = Math.floor((totalSeconds % 3600) / 60);
     const seconds = totalSeconds % 60;
     timer.textContent = days > 0
-      ? `${days}d ${hours}h ${minutes}m`
+      ? `${days}d ${hours}h ${minutes}m ${seconds}s`
       : hours > 0
         ? `${hours}h ${minutes}m ${seconds}s`
         : `${minutes}m ${seconds}s`;
@@ -442,6 +454,7 @@ async function showBrackets() {
           ${isMyMatch ? '<span style="color:#ffe08a;font-size:11px;font-weight:800;">YOUR MATCH</span>' : ""}
           <span>${players||"Players pending"}</span>
           <small class="bracket-match-status">${status}${result}</small>
+          <small class="bracket-match-countdown" data-bracket-countdown data-start-at="${safe(match.scheduledAt || "")}" data-status="${safe(matchStatus)}">Loading countdown...</small>
           <button type="button" class="watch-live-button" data-watch-match="${safe(match.matchId || "")}" ${match.matchId ? "" : "disabled"}>WATCH LIVE</button>
           ${isMyMatch ? `<button type="button" class="bracket-play-button" ${canPlay ? "" : "disabled"}>${playLabel}</button>` : ""}
         </div>`;
