@@ -1,0 +1,118 @@
+const express = require("express");
+const { getDatabase } = require("../../config/firebase");
+const { getBoard } = require("../../domain/bingo/boardCatalog");
+const { selectBoard } = require("../../domain/matches/boardSelectionService");
+const { getMatch } = require("../../domain/matches/matchService");
+const { matchPath } = require("../../domain/tournament/paths");
+const { requireTelegramAuth } = require("../middleware/telegramAuth");
+
+const router = express.Router();
+
+function validDate(value) {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+function validMatchId(value) {
+  return typeof value === "string" &&
+    /^preliminary_group_\d{2}$/.test(value);
+}
+
+router.get("/:date/:matchId/boards", requireTelegramAuth, async (req, res) => {
+  const { date, matchId } = req.params;
+  if (!validDate(date) || !validMatchId(matchId)) {
+    return res.status(400).json({ success: false, error: "Invalid match reference." });
+  }
+
+  const match = await getMatch(date, matchId);
+  if (!match) return res.status(404).json({ success: false, error: "Match not found." });
+
+  const playerId = String(req.telegramUser.id);
+  if (!match.players || !match.players[playerId]) {
+    return res.status(403).json({ success: false, error: "You are not assigned to this match." });
+  }
+
+  const selected = match.playerBoards && match.playerBoards[playerId];
+  const taken = match.boardSelections || {};
+
+  return res.json({
+    success: true,
+    status: match.status,
+    boardSelectionEndsAt: match.boardSelectionEndsAt || null,
+    selectedBoard: selected || null,
+    availableBoards: Array.from({ length: 100 }, (_, index) => index + 1)
+      .filter(number => !taken[String(number)] || Number(selected) === number)
+  });
+});
+
+router.post("/:date/:matchId/select-board", requireTelegramAuth, async (req, res) => {
+  const { date, matchId } = req.params;
+  const boardNumber = Number(req.body && req.body.boardNumber);
+  if (!validDate(date) || !validMatchId(matchId)) {
+    return res.status(400).json({ success: false, error: "Invalid match reference." });
+  }
+
+  try {
+    const result = await selectBoard({
+      tournamentDate: date,
+      matchId,
+      playerId: String(req.telegramUser.id),
+      boardNumber
+    });
+
+    return res.json({
+      success: true,
+      boardNumber: result.boardNumber,
+      board: getBoard(result.boardNumber)
+    });
+  } catch (error) {
+    const message = error.message || "Board selection failed.";
+    const status = /not assigned/i.test(message) ? 403
+      : /not found/i.test(message) ? 404
+        : 400;
+    return res.status(status).json({ success: false, error: message });
+  }
+});
+
+// Public read-only endpoint: spectators cannot mutate match state.
+router.get("/:date/:matchId/live", async (req, res) => {
+  const { date, matchId } = req.params;
+  if (!validDate(date) || !validMatchId(matchId)) {
+    return res.status(400).json({ success: false, error: "Invalid match reference." });
+  }
+
+  try {
+    const match = await getMatch(date, matchId);
+    if (!match) return res.status(404).json({ success: false, error: "Match not found." });
+
+    const players = Object.values(match.players || {}).map(player => {
+      const boardNumber = match.playerBoards && match.playerBoards[player.playerId];
+      return {
+        playerId: player.playerId,
+        displayName: player.displayName || "Player",
+        boardNumber: boardNumber || null,
+        board: boardNumber ? getBoard(Number(boardNumber)) : null,
+        markedNumbers: (match.markedNumbers && match.markedNumbers[player.playerId]) || []
+      };
+    });
+
+    return res.json({
+      success: true,
+      matchId: match.matchId,
+      tournamentDate: match.tournamentDate,
+      stage: match.stage,
+      status: match.status,
+      scheduledAt: match.scheduledAt,
+      boardSelectionEndsAt: match.boardSelectionEndsAt || null,
+      calledNumbers: match.calledNumbers || [],
+      players,
+      winner: match.winner || null,
+      gameStartedAt: match.gameStartedAt || null,
+      gameFinishedAt: match.gameFinishedAt || null
+    });
+  } catch (error) {
+    console.error("Spectator match fetch failed:", error);
+    return res.status(500).json({ success: false, error: "Unable to load live match." });
+  }
+});
+
+module.exports = router;
