@@ -530,8 +530,10 @@ async function showBrackets() {
       }).join("");
     }
 
+    // Keep completed matches out of Active Matches, even when other
+    // matches in the same round are still waiting or live.
     const activeStageMatches = activeStage && Array.isArray(activeStage.matches)
-      ? activeStage.matches
+      ? activeStage.matches.filter(match => String(match.status || "").toLowerCase() !== "completed")
       : [];
     const activeStageCards = renderKnockoutCards(activeStageMatches);
 
@@ -586,10 +588,16 @@ async function showBrackets() {
     const pastStageSections = stageDefinitions.map(([key, title, count]) => {
       const stage = data.rounds && data.rounds[key];
       const matches = stage && Array.isArray(stage.matches) ? stage.matches : [];
-      const completed = matches.length > 0 &&
-        matches.every(match => String(match.status || "").toLowerCase() === "completed");
-      return completed
-        ? renderCollapsibleRound(title, count, renderKnockoutCards(matches, true), `past-${key}`)
+      const completedMatches = matches.filter(
+        match => String(match.status || "").toLowerCase() === "completed"
+      );
+      return completedMatches.length
+        ? renderCollapsibleRound(
+            title,
+            `${completedMatches.length} COMPLETED MATCHES`,
+            renderKnockoutCards(completedMatches, true),
+            `past-${key}`
+          )
         : "";
     }).filter(Boolean);
 
