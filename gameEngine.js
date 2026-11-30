@@ -8,8 +8,11 @@ const {
 // =====================================
 
 const TOTAL_NUMBERS = 75;
-const DRAW_INTERVAL_MS = 5000;
-const BOARD_SELECTION_MS = 100000;
+// Faster pacing is limited to the isolated test deployment.
+// Production retains the normal 5-second draw and 100-second selection window.
+const ISOLATED_TEST_MODE = process.env.TEST_MATCH_ONLY === "true";
+const DRAW_INTERVAL_MS = ISOLATED_TEST_MODE ? 1000 : 5000;
+const BOARD_SELECTION_MS = ISOLATED_TEST_MODE ? 10000 : 100000;
 
 const COLUMNS = ["B", "I", "N", "G", "O"];
 
