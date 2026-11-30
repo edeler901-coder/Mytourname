@@ -20,7 +20,7 @@ function getLoserId(match) {
 }
 
 function buildPrizeSettlement(tournament, tournamentDate) {
-  if (!tournament || !/^\\d{4}-\\d{2}-\\d{2}$/.test(tournamentDate)) {
+  if (!tournament || !/^\d{4}-\d{2}-\d{2}$/.test(tournamentDate)) {
     throw new Error("Tournament or tournament date is invalid.");
   }
   if (!tournament.knockout || tournament.knockout.status !== "completed") {
