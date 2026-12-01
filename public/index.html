@@ -124,12 +124,27 @@
     </button>
   </div>
 
-  <!-- WAITING / BOARD SELECTION (to be redesigned separately) -->
+  <!-- BOARD SELECTION — XO BINGO REFERENCE DESIGN -->
   <div id="selectionScreen" hidden>
-    <h2>CHOOSE YOUR BINGO BOARD</h2>
-    <p id="selectionMessage">Board selection opens at your match time.</p>
-    <div id="selectionTimer">00:00</div>
+    <div class="selection-stats">
+      <div><span>Match</span><strong id="selectionMatchId">—</strong></div>
+      <div><span>Board</span><strong id="selectionBoardNumber">—</strong></div>
+      <div><span>Countdown</span><strong id="selectionTimer">00:00</strong></div>
+      <div><span>Available</span><strong id="selectionAvailableCount">100</strong></div>
+    </div>
+
     <div id="boardChoices" class="board-choices"></div>
+
+    <div class="selection-bottom">
+      <div id="selectionBoardPreview" class="selection-board-preview">
+        <div class="selection-preview-empty">Select a board to preview it</div>
+      </div>
+      <div class="selection-actions">
+        <button id="refreshBoardSelection" type="button">Refresh</button>
+        <button id="joinSelectedBoard" type="button" disabled>Join Now</button>
+        <div id="selectionMessage" aria-live="polite">Choose one available board.</div>
+      </div>
+    </div>
   </div>
 
   <!-- LIVE GAME -->
