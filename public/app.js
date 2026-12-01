@@ -1057,7 +1057,8 @@ async function loadPlayerHistory() {
 
 function formatMatchCountdown(match) {
   const status = String(match.status || "").toLowerCase();
-  if (status === "completed" || status === "cancelled") return "COMPLETED";
+  if (status === "completed") return match.winner ? (match.winner.isYou ? "WON" : "LOST") : "COMPLETED";
+  if (status === "cancelled") return "COMPLETED";
   if (status === "pending_schedule" || !match.countdown || !match.countdown.targetAt) {
     return "SCHEDULE PENDING";
   }
@@ -1108,7 +1109,7 @@ function renderMyMatches() {
     : "Schedule pending";
   const statusLabel = status === "board_selection" ? "BOARD SELECTION OPEN"
     : status === "in_progress" ? "LIVE NOW"
-    : status === "completed" ? "COMPLETED"
+    : status === "completed" ? (match?.winner?.isYou ? "WON" : "LOST")
     : status === "cancelled" ? "CANCELLED"
     : "UPCOMING";
   const winnerName = match?.winner?.displayName || "";
