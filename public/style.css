@@ -3475,3 +3475,162 @@ body {
   .app.game-active .called-numbers-board,
   .app.game-active .player-card-grid { gap:4px; }
 }
+
+
+/* BOARD SELECTION — XO BINGO REFERENCE DESIGN; preserve existing bottom navigation */
+.app.game-active:has(#selectionScreen:not([hidden])) {
+  padding: 8px 5px 92px;
+  background: #0d101d;
+}
+.app.game-active:has(#selectionScreen:not([hidden])) .game-info-bar { display:none !important; }
+.app.game-active:has(#selectionScreen:not([hidden])) .bottom-nav {
+  display: grid !important;
+}
+.app.game-active #selectionScreen {
+  display: block;
+  margin: 0;
+  padding: 8px 10px 20px;
+  text-align: left;
+  color: #f4f5fb;
+}
+.app.game-active #selectionScreen[hidden] { display:none !important; }
+.app.game-active .selection-stats {
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:7px;
+  margin:0 0 14px;
+}
+.app.game-active .selection-stats > div {
+  min-width:0;
+  min-height:66px;
+  padding:7px 3px;
+  border-radius:28px;
+  background:#171d35;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:2px;
+  text-align:center;
+}
+.app.game-active .selection-stats span {
+  color:#aeb5ca;
+  font-size:clamp(10px,3vw,14px);
+}
+.app.game-active .selection-stats strong {
+  color:#fff;
+  font-size:clamp(13px,3.7vw,18px);
+  font-weight:900;
+  line-height:1.1;
+  overflow-wrap:anywhere;
+}
+.app.game-active .board-choices {
+  display:grid;
+  grid-template-columns:repeat(10,minmax(0,1fr));
+  gap:6px;
+  margin:0;
+}
+.app.game-active .board-choice {
+  min-width:0;
+  aspect-ratio:1;
+  padding:0;
+  border:0;
+  border-radius:9px;
+  background:#1b2138;
+  color:#f0f2fa;
+  font-size:clamp(11px,3.5vw,19px);
+  font-weight:800;
+  display:grid;
+  place-items:center;
+}
+.app.game-active .board-choice.unavailable {
+  background:#101525;
+  color:#525a70;
+  opacity:.55;
+}
+.app.game-active .board-choice.selected {
+  background:#20c36b;
+  color:#fff;
+  box-shadow:0 0 0 2px #20c36b55;
+}
+.app.game-active .selection-bottom {
+  display:grid;
+  grid-template-columns:minmax(0,.82fr) minmax(0,1.55fr);
+  gap:10px;
+  align-items:start;
+  margin:28px 0 0;
+}
+.app.game-active .selection-board-preview {
+  min-width:0;
+  display:grid;
+  grid-template-columns:repeat(5,minmax(0,1fr));
+  gap:5px;
+  padding:9px 7px;
+  min-height:160px;
+  border-radius:18px;
+  background:#171d35;
+  box-shadow:0 6px 16px #0004;
+}
+.app.game-active .selection-preview-cell {
+  min-width:0;
+  aspect-ratio:1;
+  display:grid;
+  place-items:center;
+  color:#cbd0df;
+  font-size:clamp(8px,2.5vw,13px);
+  font-weight:700;
+}
+.app.game-active .selection-preview-cell.free {
+  color:#aeb5ca;
+  font-size:16px;
+}
+.app.game-active .selection-preview-empty {
+  grid-column:1/-1;
+  display:grid;
+  place-items:center;
+  text-align:center;
+  color:#8f98b0;
+  font-size:11px;
+  line-height:1.5;
+}
+.app.game-active .selection-actions {
+  min-width:0;
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:9px;
+}
+.app.game-active .selection-actions button {
+  min-width:0;
+  min-height:55px;
+  padding:8px 5px;
+  border:0;
+  border-radius:32px;
+  color:#fff;
+  font-size:clamp(12px,3.5vw,17px);
+  font-weight:900;
+}
+.app.game-active #refreshBoardSelection { background:#209dcc; }
+.app.game-active #joinSelectedBoard { background:linear-gradient(100deg,#ff9a4c,#ff6500); }
+.app.game-active #joinSelectedBoard:disabled {
+  opacity:.48;
+  cursor:not-allowed;
+}
+.app.game-active #selectionMessage {
+  grid-column:1/-1;
+  min-height:64px;
+  margin:0;
+  padding:11px 12px;
+  border-radius:13px;
+  background:#171d35;
+  color:#aaaec2;
+  font-size:clamp(11px,3.1vw,14px);
+  line-height:1.45;
+  text-align:left;
+}
+@media(max-width:390px) {
+  .app.game-active:has(#selectionScreen:not([hidden])) { padding-left:3px; padding-right:3px; }
+  .app.game-active #selectionScreen { padding-left:8px; padding-right:8px; }
+  .app.game-active .board-choices { gap:5px; }
+  .app.game-active .selection-bottom { gap:8px; margin-top:24px; }
+  .app.game-active .selection-board-preview { min-height:145px; gap:3px; padding:8px 5px; }
+}
