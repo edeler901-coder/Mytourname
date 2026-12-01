@@ -877,7 +877,11 @@ async function evaluateMatchWinner(tournamentDate, matchId) {
     boardEntries.push({
       playerId,
       isSimulator: player.isSimulator === true,
-      card: permanentBoard.card
+      card: permanentBoard.card,
+      boardNumber: Number(boardNumber),
+      displayName: player.displayName ||
+        (player.username ? "@" + String(player.username).replace(/^@/, "") : null) ||
+        player.firstName || player.first_name || "Player"
     });
   }
 
@@ -961,7 +965,15 @@ async function evaluateMatchWinner(tournamentDate, matchId) {
     if (!winnerId) return current;
 
     const claimedAt = Date.now();
-    current.winner = { telegramId: winnerId, claimedAt };
+    const winnerEntry = boardEntries.find(entry => entry.playerId === winnerId);
+    if (!winnerEntry) return current;
+    current.winner = {
+      telegramId: winnerId,
+      displayName: winnerEntry.displayName,
+      boardNumber: winnerEntry.boardNumber,
+      card: winnerEntry.card,
+      claimedAt
+    };
     current.status = "completed";
     current.completedAt = claimedAt;
     current.winnerReason = winnerReason;
@@ -1066,7 +1078,14 @@ async function claimWinner(
     const boardNumber = previouslyReadMatch.boardSelection?.playerBoards?.[playerId];
     if (!boardNumber) continue;
     const permanentBoard = await getPermanentBoard(boardNumber);
-    boardEntries.push({ playerId, card: permanentBoard.card });
+    boardEntries.push({
+      playerId,
+      card: permanentBoard.card,
+      boardNumber: Number(boardNumber),
+      displayName: player.displayName ||
+        (player.username ? "@" + String(player.username).replace(/^@/, "") : null) ||
+        player.firstName || player.first_name || "Player"
+    });
   }
 
   const playerIds = boardEntries.map(entry => entry.playerId);
@@ -1159,7 +1178,18 @@ async function claimWinner(
     }
 
     const claimedAt = Date.now();
-    match.winner = { telegramId, claimedAt };
+    const winnerEntry = boardEntries.find(entry => entry.playerId === winnerId);
+    if (!winnerEntry) {
+      rejectionReason = "Winner board information is unavailable.";
+      return;
+    }
+    match.winner = {
+      telegramId: winnerId,
+      displayName: winnerEntry.displayName,
+      boardNumber: winnerEntry.boardNumber,
+      card: winnerEntry.card,
+      claimedAt
+    };
     match.status = "completed";
     match.completedAt = claimedAt;
     match.winnerReason = activeTieIds.length > 0
