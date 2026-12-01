@@ -3176,3 +3176,7 @@ body {
   .date-check { font-size: 6px; }
   .daily-winner-place { min-height: 100px; }
 }
+
+
+/* Daily winners archive lives inside the History tab. */
+#dailyWinnersSection { display: none; margin-bottom: 24px; }
