@@ -386,49 +386,98 @@ app.get("/api/tournament/matches/:matchId/live", async (req, res) => {
 
     const drawnNumbers = Array.isArray(state.drawnNumbers) ? state.drawnNumbers : [];
     const playerBoards = state.boardSelection?.playerBoards || {};
-    const players = await Promise.all(
-      (Array.isArray(state.players) ? state.players : []).map(async player => {
-        const telegramId = String(player.telegramId || "");
-        const boardNumber = Number(playerBoards[telegramId]) || null;
-        let card = null;
+    const participants = Array.isArray(state.players) ? state.players : [];
 
-        if (boardNumber) {
-          const boardSnapshot = await db
-            .ref("gameConfig/boardCatalog/" + boardNumber)
-            .once("value");
-          const boardData = boardSnapshot.val();
-          card = boardData?.card || null;
-        }
+    // WATCH LIVE is read-only. Resolve names with ordinary reads only:
+    // getPlayerDisplayName() may run a transaction to initialize simulator IDs,
+    // which must never happen on a frequently refreshed spectator endpoint.
+    const nameReads = new Map();
+    const boardReads = new Map();
 
-        return {
-          name: await getPlayerDisplayName(player),
-          isSimulator: player.isSimulator === true,
-          boardNumber,
-          card,
-        };
-      })
-    );
+    function readPlayerName(player) {
+      const playerId = String(player.telegramId || player.playerId || player.id || "");
+      if (!playerId) {
+        return Promise.resolve(String(
+          player.displayName || player.firstName || player.first_name || "Player"
+        ));
+      }
+      if (!nameReads.has(playerId)) {
+        const lookup = (async () => {
+          if (player.isSimulator === true) {
+            const accountSnapshot = await db.ref("simulators/" + playerId).once("value");
+            const account = accountSnapshot.val() || {};
+            const number = Number(account.simulatorNumber);
+            const baseName = String(
+              account.displayName || account.username ||
+              player.displayName || player.username || "Simulator"
+            ).trim();
+            return Number.isInteger(number) && number >= 1000 && number <= 9999
+              ? baseName + " " + String(number).padStart(4, "0")
+              : baseName;
+          }
 
-    const winnerPlayer = state.winner
-      ? (Array.isArray(state.players) ? state.players : []).find(player =>
-          String(player.telegramId) === String(state.winner.telegramId)
-        )
-      : null;
-    const winnerBoardNumber = state.winner
-      ? Number(playerBoards[String(state.winner.telegramId)] || 0)
-      : 0;
-    let winnerCard = null;
-    if (winnerBoardNumber) {
-      const winnerBoardSnapshot = await db
-        .ref("gameConfig/boardCatalog/" + winnerBoardNumber)
-        .once("value");
-      winnerCard = winnerBoardSnapshot.val()?.card || null;
+          const profileSnapshot = await db.ref("players/" + playerId).once("value");
+          const profile = profileSnapshot.val() || {};
+          const registeredName = String(
+            profile.displayName || player.displayName ||
+            (profile.username ? "@" + String(profile.username).replace(/^@/, "") : null) ||
+            (player.username ? "@" + String(player.username).replace(/^@/, "") : null) ||
+            profile.firstName || profile.first_name ||
+            player.firstName || player.first_name || "Player"
+          ).trim();
+          const phoneNumber = String(profile.phoneNumber || "").replace(/\D/g, "");
+          return profile.phoneVerified === true && phoneNumber.length >= 4
+            ? registeredName.replace(/\s+\d{4}$/, "").trim() + " " + phoneNumber.slice(-4)
+            : registeredName;
+        })();
+        nameReads.set(playerId, lookup);
+      }
+      return nameReads.get(playerId);
     }
-    const winner = state.winner ? {
-      name: winnerPlayer ? await getPlayerDisplayName(winnerPlayer) : "Winner",
-      boardNumber: winnerBoardNumber || null,
-      card: winnerCard
-    } : null;
+
+    function readBoard(boardNumber) {
+      const key = String(boardNumber);
+      if (!boardReads.has(key)) {
+        boardReads.set(key, db.ref("gameConfig/boardCatalog/" + key).once("value")
+          .then(snapshot => snapshot.val()?.card || null));
+      }
+      return boardReads.get(key);
+    }
+
+    const players = await Promise.all(participants.map(async player => {
+      const telegramId = String(player.telegramId || "");
+      const boardNumber = Number(playerBoards[telegramId]) || null;
+      const [name, card] = await Promise.all([
+        readPlayerName(player),
+        boardNumber ? readBoard(boardNumber) : Promise.resolve(null)
+      ]);
+      return {
+        name,
+        isSimulator: player.isSimulator === true,
+        boardNumber,
+        card
+      };
+    }));
+
+    const winnerId = state.winner ? String(state.winner.telegramId || "") : "";
+    const winnerIndex = winnerId
+      ? participants.findIndex(player => String(player.telegramId || "") === winnerId)
+      : -1;
+    const winnerBoardNumber = winnerId
+      ? Number(playerBoards[winnerId] || state.winner.boardNumber || 0)
+      : 0;
+    let winner = null;
+
+    if (state.winner) {
+      const winnerCard = state.winner.card || (
+        winnerBoardNumber ? await readBoard(winnerBoardNumber) : null
+      );
+      winner = {
+        name: winnerIndex >= 0 ? players[winnerIndex].name : (state.winner.displayName || "Winner"),
+        boardNumber: winnerBoardNumber || null,
+        card: winnerCard
+      };
+    }
 
     return res.json({
       success: true,
