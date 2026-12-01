@@ -233,16 +233,18 @@ async function processTournamentProgression(tournamentDate) {
 
     if (finalists.length !== 2 || thirdPlacePlayers.length !== 2) return;
 
-    if (!rounds.final) {
-      await saveNextStage(
-        tournamentDate, "final", "GRAND FINAL",
-        finalists, latestCompletion + GAME_SLOT_INTERVAL_MS
-      );
-    }
+    const thirdPlaceStartAt = latestCompletion + GAME_SLOT_INTERVAL_MS;
+
     if (!rounds.thirdPlace) {
       await saveNextStage(
         tournamentDate, "thirdPlace", "THIRD PLACE MATCH",
-        thirdPlacePlayers, latestCompletion + GAME_SLOT_INTERVAL_MS
+        thirdPlacePlayers, thirdPlaceStartAt
+      );
+    }
+    if (!rounds.final) {
+      await saveNextStage(
+        tournamentDate, "final", "GRAND FINAL",
+        finalists, thirdPlaceStartAt + 5 * 60 * 1000
       );
     }
     await tournamentRef.update({
