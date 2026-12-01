@@ -3714,3 +3714,39 @@ body {
 #tabContent .spectator-recent-calls-panel .recent-n {background:#3296ca}
 #tabContent .spectator-recent-calls-panel .recent-g {background:#e84452}
 #tabContent .spectator-recent-calls-panel .recent-o {background:#8749a9}
+
+
+/* HISTORY — daily winners archive */
+.history-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 8px 0 18px;
+  text-align: left;
+}
+.history-brand .logo {
+  font-size: 34px;
+  line-height: 1;
+}
+.history-brand .header-brand h1 {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  line-height: .95;
+}
+.history-page-title {
+  margin: 0 0 12px;
+  text-align: center;
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 1.5px;
+}
+#tabContent {
+  min-height: 0;
+  padding-bottom: 105px;
+}
+#tabContent #dailyWinnersSection {
+  display: block;
+  margin-top: 0;
+}
