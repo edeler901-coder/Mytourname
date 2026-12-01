@@ -3437,7 +3437,7 @@ body {
 .app.game-active .player-cell:disabled { opacity:1; cursor:default; }
 .app.game-active .player-cell.marked { background:#f47b16; color:#fff; }
 .spectator-bingo-cell.is-called { background:#f47b16; color:#fff; }
-.spectator-bingo-cell.is-player-marked { outline:2px solid #20bf69; outline-offset:-3px; }
+.spectator-bingo-cell.is-player-marked { outline:2px solid #ffffff; outline-offset:-3px; }
 .app.game-active .player-cell.free { background:#20bf69; color:#fff; font-size:clamp(17px,5vw,28px); }
 .app.game-active .player-board-caption {
   margin:11px 0 0;
