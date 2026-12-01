@@ -3206,3 +3206,272 @@ body {
 #tabContent .bracket-round-accordion.status-round-in_progress .bracket-round-meta { --status:#55d99b; }
 #tabContent .bracket-round-accordion.status-round-completed .bracket-round-meta { --status:#e8c66b; }
 #tabContent .bracket-round-accordion[class*="status-round-"] .bracket-round-meta { border-color:color-mix(in srgb,var(--status) 38%,transparent); background:color-mix(in srgb,var(--status) 12%,transparent); color:var(--status); }
+
+
+/* PLAYER LIVE GAME ROOM — screenshot-matched layout */
+.app.game-active {
+  width: 100%;
+  max-width: none;
+  min-height: 100dvh;
+  margin: 0;
+  padding: 8px 5px 28px;
+  background: #0d101d;
+}
+.app.game-active .header,
+.app.game-active .bottom-nav { display: none !important; }
+.app.game-active #gameRoom {
+  width: 100%;
+  padding: 0 0 24px;
+  color: #f5f5fb;
+  font-family: Arial, sans-serif;
+}
+.app.game-active .game-info-bar {
+  display: grid;
+  grid-template-columns: repeat(6,minmax(0,1fr));
+  gap: 4px;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.app.game-active .game-info-bar > div,
+.app.game-active .game-info-bar > button {
+  min-width: 0;
+  min-height: 64px;
+  padding: 6px 2px;
+  border: 0;
+  border-radius: 11px;
+  background: #171d35;
+  color: #aeb5ca;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 2px;
+  font-size: clamp(9px,2.6vw,13px);
+  line-height: 1.15;
+  text-align: center;
+}
+.app.game-active .game-info-bar > div span,
+.app.game-active .game-info-bar > button span { color:#aeb5ca; }
+.app.game-active .game-info-bar strong,
+.app.game-active .game-info-bar > button strong {
+  display: block;
+  margin: 0;
+  color: #f7f7fb;
+  font-size: clamp(12px,3.4vw,17px);
+  font-weight: 900;
+}
+.app.game-active .game-info-bar > button { cursor:pointer; }
+.app.game-active #liveGameScreen { width:100%; }
+.app.game-active .live-game-layout {
+  display:grid;
+  grid-template-columns:minmax(0,.88fr) minmax(0,1.12fr);
+  gap:8px;
+  align-items:start;
+}
+.app.game-active .called-board,
+.app.game-active .player-card-area {
+  min-width:0;
+  padding:10px 7px;
+  border:0;
+  border-radius:17px;
+  background:#272832;
+}
+.app.game-active .bingo-letters {
+  display:grid;
+  grid-template-columns:repeat(5,minmax(0,1fr));
+  gap:5px;
+  margin:0 0 9px;
+}
+.app.game-active .bingo-letters span {
+  display:grid;
+  place-items:center;
+  aspect-ratio:1;
+  max-height:none;
+  border-radius:50%;
+  color:#fff;
+  font-size:clamp(15px,4.5vw,27px);
+  font-weight:900;
+}
+.app.game-active .bingo-letters span:nth-child(1){background:#f3a000}
+.app.game-active .bingo-letters span:nth-child(2){background:#49c72e}
+.app.game-active .bingo-letters span:nth-child(3){background:#3296ca}
+.app.game-active .bingo-letters span:nth-child(4){background:#e84452}
+.app.game-active .bingo-letters span:nth-child(5){background:#8749a9}
+.app.game-active .called-numbers-board {
+  display:grid;
+  grid-template-columns:repeat(5,minmax(0,1fr));
+  grid-auto-flow:row;
+  gap:5px;
+}
+.app.game-active .called-number {
+  display:grid;
+  place-items:center;
+  aspect-ratio:1;
+  min-width:0;
+  border-radius:6px;
+  background:#484953;
+  color:#f2f2f6;
+  font-size:clamp(10px,3.2vw,18px);
+  font-weight:500;
+}
+.app.game-active .called-number.called {
+  background:#f47b16;
+  color:#fff;
+}
+.app.game-active .game-main { min-width:0; }
+.app.game-active .countdown-box {
+  min-height:53px;
+  margin:0 0 9px;
+  padding:9px 11px;
+  border:0;
+  border-radius:13px;
+  background:#272832;
+  color:#c4c8d6;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:4px;
+  font-size:clamp(12px,3.4vw,20px);
+  font-weight:900;
+}
+.app.game-active .countdown-box b {
+  color:#985bbd;
+  font-size:clamp(16px,4.4vw,25px);
+}
+.app.game-active .locked-board-label {
+  display:flex;
+  align-items:center;
+  gap:9px;
+  min-height:43px;
+  margin-bottom:9px;
+  padding:7px 11px;
+  border:1px solid #47366d;
+  border-radius:12px;
+  background:#1d1b35;
+  color:#e9e6f0;
+  font-size:clamp(10px,3vw,15px);
+}
+.app.game-active .locked-board-label strong { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:700; }
+.app.game-active .current-call-panel {
+  min-height:76px;
+  margin:0 0 9px;
+  padding:10px 12px;
+  border:0;
+  border-radius:24px;
+  background:#8249a5;
+  color:#fff;
+  font-size:clamp(14px,3.8vw,22px);
+  font-weight:900;
+}
+.app.game-active .current-call-panel strong {
+  min-width:65px;
+  min-height:65px;
+  padding:4px;
+  border-radius:50%;
+  background:#ff7900;
+  color:#fff;
+  font-size:clamp(19px,5.2vw,29px);
+}
+.app.game-active .recent-calls-panel {
+  min-height:74px;
+  margin:0 0 9px;
+  padding:9px 7px;
+  border-radius:15px;
+  background:#272832;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+.app.game-active .recent-calls {
+  width:100%;
+  display:flex;
+  align-items:center;
+  justify-content:space-around;
+  gap:4px;
+}
+.app.game-active .recent-call {
+  width:clamp(30px,10vw,51px);
+  aspect-ratio:1;
+  display:grid;
+  place-items:center;
+  border-radius:50%;
+  color:#fff;
+  font-size:clamp(10px,3vw,17px);
+  font-weight:900;
+}
+.app.game-active .recent-b {background:#3296ca}
+.app.game-active .recent-i {background:#f3a000}
+.app.game-active .recent-n {background:#8749a9}
+.app.game-active .recent-g {background:#e84452}
+.app.game-active .recent-o {background:#49c72e}
+.app.game-active .player-card-area { padding:11px 9px 15px; }
+.app.game-active .player-letters { gap:5px; margin-bottom:9px; }
+.app.game-active .player-letters span { font-size:clamp(16px,4.7vw,28px); }
+.app.game-active .player-card-grid {
+  display:grid;
+  grid-template-columns:repeat(5,minmax(0,1fr));
+  gap:5px;
+}
+.app.game-active .player-cell {
+  display:grid;
+  place-items:center;
+  aspect-ratio:1;
+  min-width:0;
+  border-radius:6px;
+  background:#484953;
+  color:#fff;
+  font-size:clamp(13px,4vw,23px);
+  font-weight:900;
+}
+.app.game-active .player-cell.marked { background:#f47b16; color:#fff; }
+.app.game-active .player-cell.free { background:#20bf69; color:#fff; font-size:clamp(17px,5vw,28px); }
+.app.game-active .player-board-caption {
+  margin:11px 0 0;
+  color:#e5e2ed;
+  text-align:center;
+  font-size:clamp(11px,3.2vw,16px);
+}
+.app.game-active .player-board-caption strong { font-weight:500; }
+.app.game-active #bingoBtn {
+  width:100%;
+  min-height:76px;
+  margin:14px 0 0;
+  padding:12px;
+  border:0;
+  border-radius:48px;
+  background:linear-gradient(100deg,#ff9b50,#ff6500);
+  color:#fff;
+  font-family:Arial,sans-serif;
+  font-size:clamp(23px,6vw,34px);
+  font-weight:900;
+}
+.app.game-active .game-controls {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:9px;
+  margin:10px 6% 0;
+}
+.app.game-active .game-controls button {
+  min-height:57px;
+  padding:8px 4px;
+  border:0;
+  border-radius:38px;
+  color:#fff;
+  font-size:clamp(12px,3.8vw,18px);
+  font-weight:800;
+}
+.app.game-active #refreshGameBtn { background:#209dcc; }
+.app.game-active #leaveGameBtn { background:#7e2939; }
+@media(max-width:390px) {
+  .app.game-active { padding-left:3px; padding-right:3px; }
+  .app.game-active .game-info-bar { gap:3px; }
+  .app.game-active .game-info-bar > div,
+  .app.game-active .game-info-bar > button { min-height:57px; }
+  .app.game-active .live-game-layout { gap:5px; }
+  .app.game-active .called-board { padding:8px 5px; }
+  .app.game-active .player-card-area { padding:9px 6px 12px; }
+  .app.game-active .called-numbers-board,
+  .app.game-active .player-card-grid { gap:4px; }
+}
