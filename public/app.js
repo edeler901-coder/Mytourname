@@ -1564,7 +1564,7 @@ async function refreshGameRoom() {
       selectionScreen.hidden = false;
       liveScreen.hidden = true;
 
-      renderBoardChoices(selection);
+      renderBoardChoices(selection, match, card);
       updateSelectionCountdown(selection.selectionEndsAt);
 
     } else if (
@@ -1620,37 +1620,46 @@ async function refreshGameRoom() {
 // BOARD SELECTION
 // ===================================
 
-function renderBoardChoices(selection) {
+function renderBoardChoices(selection, match, playerCard) {
   const container = document.getElementById("boardChoices");
+  if (!selection || !Array.isArray(selection.availableBoards)) return;
 
-  if (!selection || !selection.availableBoards) return;
+  const selectedNumber = Number(selection.selectedBoardNumber) || null;
+  const card = playerCard && playerCard.card ? playerCard.card : null;
+
+  document.getElementById("selectionMatchId").textContent =
+    "#" + String(match && match.matchId || "—");
+  document.getElementById("selectionBoardNumber").textContent =
+    selectedNumber ? "#" + selectedNumber : "—";
+  document.getElementById("selectionAvailableCount").textContent =
+    selection.availableBoards.filter(board => board.available).length;
 
   container.innerHTML = "";
 
-  document.getElementById("selectionMessage").textContent =
-    selection.selectedBoardNumber
-      ? `Your selected board: ${selection.selectedBoardNumber}. You can change it before time expires.`
-      : "Choose one available board. Each board can be selected by only one player.";
-
   selection.availableBoards.forEach(board => {
     const button = document.createElement("button");
-
     button.type = "button";
     button.className = "board-choice";
+    button.textContent = board.boardNumber;
 
     if (!board.available) {
       button.classList.add("unavailable");
       button.disabled = true;
+      button.setAttribute("aria-label", "Board " + board.boardNumber + " unavailable");
     }
 
-    if (Number(selection.selectedBoardNumber) === board.boardNumber) {
+    if (selectedNumber === Number(board.boardNumber)) {
       button.classList.add("selected");
+      button.setAttribute("aria-pressed", "true");
+    } else {
+      button.setAttribute("aria-pressed", "false");
     }
-
-    button.textContent = board.boardNumber;
 
     button.addEventListener("click", async () => {
+      if (!board.available || button.disabled) return;
       button.disabled = true;
+      document.getElementById("selectionMessage").textContent =
+        "Saving board #" + board.boardNumber + "...";
 
       try {
         const response = await fetch(`${API_URL}/api/player/select-board`, {
@@ -1659,27 +1668,81 @@ function renderBoardChoices(selection) {
             "Content-Type": "application/json",
             "X-Telegram-Init-Data": tg.initData
           },
-          body: JSON.stringify({
-            boardNumber: board.boardNumber
-          })
+          body: JSON.stringify({ boardNumber: board.boardNumber })
         });
-
         const result = await response.json();
 
-        if (!response.ok) {
+        if (!response.ok || !result.success) {
           throw new Error(result.error || "Board selection failed.");
         }
 
         await refreshGameRoom();
-
       } catch (error) {
-        alert(error.message);
+        document.getElementById("selectionMessage").textContent = error.message;
         await refreshGameRoom();
       }
     });
 
     container.appendChild(button);
   });
+
+  renderSelectionBoardPreview(card);
+  const joinButton = document.getElementById("joinSelectedBoard");
+  joinButton.disabled = !selectedNumber;
+  joinButton.dataset.selectedBoard = selectedNumber ? String(selectedNumber) : "";
+  document.getElementById("selectionMessage").textContent = selectedNumber
+    ? "Selected Board: #" + selectedNumber + " — tap to preview"
+    : "Choose one available board. Each board can be selected by only one player.";
+}
+
+function renderSelectionBoardPreview(card) {
+  const preview = document.getElementById("selectionBoardPreview");
+  if (!preview) return;
+
+  if (!card || !card.B || !card.I || !card.N || !card.G || !card.O) {
+    preview.innerHTML = '<div class="selection-preview-empty">Select a board to preview it</div>';
+    return;
+  }
+
+  const columns = [card.B, card.I, card.N, card.G, card.O];
+  preview.innerHTML = columns.map((column, row) =>
+    column.map((value, col) => {
+      const isFree = row === 2 && col === 2;
+      return '<span class="selection-preview-cell' + (isFree ? ' free' : '') + '">' +
+        (isFree ? '★' : String(value)) + '</span>';
+    }).join("")
+  ).join("");
+}
+
+async function confirmSelectedBoard() {
+  const button = document.getElementById("joinSelectedBoard");
+  const selectedNumber = Number(button.dataset.selectedBoard);
+  if (!selectedNumber) return;
+
+  button.disabled = true;
+  button.textContent = "Checking...";
+  try {
+    const response = await fetch(`${API_URL}/api/player/match`, {
+      headers: { "X-Telegram-Init-Data": tg.initData }
+    });
+    const result = await response.json();
+    if (!response.ok || !result.ready) {
+      throw new Error(result.error || "Could not verify your board.");
+    }
+
+    const savedNumber = Number(result.selection && result.selection.selectedBoardNumber);
+    if (savedNumber !== selectedNumber) {
+      throw new Error("Your selected board could not be verified. Please select it again.");
+    }
+
+    document.getElementById("selectionMessage").textContent =
+      "Board #" + savedNumber + " is saved and reserved for you. The match starts automatically when the countdown ends.";
+    button.textContent = "Board Confirmed ✓";
+  } catch (error) {
+    document.getElementById("selectionMessage").textContent = error.message;
+    button.disabled = false;
+    button.textContent = "Join Now";
+  }
 }
 
 // ===================================
@@ -1802,6 +1865,12 @@ function leaveGameRoom() {
 
   showTab(gameReturnTab);
 }
+
+document.getElementById("refreshBoardSelection")
+  .addEventListener("click", refreshGameRoom);
+
+document.getElementById("joinSelectedBoard")
+  .addEventListener("click", confirmSelectedBoard);
 
 document.getElementById("bingoBtn")
   .addEventListener("click", claimBingo);
