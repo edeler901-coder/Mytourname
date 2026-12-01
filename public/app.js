@@ -8,6 +8,9 @@ const playersElement = document.getElementById("players");
 const prizePoolElement = document.getElementById("prizePool");
 const registerButton = document.getElementById("registerBtn");
 
+// Board confirmed by this player during the current app session.
+let confirmedBoardNumber = null;
+
 // Initialize Telegram Mini App
 if (tg) {
   tg.ready();
@@ -1478,7 +1481,28 @@ async function refreshGameRoom() {
     const selectionScreen = document.getElementById("selectionScreen");
     const liveScreen = document.getElementById("liveGameScreen");
 
-    if (match.status === "board_selection") {
+    if (
+      match.status === "board_selection" &&
+      confirmedBoardNumber &&
+      Number(selection && selection.selectedBoardNumber) === confirmedBoardNumber
+    ) {
+      // The player has confirmed a board, so show the game room while the
+      // shared selection countdown continues. The match is not live yet.
+      selectionScreen.hidden = true;
+      liveScreen.hidden = false;
+
+      if (card) renderPlayerCard(card, match.drawnNumbers || []);
+      renderCalledNumbers(match.drawnNumbers || []);
+      renderRecentCalls(match.drawnNumbers || []);
+
+      document.getElementById("latestCall").textContent = "—";
+      document.getElementById("gameCountdown").textContent = "Waiting";
+      document.getElementById("gameCountdownLabel").textContent =
+        "Starts in " + formatSelectionTime(selection.selectionEndsAt);
+      document.getElementById("bingoBtn").disabled = true;
+      document.getElementById("bingoBtn").textContent = "WAITING TO START";
+
+    } else if (match.status === "board_selection") {
       selectionScreen.hidden = false;
       liveScreen.hidden = true;
 
@@ -1655,14 +1679,23 @@ async function confirmSelectedBoard() {
       throw new Error("Your selected board could not be verified. Please select it again.");
     }
 
-    document.getElementById("selectionMessage").textContent =
-      "Board #" + savedNumber + " is saved and reserved for you. The match starts automatically when the countdown ends.";
+    confirmedBoardNumber = savedNumber;
     button.textContent = "Board Confirmed ✓";
+    document.getElementById("selectionMessage").textContent =
+      "Board #" + savedNumber + " confirmed. Entering the game room...";
+    await refreshGameRoom();
   } catch (error) {
     document.getElementById("selectionMessage").textContent = error.message;
     button.disabled = false;
     button.textContent = "Join Now";
   }
+}
+
+function formatSelectionTime(endsAt) {
+  const remaining = Math.max(0, Number(endsAt || 0) - Date.now());
+  const seconds = Math.ceil(remaining / 1000);
+  return String(Math.floor(seconds / 60)).padStart(2, "0") + ":" +
+    String(seconds % 60).padStart(2, "0");
 }
 
 // ===================================
