@@ -874,12 +874,15 @@ async function evaluateMatchWinner(tournamentDate, matchId) {
     const boardNumber = match.boardSelection?.playerBoards?.[playerId];
     if (!boardNumber) continue;
     const permanentBoard = await getPermanentBoard(boardNumber);
+    const accountPath = player.isSimulator === true ? "simulators/" : "players/";
+    const profileNameSnapshot = await db.ref(accountPath + playerId + "/displayName").once("value");
+    const profileDisplayName = profileNameSnapshot.val();
     boardEntries.push({
       playerId,
       isSimulator: player.isSimulator === true,
       card: permanentBoard.card,
       boardNumber: Number(boardNumber),
-      displayName: player.displayName ||
+      displayName: profileDisplayName || player.displayName ||
         (player.username ? "@" + String(player.username).replace(/^@/, "") : null) ||
         player.firstName || player.first_name || "Player"
     });
@@ -1078,11 +1081,13 @@ async function claimWinner(
     const boardNumber = previouslyReadMatch.boardSelection?.playerBoards?.[playerId];
     if (!boardNumber) continue;
     const permanentBoard = await getPermanentBoard(boardNumber);
+    const profileNameSnapshot = await db.ref("players/" + playerId + "/displayName").once("value");
+    const profileDisplayName = profileNameSnapshot.val();
     boardEntries.push({
       playerId,
       card: permanentBoard.card,
       boardNumber: Number(boardNumber),
-      displayName: player.displayName ||
+      displayName: profileDisplayName || player.displayName ||
         (player.username ? "@" + String(player.username).replace(/^@/, "") : null) ||
         player.firstName || player.first_name || "Player"
     });
