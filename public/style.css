@@ -3180,3 +3180,24 @@ body {
 
 /* Daily winners archive lives inside the History tab. */
 #dailyWinnersSection { display: none; margin-bottom: 24px; }
+
+
+/* ROUND-SPECIFIC COLOR CODING — identity colors are separate from status colors */
+#tabContent .bracket-round-accordion.round-purple { --round-accent:#a879e8; --round-soft:rgba(168,121,232,.13); }
+#tabContent .bracket-round-accordion.round-blue { --round-accent:#4f9cff; --round-soft:rgba(79,156,255,.13); }
+#tabContent .bracket-round-accordion.round-cyan { --round-accent:#35c9e8; --round-soft:rgba(53,201,232,.13); }
+#tabContent .bracket-round-accordion.round-teal { --round-accent:#35c6ae; --round-soft:rgba(53,198,174,.13); }
+#tabContent .bracket-round-accordion.round-orange { --round-accent:#f49a4a; --round-soft:rgba(244,154,74,.13); }
+#tabContent .bracket-round-accordion.round-bronze { --round-accent:#bd8756; --round-soft:rgba(189,135,86,.13); }
+#tabContent .bracket-round-accordion.round-gold { --round-accent:#e8c66b; --round-soft:rgba(232,198,107,.14); }
+#tabContent .bracket-round-accordion[class*="round-"] { border-color:color-mix(in srgb,var(--round-accent) 58%,transparent); }
+#tabContent .bracket-round-accordion[class*="round-"]::before { background:var(--round-accent); }
+#tabContent .bracket-round-accordion[class*="round-"] .bracket-round-kicker,
+#tabContent .bracket-round-accordion[class*="round-"] .bracket-round-chevron { color:var(--round-accent); }
+#tabContent .bracket-round-accordion[class*="round-"] .bracket-round-meta { border-color:color-mix(in srgb,var(--round-accent) 35%,transparent); background:var(--round-soft); color:var(--round-accent); }
+/* Status remains consistent across every round */
+#tabContent .bracket-round-accordion.status-round-scheduled .bracket-round-meta { --status:#a6a0b2; }
+#tabContent .bracket-round-accordion.status-round-board_selection .bracket-round-meta { --status:#55aaff; }
+#tabContent .bracket-round-accordion.status-round-in_progress .bracket-round-meta { --status:#55d99b; }
+#tabContent .bracket-round-accordion.status-round-completed .bracket-round-meta { --status:#e8c66b; }
+#tabContent .bracket-round-accordion[class*="status-round-"] .bracket-round-meta { border-color:color-mix(in srgb,var(--status) 38%,transparent); background:color-mix(in srgb,var(--status) 12%,transparent); color:var(--status); }
