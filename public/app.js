@@ -1360,7 +1360,12 @@ function showWinnerPopup(winner, drawnNumbers, isWinner) {
     </section>
   `;
   document.body.appendChild(overlay);
-  overlay.querySelector(".winner-popup-close").addEventListener("click", () => overlay.remove());
+  overlay.querySelector(".winner-popup-close").addEventListener("click", () => {
+    overlay.remove();
+    if (!activeSpectatorMatchId) {
+      leaveGameRoom();
+    }
+  });
 }
 
 async function openSpectatorMatch(matchId) {
