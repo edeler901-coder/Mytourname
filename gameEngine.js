@@ -1,4 +1,5 @@
 const { db } = require("./firebase");
+const { getPlayerDisplayName } = require("./playerNames");
 const {
   TOTAL_BOARDS,
   ensureBoardCatalog
@@ -871,20 +872,12 @@ async function getWinnerBoardEntries(match) {
     if (!boardNumber) continue;
 
     const permanentBoard = await getPermanentBoard(boardNumber);
-    const accountPath = player.isSimulator === true ? "simulators/" : "players/";
-    const profileNameSnapshot = await db.ref(
-      accountPath + playerId + "/displayName"
-    ).once("value");
-
     boardEntries.push({
       playerId,
       isSimulator: player.isSimulator === true,
       card: permanentBoard.card,
       boardNumber: Number(boardNumber),
-      displayName: profileNameSnapshot.val() || player.displayName ||
-        (player.username ? "@" + String(player.username).replace(/^@/, "") : null) ||
-        player.firstName || player.first_name ||
-        (player.isSimulator === true ? "Simulator" : "Player")
+      displayName: await getPlayerDisplayName(player)
     });
   }
 
