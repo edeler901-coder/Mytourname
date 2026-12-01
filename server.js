@@ -123,6 +123,95 @@ app.get("/api/tournament/settings", async (req, res) => {
   }
 });
 
+
+ 
+// Public daily winners archive. Only confirmed Grand Final and third-place results are shown.
+app.get("/api/tournament/daily-winners", async (req, res) => {
+  try {
+    const tournamentsSnapshot = await db.ref("tournaments")
+      .orderByKey().limitToLast(60).once("value");
+    const tournaments = tournamentsSnapshot.val() || {};
+    const dates = Object.keys(tournaments).sort().reverse();
+    const results = [];
+
+    async function resolveName(player) {
+      if (!player) return "Player";
+      const saved = player.displayName ||
+        (player.username ? "@" + String(player.username).replace(/^@/, "") : null) ||
+        player.firstName || player.first_name;
+      if (saved) return String(saved);
+      const accountPath = player.isSimulator === true
+        ? "simulators/" + String(player.telegramId)
+        : "players/" + String(player.telegramId);
+      if (player.telegramId) {
+        const profile = (await db.ref(accountPath).once("value")).val() || {};
+        return profile.displayName || profile.username && "@" + String(profile.username).replace(/^@/, "") ||
+          profile.firstName || profile.first_name || "Player";
+      }
+      return "Player";
+    }
+
+    for (const date of dates) {
+      const tournament = tournaments[date] || {};
+      const rounds = tournament.bracket && tournament.bracket.rounds || {};
+      const finalEntry = rounds.final && Object.values(rounds.final.matches || {})[0];
+      const thirdEntry = rounds.thirdPlace && Object.values(rounds.thirdPlace.matches || {})[0];
+      if (!finalEntry || !thirdEntry || !finalEntry.matchId || !thirdEntry.matchId) continue;
+
+      const [finalSnap, thirdSnap] = await Promise.all([
+        db.ref("tournaments/" + date + "/matches/" + finalEntry.matchId).once("value"),
+        db.ref("tournaments/" + date + "/matches/" + thirdEntry.matchId).once("value")
+      ]);
+      const finalMatch = finalSnap.val();
+      const thirdMatch = thirdSnap.val();
+      if (!finalMatch || finalMatch.status !== "completed" || !finalMatch.winner ||
+          !thirdMatch || thirdMatch.status !== "completed" || !thirdMatch.winner) continue;
+
+      const finalPlayers = finalEntry.players || [];
+      const thirdPlayers = thirdEntry.players || [];
+      const firstId = String(finalMatch.winner.telegramId);
+      const thirdId = String(thirdMatch.winner.telegramId);
+      const first = finalPlayers.find(p => String(p.telegramId) === firstId);
+      const second = finalPlayers.find(p => String(p.telegramId) !== firstId);
+      const third = thirdPlayers.find(p => String(p.telegramId) === thirdId);
+      const fourth = thirdPlayers.find(p => String(p.telegramId) !== thirdId);
+      if (!first || !second || !third || !fourth) continue;
+
+      const registrations = Object.values(tournament.registrations || {})
+        .filter(entry => entry && entry.status === "registered");
+      const grossPot = Number(tournament.settlement && tournament.settlement.grossPot) ||
+        registrations.reduce((sum, entry) =>
+          sum + Number(entry.entryFee || tournament.entryFee || ENTRY_FEE), 0);
+      const savedAmounts = tournament.settlement && tournament.settlement.amounts || {};
+      const money = value => Math.round((Number(value) + Number.EPSILON) * 100) / 100;
+      const amounts = {
+        first: Number.isFinite(Number(savedAmounts.first)) ? Number(savedAmounts.first) : money(grossPot * 0.50),
+        second: Number.isFinite(Number(savedAmounts.second)) ? Number(savedAmounts.second) : money(grossPot * 0.30),
+        third: Number.isFinite(Number(savedAmounts.third)) ? Number(savedAmounts.third) : money(grossPot * 0.10),
+        fourth: 0
+      };
+      const [firstName, secondName, thirdName, fourthName] = await Promise.all([
+        resolveName(first), resolveName(second), resolveName(third), resolveName(fourth)
+      ]);
+      results.push({
+        tournamentDate: date,
+        places: [
+          { place: 1, name: firstName, amount: amounts.first },
+          { place: 2, name: secondName, amount: amounts.second },
+          { place: 3, name: thirdName, amount: amounts.third },
+          { place: 4, name: fourthName, amount: amounts.fourth }
+        ]
+      });
+      if (results.length >= 30) break;
+    }
+
+    return res.json({ success: true, winners: results });
+  } catch (error) {
+    console.error("Daily winners lookup failed:", error);
+    return res.status(500).json({ success: false, error: "Unable to load daily winners." });
+  }
+});
+
 // Public live bracket data for the Mini App.
 app.get("/api/tournament/brackets", async (req, res) => {
   try {
