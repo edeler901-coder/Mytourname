@@ -2551,8 +2551,13 @@ body {
 }
 #tabContent .spectator-panel-heading strong { color:#f3d58a;font-size:10px;font-weight:900;letter-spacing:.4px; }
 #tabContent .spectator-panel-heading span { color:#aab3c8;font-size:9px; }
+#tabContent .spectator-called-letters,
 #tabContent .spectator-called-grid {
   display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;align-content:start;
+}
+#tabContent .spectator-called-letters { margin-bottom:4px; }
+#tabContent .spectator-called-letters span {
+  color:#f3d58a;text-align:center;font-size:10px;font-weight:900;
 }
 #tabContent .spectator-called-number {
   display:flex;align-items:center;justify-content:center;aspect-ratio:1;min-width:0;border-radius:5px;background:#30364e;color:#e8edf7;font-size:clamp(9px,2.6vw,12px);font-weight:700;
