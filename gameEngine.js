@@ -485,8 +485,66 @@ async function getPlayerCard(
 
   return {
     boardNumber: permanentBoard.boardNumber,
-    card: permanentBoard.card
+    card: permanentBoard.card,
+    markedNumbers: Object.keys(match.playerMarks?.[telegramId] || {})
+      .filter(number => match.playerMarks[telegramId][number] === true)
+      .map(Number)
   };
+}
+
+// Save only marks that belong to this player's board and have already been called.
+async function setPlayerMark(tournamentDate, matchId, telegramId, number, marked) {
+  telegramId = String(telegramId);
+  number = Number(number);
+  if (!Number.isInteger(number) || number < 1 || number > TOTAL_NUMBERS) {
+    throw new Error("Invalid Bingo number.");
+  }
+
+  const matchRef = getMatchRef(tournamentDate, matchId);
+  const before = await matchRef.once("value");
+  const match = before.val();
+  if (!match || match.status !== "in_progress") {
+    throw new Error("The match is not active.");
+  }
+  if (!isAssignedPlayer(match, telegramId)) {
+    throw new Error("Player is not assigned to this match.");
+  }
+  const boardNumber = match.boardSelection?.playerBoards?.[telegramId];
+  if (!boardNumber) throw new Error("Player has not selected a board.");
+  const board = await getPermanentBoard(boardNumber);
+  const belongsToBoard = COLUMNS.some(letter =>
+    (board.card[letter] || []).some(value => Number(value) === number)
+  );
+  if (!belongsToBoard) throw new Error("That number is not on your board.");
+
+  let rejectionReason = null;
+  const result = await matchRef.transaction(current => {
+    rejectionReason = null;
+    const currentMatch = current || match;
+    if (!currentMatch || currentMatch.status !== "in_progress") {
+      rejectionReason = "The match is not active.";
+      return;
+    }
+    if (!isAssignedPlayer(currentMatch, telegramId) ||
+        Number(currentMatch.boardSelection?.playerBoards?.[telegramId]) !== Number(boardNumber)) {
+      rejectionReason = "Your board assignment has changed.";
+      return;
+    }
+    const called = (currentMatch.drawnNumbers || []).map(Number).includes(number);
+    if (marked && !called) {
+      rejectionReason = "You can only mark a number after it is called.";
+      return;
+    }
+    currentMatch.playerMarks = currentMatch.playerMarks || {};
+    currentMatch.playerMarks[telegramId] = currentMatch.playerMarks[telegramId] || {};
+    if (marked) currentMatch.playerMarks[telegramId][number] = true;
+    else delete currentMatch.playerMarks[telegramId][number];
+    return currentMatch;
+  });
+  if (!result.committed) throw new Error(rejectionReason || "Could not save your mark.");
+  return Object.keys(result.snapshot.val()?.playerMarks?.[telegramId] || {})
+    .filter(key => result.snapshot.val().playerMarks[telegramId][key] === true)
+    .map(Number);
 }
 
 // =====================================
@@ -817,6 +875,7 @@ async function evaluateMatchWinner(tournamentDate, matchId) {
   const boardEntries = [];
   for (const player of players) {
     if (!player || player.telegramId == null) continue;
+    if (player.isSimulator !== true) continue;
     const playerId = String(player.telegramId);
     const boardNumber = match.boardSelection?.playerBoards?.[playerId];
     if (!boardNumber) continue;
@@ -825,7 +884,7 @@ async function evaluateMatchWinner(tournamentDate, matchId) {
   }
 
   const allPlayerIds = players
-    .filter(player => player && player.telegramId != null)
+    .filter(player => player && player.telegramId != null && player.isSimulator === true)
     .map(player => String(player.telegramId));
 
   function chooseRandom(ids) {
@@ -1047,11 +1106,11 @@ async function claimWinner(
       return;
     }
 
-    if (!hasWinningPattern(
-      permanentBoard.card,
-      match.drawnNumbers || []
-    )) {
-      rejectionReason = "Winning pattern not completed.";
+    const manuallyMarked = Object.keys(match.playerMarks?.[telegramId] || {})
+      .filter(number => match.playerMarks[telegramId][number] === true)
+      .map(Number);
+    if (!hasWinningPattern(permanentBoard.card, manuallyMarked)) {
+      rejectionReason = "Mark a complete winning pattern on your board before pressing BINGO.";
       return;
     }
 
@@ -1173,6 +1232,7 @@ module.exports = {
   getBoardSelectionState,
   selectBoard,
   getPlayerCard,
+  setPlayerMark,
 
   startMatch,
   callNextNumber,
