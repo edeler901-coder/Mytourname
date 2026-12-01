@@ -11,6 +11,10 @@ const registerButton = document.getElementById("registerBtn");
 // Board confirmed by this player during the current app session.
 let confirmedBoardNumber = null;
 
+// Manual marks stay private in this browser session; they are never sent to the server.
+let locallyMarkedNumbers = new Set();
+let localMarkMatchId = null;
+
 // Initialize Telegram Mini App
 if (tg) {
   tg.ready();
@@ -1391,13 +1395,11 @@ async function refreshSpectatorMatch() {
       }
 
       const cells = [];
-      const playerMarked = new Set((player.markedNumbers || []).map(Number));
       for (let row = 0; row < 5; row++) {
         for (const letter of letters) {
           const number = Number(card[letter]?.[row] ?? 0);
           const isCalled = number === 0 || called.has(number);
-          const isPlayerMarked = number !== 0 && playerMarked.has(number);
-          cells.push(`<div class="spectator-bingo-cell${isCalled ? " is-marked is-called" : ""}${isPlayerMarked ? " is-player-marked" : ""}">${number === 0 ? "FREE" : number}</div>`);
+          cells.push(`<div class="spectator-bingo-cell${isCalled ? " is-marked is-called" : ""}">${number === 0 ? "FREE" : number}</div>`);
         }
       }
 
@@ -1484,6 +1486,10 @@ async function refreshGameRoom() {
     const match = result.match;
     const selection = result.selection;
     const card = result.card;
+    if (localMarkMatchId !== match.matchId) {
+      localMarkMatchId = match.matchId;
+      locallyMarkedNumbers = new Set();
+    }
 
     const displayMatchNumber = match.matchNumber || match.groupNumber;
     document.getElementById("gameId").textContent =
@@ -1756,7 +1762,7 @@ function renderPlayerCard(playerCard, drawnNumbers, markedNumbers, canMark) {
   document.getElementById("playerBoardNumber").textContent = playerCard.boardNumber;
   document.getElementById("lockedBoardNumber").textContent = "Board #" + playerCard.boardNumber;
 
-  const manuallyMarked = new Set((markedNumbers || []).map(Number));
+  const manuallyMarked = locallyMarkedNumbers;
   const called = new Set((drawnNumbers || []).map(Number));
   grid.innerHTML = "";
 
@@ -1790,30 +1796,20 @@ function renderPlayerCard(playerCard, drawnNumbers, markedNumbers, canMark) {
 
 
  
-// Players manually mark called numbers on their own board.
-document.getElementById("playerCardGrid").addEventListener("click", async event => {
+// Manual marks are local-only. No Firebase write or server request is made.
+document.getElementById("playerCardGrid").addEventListener("click", event => {
   const cell = event.target.closest(".player-cell[data-number]");
-  if (!cell || cell.disabled || !tg || !tg.initData) return;
+  if (!cell || cell.disabled) return;
   const number = Number(cell.dataset.number);
-  const currentlyMarked = cell.dataset.marked === "true";
-  const nextMarked = !currentlyMarked;
-  cell.disabled = true;
-  try {
-    const response = await fetch(`${API_URL}/api/player/mark`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Telegram-Init-Data": tg.initData
-      },
-      body: JSON.stringify({ number, marked: nextMarked })
-    });
-    const result = await response.json();
-    if (!response.ok || !result.success) throw new Error(result.error || "Could not save mark.");
-    await refreshGameRoom();
-  } catch (error) {
-    alert(error.message);
-    await refreshGameRoom();
+  if (locallyMarkedNumbers.has(number)) {
+    locallyMarkedNumbers.delete(number);
+  } else {
+    locallyMarkedNumbers.add(number);
   }
+  const isMarked = locallyMarkedNumbers.has(number);
+  cell.dataset.marked = isMarked ? "true" : "false";
+  cell.classList.toggle("marked", isMarked);
+  cell.setAttribute("aria-pressed", isMarked ? "true" : "false");
 });
 
 // ===================================
