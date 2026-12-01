@@ -108,6 +108,73 @@ async function createPlayer(user, referrerId, phoneNumber) {
   if (!result.committed) throw new Error("This account already has a different verified phone number.");
   return result.snapshot.val();
 }
+async function changePlayerDisplayName(id, baseName) {
+  const accountRef = playerRef(id);
+  const accountSnapshot = await accountRef.once("value");
+  const account = accountSnapshot.val();
+  if (!account || account.phoneVerified !== true || !account.phoneNumber) {
+    throw new Error("A verified phone number is required.");
+  }
+
+  const phoneDigits = String(account.phoneNumber).replace(/\D/g, "");
+  if (phoneDigits.length < 4) throw new Error("Your verified phone number is invalid.");
+  const displayName = baseName + " " + phoneDigits.slice(-4);
+  if (account.displayName === displayName) {
+    throw new Error("That is already your current display name.");
+  }
+
+  const now = Date.now();
+  const lastChanged = Number(account.displayNameChangedAt || 0);
+  const cooldown = 48 * 60 * 60 * 1000;
+  if (lastChanged && now - lastChanged < cooldown) {
+    const next = new Date(lastChanged + cooldown).toLocaleString("en-US", { timeZone: "Africa/Addis_Ababa" });
+    throw new Error("You can change your display name again after the 48-hour waiting period. Next available: " + next);
+  }
+
+  const nameKey = baseName.toLowerCase() + "_" + phoneDigits.slice(-4);
+  const nameRef = db.ref("displayNameIndex/" + nameKey);
+  const reservation = await nameRef.transaction(currentId => {
+    if (currentId && String(currentId) !== String(id)) return;
+    return String(id);
+  });
+  if (!reservation.committed || String(reservation.snapshot.val()) !== String(id)) {
+    throw new Error("That display name is already in use. Please choose another name.");
+  }
+
+  let abortReason = null;
+  const saved = await accountRef.transaction(current => {
+    abortReason = null;
+    if (!current || current.phoneVerified !== true || !current.phoneNumber) {
+      abortReason = "A verified phone number is required.";
+      return;
+    }
+    const changedAt = Number(current.displayNameChangedAt || 0);
+    if (changedAt && now - changedAt < cooldown) {
+      abortReason = "The 48-hour name-change waiting period has not ended.";
+      return;
+    }
+    current.displayName = displayName;
+    current.displayNameChangedAt = now;
+    return current;
+  });
+
+  if (!saved.committed) {
+    await nameRef.transaction(currentId => String(currentId) === String(id) ? null : currentId);
+    throw new Error(abortReason || "Unable to save your display name.");
+  }
+
+  const previousName = account.displayName;
+  const previousMatch = previousName && previousName.match(/^([A-Z0-9]{3,7}) (\d{4})$/);
+  if (previousMatch) {
+    const previousKey = previousMatch[1].toLowerCase() + "_" + previousMatch[2];
+    if (previousKey !== nameKey) {
+      await db.ref("displayNameIndex/" + previousKey)
+        .transaction(currentId => String(currentId) === String(id) ? null : currentId);
+    }
+  }
+  return displayName;
+}
+
 async function sendHome(chatId, firstName) {
   await bot.sendMessage(chatId, "🏆 BINGO CHAMPIONS\nWelcome " + (firstName || "Player") + "!\n\nChoose a service:", menu());
 }
@@ -218,6 +285,20 @@ bot.on("callback_query", async q => {
       return bot.sendMessage(chatId, "Enter the amount in Br to send to " + displayName + ".");
     }
 
+    if (data === "p:change") {
+      const account = (await playerRef(id).once("value")).val() || {};
+      if (account.phoneVerified !== true || !account.phoneNumber) {
+        return bot.sendMessage(chatId, "Your phone number must be verified before changing your display name.", back());
+      }
+      const remaining = 48 * 60 * 60 * 1000 - (Date.now() - Number(account.displayNameChangedAt || 0));
+      if (account.displayNameChangedAt && remaining > 0) {
+        const next = new Date(Date.now() + remaining).toLocaleString("en-US", { timeZone: "Africa/Addis_Ababa" });
+        return bot.sendMessage(chatId, "You can change your display name again after the 48-hour waiting period.\nNext available: " + next, back());
+      }
+      await sessionRef(id).set({ type: "display_name_change", step: "name", updatedAt: Date.now() });
+      return bot.sendMessage(chatId, "Enter your new name using 3–7 letters or numbers.\n\nYour verified phone's last 4 digits will be added automatically. Example: ABEBE 4821.\n\nSend /cancel to stop.");
+    }
+
     if (data.startsWith("m:")) {
       const action = data.slice(2);
       if (action === "home") return sendHome(chatId, q.from.first_name);
@@ -242,7 +323,13 @@ bot.on("callback_query", async q => {
       }
       if (action === "profile") {
         const p = (await playerRef(id).once("value")).val() || {};
-        return bot.sendMessage(chatId, "👤 PROFILE\n\nName: " + (p.firstName || "Player") + "\nUsername: " + (p.username ? "@" + p.username : "Not set") + "\nVerified phone: " + (p.phoneNumber || "Not verified") + "\nTelegram ID: " + id + "\nBalance: " + Number(p.balance || 0) + " Br\nMatches played: " + Number(p.gamesPlayed || 0) + "\nWins: " + Number(p.gamesWon || 0), back());
+        const currentName = p.displayName || "Not set";
+        return bot.sendMessage(chatId, "👤 PROFILE\n\nDisplay name: " + currentName + "\nTelegram name: " + (p.firstName || "Player") + "\nUsername: " + (p.username ? "@" + p.username : "Not set") + "\nVerified phone: " + (p.phoneNumber || "Not verified") + "\nTelegram ID: " + id + "\nBalance: " + Number(p.balance || 0) + " Br\nMatches played: " + Number(p.gamesPlayed || 0) + "\nWins: " + Number(p.gamesWon || 0), {
+          reply_markup: { inline_keyboard: [
+            [{ text: "✏️ Change Display Name", callback_data: "p:change" }],
+            [{ text: "⬅️ Main Menu", callback_data: "m:home" }]
+          ] }
+        });
       }
       if (action === "instructions") {
         return bot.sendMessage(chatId, "📖 HOW TO PLAY\n\n1. Open Play Tournament.\n2. Register before registration closes. Entry fee: " + ENTRY_FEE + " Br.\n3. Check My Matches for your group and schedule.\n4. Select an available Bingo board during the 100-second selection window.\n5. The server starts the game and calls numbers automatically.\n6. Press BINGO only when your board has a valid winning pattern.\n\nPrize split: 1st " + PRIZE_SPLIT.first + "%, 2nd " + PRIZE_SPLIT.second + "%, 3rd " + PRIZE_SPLIT.third + "%, house " + PRIZE_SPLIT.house + "%.", back());
@@ -464,6 +551,20 @@ bot.on("message", async msg => {
       return requestContact(msg.chat.id, id, msg.from.first_name, null);
     }
     const value = msg.text.trim();
+
+    if (s.type === "display_name_change" && s.step === "name") {
+      const baseName = value.toUpperCase();
+      if (!/^[A-Z0-9]{3,7}$/.test(baseName)) {
+        return bot.sendMessage(msg.chat.id, "Name must contain 3–7 letters or numbers, with no spaces. Try again or send /cancel.");
+      }
+      try {
+        const updatedName = await changePlayerDisplayName(id, baseName);
+        await sessionRef(id).remove();
+        return bot.sendMessage(msg.chat.id, "✅ Your display name is now: " + updatedName + "\n\nYou can change it again after 48 hours.", back());
+      } catch (error) {
+        return bot.sendMessage(msg.chat.id, error.message || "Unable to change your display name. Please try again.", back());
+      }
+    }
 
     if (s.type === "deposit" && s.step === "amount") {
       const amount = Number(String(value).replace(/,/g, "").trim());
