@@ -2557,8 +2557,13 @@ body {
 }
 #tabContent .spectator-called-letters { margin-bottom:4px; }
 #tabContent .spectator-called-letters span {
-  color:#f3d58a;text-align:center;font-size:10px;font-weight:900;
+  display:grid;place-items:center;aspect-ratio:1;border-radius:50%;color:#fff;text-align:center;font-size:10px;font-weight:900;
 }
+#tabContent .spectator-called-letters span:nth-child(1) { background:#f3a000; }
+#tabContent .spectator-called-letters span:nth-child(2) { background:#49c72e; }
+#tabContent .spectator-called-letters span:nth-child(3) { background:#3296ca; }
+#tabContent .spectator-called-letters span:nth-child(4) { background:#e84452; }
+#tabContent .spectator-called-letters span:nth-child(5) { background:#8749a9; }
 #tabContent .spectator-called-number {
   display:flex;align-items:center;justify-content:center;aspect-ratio:1;min-width:0;border-radius:5px;background:#30364e;color:#e8edf7;font-size:clamp(9px,2.6vw,12px);font-weight:700;
 }
