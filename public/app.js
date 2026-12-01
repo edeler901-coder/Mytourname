@@ -540,6 +540,7 @@ async function showBrackets() {
     );
 
     let activeStage = null;
+    let activeStageKey = "";
     let activeStageTitle = "";
     let activeStageCount = "";
     if (preliminaryFinished) {
@@ -550,6 +551,7 @@ async function showBrackets() {
           matches.every(match => String(match.status || "").toLowerCase() === "completed");
         if (!stageFinished) {
           activeStage = stage || { matches: [] };
+          activeStageKey = key;
           activeStageTitle = title;
           activeStageCount = count;
           break;
@@ -695,7 +697,7 @@ async function showBrackets() {
 
     const activeContent = preliminaryFinished
       ? (activeStage
-          ? `<section class="bracket-round-accordion active-round-card ${stageDefinitions.find(item => item[0] === (activeStage.key || activeStage.roundKey))?.[3] || "round-purple"} status-round-${getRoundStatus(activeStage.matches)}"><div class="bracket-round-toggle active-round-header"><span class="bracket-round-title-wrap"><span class="bracket-round-kicker">ACTIVE ROUND</span><strong class="bracket-round-title">${activeStageTitle}</strong><span class="bracket-round-meta">${activeStageCount}</span></span></div><div class="bracket-round-content active-round-content">${activeStageCards || '<p class="group-empty">Matches are being prepared.</p>'}</div></section>`
+          ? `<section class="bracket-round-accordion active-round-card ${stageDefinitions.find(item => item[0] === activeStageKey)?.[3] || "round-purple"} status-round-${getRoundStatus(activeStage.matches)}"><div class="bracket-round-toggle active-round-header"><span class="bracket-round-title-wrap"><span class="bracket-round-kicker">ACTIVE ROUND</span><strong class="bracket-round-title">${activeStageTitle}</strong><span class="bracket-round-meta">${activeStageCount}</span></span></div><div class="bracket-round-content active-round-content">${activeStageCards || '<p class="group-empty">Matches are being prepared.</p>'}</div></section>`
           : '<p class="group-empty">The tournament is complete. All matches are now in Past Matches.</p>')
       : `<section class="active-round-section"><h3 class="bracket-round-title">PRELIMINARY ROUND</h3><p class="bracket-round-meta">32 MATCHES</p>${groupRows}</section>`;
 
