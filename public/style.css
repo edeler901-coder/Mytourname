@@ -3322,9 +3322,10 @@ body {
 }
 .app.game-active .game-main { min-width:0; }
 .app.game-active .countdown-box {
-  min-height:53px;
-  margin:0 0 9px;
-  padding:9px 11px;
+  min-height:43px;
+  height:43px;
+  margin:0 0 6px;
+  padding:5px 9px;
   border:0;
   border-radius:13px;
   background:#272832;
@@ -3345,8 +3346,9 @@ body {
   align-items:center;
   gap:9px;
   min-height:43px;
-  margin-bottom:9px;
-  padding:7px 11px;
+  height:43px;
+  margin-bottom:6px;
+  padding:5px 9px;
   border:1px solid #47366d;
   border-radius:12px;
   background:#1d1b35;
@@ -3355,9 +3357,10 @@ body {
 }
 .app.game-active .locked-board-label strong { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:700; }
 .app.game-active .current-call-panel {
-  min-height:76px;
-  margin:0 0 9px;
-  padding:10px 12px;
+  min-height:43px;
+  height:43px;
+  margin:0 0 6px;
+  padding:4px 9px;
   border:0;
   border-radius:24px;
   background:#8249a5;
@@ -3366,18 +3369,20 @@ body {
   font-weight:900;
 }
 .app.game-active .current-call-panel strong {
-  min-width:65px;
-  min-height:65px;
-  padding:4px;
+  min-width:34px;
+  min-height:34px;
+  width:34px;
+  padding:2px;
   border-radius:50%;
   background:#ff7900;
   color:#fff;
   font-size:clamp(19px,5.2vw,29px);
 }
 .app.game-active .recent-calls-panel {
-  min-height:74px;
-  margin:0 0 9px;
-  padding:9px 7px;
+  min-height:43px;
+  height:43px;
+  margin:0 0 6px;
+  padding:4px 7px;
   border-radius:15px;
   background:#272832;
   display:flex;
@@ -3392,7 +3397,7 @@ body {
   gap:4px;
 }
 .app.game-active .recent-call {
-  width:clamp(30px,10vw,51px);
+  width:clamp(23px,6.5vw,34px);
   aspect-ratio:1;
   display:grid;
   place-items:center;
@@ -3417,15 +3422,22 @@ body {
 .app.game-active .player-cell {
   display:grid;
   place-items:center;
-  aspect-ratio:1;
+  aspect-ratio:1 / 1.12;
   min-width:0;
+  padding:0;
+  border:0;
   border-radius:6px;
   background:#484953;
   color:#fff;
+  font-family:inherit;
   font-size:clamp(13px,4vw,23px);
   font-weight:900;
+  cursor:pointer;
 }
+.app.game-active .player-cell:disabled { opacity:1; cursor:default; }
 .app.game-active .player-cell.marked { background:#f47b16; color:#fff; }
+.spectator-bingo-cell.is-called { background:#f47b16; color:#fff; }
+.spectator-bingo-cell.is-player-marked { outline:2px solid #20bf69; outline-offset:-3px; }
 .app.game-active .player-cell.free { background:#20bf69; color:#fff; font-size:clamp(17px,5vw,28px); }
 .app.game-active .player-board-caption {
   margin:11px 0 0;
