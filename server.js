@@ -392,6 +392,13 @@ app.get("/api/tournament/matches/:matchId/live", async (req, res) => {
           String(player.telegramId) === String(state.winner.telegramId)
         )
       : null;
+    let winnerProfileDisplayName = null;
+    if (winnerPlayer && winnerPlayer.isSimulator !== true) {
+      const winnerProfileSnapshot = await db.ref(
+        "players/" + String(winnerPlayer.telegramId) + "/displayName"
+      ).once("value");
+      winnerProfileDisplayName = winnerProfileSnapshot.val();
+    }
     const winnerBoardNumber = state.winner
       ? Number(playerBoards[String(state.winner.telegramId)] || 0)
       : 0;
@@ -404,7 +411,7 @@ app.get("/api/tournament/matches/:matchId/live", async (req, res) => {
     }
     const winner = state.winner ? {
       name: winnerPlayer
-        ? (winnerPlayer.displayName ||
+        ? (winnerProfileDisplayName || winnerPlayer.displayName ||
           (winnerPlayer.username ? "@" + String(winnerPlayer.username).replace(/^@/, "") : null) ||
           winnerPlayer.firstName ||
           (winnerPlayer.isSimulator ? "Simulator" : "Player"))
