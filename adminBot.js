@@ -25,6 +25,7 @@ if (!TOKEN || !ADMIN_ID) {
     return {
       reply_markup: {
         inline_keyboard: [
+          [{ text: "🏆 Tournament Winners (1st–4th)", callback_data: "admin:results" }],
           [{ text: "🔎 Find player by phone", callback_data: "admin:search" }],
           [{ text: "❌ Cancel current action", callback_data: "admin:cancel" }]
         ]
@@ -72,6 +73,63 @@ if (!TOKEN || !ADMIN_ID) {
     try {
       const chatId = query.message.chat.id;
       const data = String(query.data || "");
+
+      if (data === "admin:results") {
+        await bot.answerCallbackQuery(query.id, { text: "Reading tournament results..." });
+
+        const tournamentsSnapshot = await db.ref("tournaments")
+          .orderByKey().limitToLast(10).once("value");
+        const tournaments = tournamentsSnapshot.val() || {};
+        const dates = Object.keys(tournaments).sort().reverse();
+        const reports = [];
+
+        for (const date of dates) {
+          const rounds = tournaments[date]?.bracket?.rounds || {};
+          const finalEntry = rounds.final && Object.values(rounds.final.matches || {})[0];
+          const thirdEntry = rounds.thirdPlace && Object.values(rounds.thirdPlace.matches || {})[0];
+          if (!finalEntry || !thirdEntry) continue;
+
+          const [finalSnapshot, thirdSnapshot] = await Promise.all([
+            db.ref("tournaments/" + date + "/matches/" + finalEntry.matchId).once("value"),
+            db.ref("tournaments/" + date + "/matches/" + thirdEntry.matchId).once("value")
+          ]);
+          const finalMatch = finalSnapshot.val();
+          const thirdMatch = thirdSnapshot.val();
+          if (!finalMatch || finalMatch.status !== "completed" || !finalMatch.winner ||
+              !thirdMatch || thirdMatch.status !== "completed" || !thirdMatch.winner) continue;
+
+          const participant = (entry, telegramId) =>
+            (entry.players || []).find(player => String(player.telegramId) === String(telegramId));
+          const first = participant(finalEntry, finalMatch.winner.telegramId);
+          const second = (finalEntry.players || []).find(
+            player => String(player.telegramId) !== String(finalMatch.winner.telegramId)
+          );
+          const third = participant(thirdEntry, thirdMatch.winner.telegramId);
+          const fourth = (thirdEntry.players || []).find(
+            player => String(player.telegramId) !== String(thirdMatch.winner.telegramId)
+          );
+          if (!first || !second || !third || !fourth) continue;
+
+          const name = player =>
+            player.displayName ||
+            (player.username ? "@" + String(player.username).replace(/^@/, "") : null) ||
+            player.firstName ||
+            ("Player " + String(player.telegramId));
+
+          reports.push(
+            "🏆 TOURNAMENT — " + date +
+            "\n🥇 1st: " + name(first) +
+            "\n🥈 2nd: " + name(second) +
+            "\n🥉 3rd: " + name(third) +
+            "\n4️⃣ 4th: " + name(fourth)
+          );
+        }
+
+        const body = reports.length
+          ? reports.join("\n\n")
+          : "No fully completed tournament with confirmed final and third-place results was found in the latest 10 tournament records.";
+        return bot.sendMessage(chatId, "🏆 TOURNAMENT PLACEMENTS (READ-ONLY)\n\n" + body, menu());
+      }
 
       if (data === "admin:search") {
         sessions.set(ADMIN_ID, { step: "phone" });
