@@ -858,6 +858,58 @@ function getWinningPatterns(card, calledNumbers) {
   return patterns;
 }
 
+// Load every participant's permanent board and current registered display name.
+// Both automatic simulator wins and manual Bingo claims use this same source.
+async function getWinnerBoardEntries(match) {
+  const players = Array.isArray(match.players) ? match.players : [];
+  const boardEntries = [];
+
+  for (const player of players) {
+    if (!player || player.telegramId == null) continue;
+    const playerId = String(player.telegramId);
+    const boardNumber = match.boardSelection?.playerBoards?.[playerId];
+    if (!boardNumber) continue;
+
+    const permanentBoard = await getPermanentBoard(boardNumber);
+    const accountPath = player.isSimulator === true ? "simulators/" : "players/";
+    const profileNameSnapshot = await db.ref(
+      accountPath + playerId + "/displayName"
+    ).once("value");
+
+    boardEntries.push({
+      playerId,
+      isSimulator: player.isSimulator === true,
+      card: permanentBoard.card,
+      boardNumber: Number(boardNumber),
+      displayName: profileNameSnapshot.val() || player.displayName ||
+        (player.username ? "@" + String(player.username).replace(/^@/, "") : null) ||
+        player.firstName || player.first_name ||
+        (player.isSimulator === true ? "Simulator" : "Player")
+    });
+  }
+
+  return boardEntries;
+}
+
+// Keep the persisted winner record identical for every way a match can end.
+function buildWinnerRecord(entry, claimedAt) {
+  return {
+    telegramId: entry.playerId,
+    displayName: entry.displayName,
+    boardNumber: entry.boardNumber,
+    card: entry.card,
+    claimedAt
+  };
+}
+
+function completeMatchWithWinner(match, entry, claimedAt, reason) {
+  match.winner = buildWinnerRecord(entry, claimedAt);
+  match.status = "completed";
+  match.completedAt = claimedAt;
+  match.winnerReason = reason;
+  return match.winner;
+}
+
 // Evaluate all players together after each draw so a same-number tie
 // cannot be awarded to whichever player happens to be checked first.
 async function evaluateMatchWinner(tournamentDate, matchId) {
@@ -867,26 +919,7 @@ async function evaluateMatchWinner(tournamentDate, matchId) {
   if (!match || match.status !== "in_progress" || match.winner) return null;
 
   const players = Array.isArray(match.players) ? match.players : [];
-  const boardEntries = [];
-  for (const player of players) {
-    if (!player || player.telegramId == null) continue;
-    const playerId = String(player.telegramId);
-    const boardNumber = match.boardSelection?.playerBoards?.[playerId];
-    if (!boardNumber) continue;
-    const permanentBoard = await getPermanentBoard(boardNumber);
-    const accountPath = player.isSimulator === true ? "simulators/" : "players/";
-    const profileNameSnapshot = await db.ref(accountPath + playerId + "/displayName").once("value");
-    const profileDisplayName = profileNameSnapshot.val();
-    boardEntries.push({
-      playerId,
-      isSimulator: player.isSimulator === true,
-      card: permanentBoard.card,
-      boardNumber: Number(boardNumber),
-      displayName: profileDisplayName || player.displayName ||
-        (player.username ? "@" + String(player.username).replace(/^@/, "") : null) ||
-        player.firstName || player.first_name || "Player"
-    });
-  }
+  const boardEntries = await getWinnerBoardEntries(match);
 
   const allPlayerIds = boardEntries.map(entry => entry.playerId);
   const simulatorIds = new Set(
@@ -970,17 +1003,9 @@ async function evaluateMatchWinner(tournamentDate, matchId) {
     const claimedAt = Date.now();
     const winnerEntry = boardEntries.find(entry => entry.playerId === winnerId);
     if (!winnerEntry) return current;
-    current.winner = {
-      telegramId: winnerId,
-      displayName: winnerEntry.displayName,
-      boardNumber: winnerEntry.boardNumber,
-      card: winnerEntry.card,
-      claimedAt
-    };
-    current.status = "completed";
-    current.completedAt = claimedAt;
-    current.winnerReason = winnerReason;
-    resolvedWinner = current.winner;
+    resolvedWinner = completeMatchWithWinner(
+      current, winnerEntry, claimedAt, winnerReason
+    );
     return current;
   });
 
@@ -1074,24 +1099,7 @@ async function claimWinner(
   const players = Array.isArray(previouslyReadMatch.players)
     ? previouslyReadMatch.players
     : [];
-  const boardEntries = [];
-  for (const player of players) {
-    if (!player || player.telegramId == null) continue;
-    const playerId = String(player.telegramId);
-    const boardNumber = previouslyReadMatch.boardSelection?.playerBoards?.[playerId];
-    if (!boardNumber) continue;
-    const permanentBoard = await getPermanentBoard(boardNumber);
-    const profileNameSnapshot = await db.ref("players/" + playerId + "/displayName").once("value");
-    const profileDisplayName = profileNameSnapshot.val();
-    boardEntries.push({
-      playerId,
-      card: permanentBoard.card,
-      boardNumber: Number(boardNumber),
-      displayName: profileDisplayName || player.displayName ||
-        (player.username ? "@" + String(player.username).replace(/^@/, "") : null) ||
-        player.firstName || player.first_name || "Player"
-    });
-  }
+  const boardEntries = await getWinnerBoardEntries(previouslyReadMatch);
 
   const playerIds = boardEntries.map(entry => entry.playerId);
   function chooseRandom(ids) {
@@ -1155,12 +1163,15 @@ async function claimWinner(
       winnerId = chooseRandom(secondLinePlayers);
       if (winnerId !== telegramId) {
         // A same-draw second-line tie is decided randomly by the server.
+        const winnerEntry = boardEntries.find(entry => entry.playerId === winnerId);
+        if (!winnerEntry) {
+          rejectionReason = "Selected tie-break winner's board information is unavailable.";
+          return;
+        }
         const claimedAt = Date.now();
-        match.winner = { telegramId: winnerId, claimedAt };
-        match.status = "completed";
-        match.completedAt = claimedAt;
-        match.winnerReason = "same_draw_second_line_tiebreak";
-        resolvedWinner = match.winner;
+        resolvedWinner = completeMatchWithWinner(
+          match, winnerEntry, claimedAt, "same_draw_second_line_tiebreak"
+        );
         return match;
       }
     } else {
@@ -1180,27 +1191,22 @@ async function claimWinner(
         rejectionReason = "Your board does not have a completed winning pattern yet.";
         return;
       }
+      // The claimant is the only player with a completed first line.
+      winnerId = firstLinePlayers[0];
     }
 
-    const claimedAt = Date.now();
     const winnerEntry = boardEntries.find(entry => entry.playerId === winnerId);
     if (!winnerEntry) {
       rejectionReason = "Winner board information is unavailable.";
       return;
     }
-    match.winner = {
-      telegramId: winnerId,
-      displayName: winnerEntry.displayName,
-      boardNumber: winnerEntry.boardNumber,
-      card: winnerEntry.card,
-      claimedAt
-    };
-    match.status = "completed";
-    match.completedAt = claimedAt;
-    match.winnerReason = activeTieIds.length > 0
-      ? "second_line_tiebreak"
-      : "first_line_claim";
-    resolvedWinner = match.winner;
+    const claimedAt = Date.now();
+    resolvedWinner = completeMatchWithWinner(
+      match,
+      winnerEntry,
+      claimedAt,
+      activeTieIds.length > 0 ? "second_line_tiebreak" : "first_line_claim"
+    );
     return match;
   });
 
