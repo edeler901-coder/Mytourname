@@ -509,6 +509,91 @@ app.get("/api/tournament/matches/:matchId/live", async (req, res) => {
   }
 });
 
+
+// Authenticated player's profile details.
+app.get("/api/player/profile", requireTelegramAuth, async (req, res) => {
+  try {
+    const telegramId = String(req.telegramUser.id);
+    const snapshot = await db.ref("players/" + telegramId).once("value");
+    const account = snapshot.val();
+    if (!account) return res.status(404).json({ success:false, error:"Player account not found." });
+
+    const displayName = await getPlayerDisplayName({
+      telegramId,
+      displayName: account.displayName,
+      username: account.username,
+      firstName: req.telegramUser.first_name
+    });
+    const phone = String(account.phoneNumber || "").replace(/\D/g, "");
+    const phoneVerified = account.phoneVerified === true && phone.length >= 4;
+    const changedAt = Number(account.displayNameChangedAt || 0);
+    return res.json({
+      success:true,
+      telegramId,
+      displayName,
+      phoneVerified,
+      maskedPhone: phone.length >= 4 ? "•••• " + phone.slice(-4) : "",
+      balance: Number(account.balance || 0),
+      gamesPlayed: Number(account.gamesPlayed || 0),
+      gamesWon: Number(account.gamesWon || 0),
+      canChangeNameAt: changedAt ? changedAt + 48 * 60 * 60 * 1000 : 0
+    });
+  } catch (error) {
+    console.error("Player profile lookup failed:", error);
+    return res.status(500).json({ success:false, error:"Unable to load profile." });
+  }
+});
+
+// Update display name; successful changes are limited to once every 48 hours.
+app.post("/api/player/profile/name", requireTelegramAuth, async (req, res) => {
+  try {
+    const telegramId = String(req.telegramUser.id);
+    const displayName = String(req.body && req.body.displayName || "").trim();
+    if (displayName.length < 3 || displayName.length > 7 || /[\u0000-\u001f\u007f]/.test(displayName)) {
+      return res.status(400).json({ success:false, error:"Display name must be 3–7 characters." });
+    }
+
+    const accountRef = db.ref("players/" + telegramId);
+    let rejection = null;
+    const now = Date.now();
+    const result = await accountRef.transaction(account => {
+      rejection = null;
+      if (!account) {
+        rejection = "Player account not found.";
+        return;
+      }
+      const previousName = String(account.displayName || "").trim();
+      if (previousName.replace(/\s+\d{4}$/, "") === displayName) return account;
+      const changedAt = Number(account.displayNameChangedAt || 0);
+      if (changedAt && now < changedAt + 48 * 60 * 60 * 1000) {
+        rejection = "You can change your display name once every 48 hours.";
+        return;
+      }
+      account.displayName = displayName;
+      account.displayNameChangedAt = now;
+      return account;
+    });
+
+    if (rejection) {
+      return res.status(rejection === "Player account not found." ? 404 : 429)
+        .json({ success:false, error:rejection });
+    }
+    if (!result.committed && !result.snapshot.exists()) {
+      return res.status(404).json({ success:false, error:"Player account not found." });
+    }
+    const updated = result.snapshot.val() || {};
+    const fullName = await getPlayerDisplayName({
+      telegramId,
+      displayName: updated.displayName,
+      username: updated.username
+    });
+    return res.json({ success:true, displayName:fullName });
+  } catch (error) {
+    console.error("Player display name update failed:", error);
+    return res.status(500).json({ success:false, error:"Unable to update display name." });
+  }
+});
+
 // Player wallet
 app.get("/api/player/balance", requireTelegramAuth, async (req, res) => {
   try {
