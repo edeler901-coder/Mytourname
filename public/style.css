@@ -629,7 +629,7 @@ body {
 }
 
 .number-cell.called {
-  background: #f28a19;
+  background: #20b26b;
   color: #fff;
 }
 
@@ -726,7 +726,7 @@ body {
 }
 
 .player-card-cell.marked {
-  background: #f28a19;
+  background: #20b26b;
   color: white;
 }
 
@@ -742,7 +742,7 @@ body {
   margin-top: 12px;
   border: none;
   border-radius: 45px;
-  background: linear-gradient(100deg, #ff9a50, #ff6500);
+  background: linear-gradient(100deg, #35c987, #20b26b);
   color: white;
   font-family: Georgia, serif;
   font-size: 28px;
@@ -1036,7 +1036,7 @@ body {
   padding: 17px;
   border: 0;
   border-radius: 13px;
-  background: linear-gradient(100deg, #ffb347, #ed7d20);
+  background: linear-gradient(100deg, #35c987, #20b26b);
   color: #251633;
   font-size: 20px;
   font-weight: 900;
@@ -1417,7 +1417,7 @@ body {
 }
 
 .game-room .player-cell.marked {
-  background: #f28a19;
+  background: #20b26b;
   color: #fff;
 }
 
@@ -1451,7 +1451,7 @@ body {
   min-height: 36px;
   padding: 3px 7px;
   border-radius: 9px;
-  background: #f28a19;
+  background: #20b26b;
   color: #fff;
   font-size: 17px;
 }
@@ -3322,7 +3322,7 @@ body {
   font-weight:500;
 }
 .app.game-active .called-number.called {
-  background:#f47b16;
+  background:#20b26b;
   color:#fff;
 }
 .app.game-active .game-main { min-width:0; }
@@ -3440,8 +3440,8 @@ body {
   cursor:pointer;
 }
 .app.game-active .player-cell:disabled { opacity:1; cursor:default; }
-.app.game-active .player-cell.marked { background:#f47b16; color:#fff; }
-.spectator-bingo-cell.is-called { background:#f47b16; color:#fff; }
+.app.game-active .player-cell.marked { background:#20b26b; color:#fff; }
+.spectator-bingo-cell.is-called { background:#20b26b; color:#fff; }
 .spectator-bingo-cell.is-player-marked { outline:2px solid #ffffff; outline-offset:-3px; }
 .app.game-active .player-cell.free { background:#20bf69; color:#fff; font-size:clamp(17px,5vw,28px); }
 .app.game-active .player-board-caption {
@@ -3458,7 +3458,7 @@ body {
   padding:12px;
   border:0;
   border-radius:48px;
-  background:linear-gradient(100deg,#ff9b50,#ff6500);
+  background:linear-gradient(100deg,#35c987,#20b26b);
   color:#fff;
   font-family:Arial,sans-serif;
   font-size:clamp(23px,6vw,34px);
