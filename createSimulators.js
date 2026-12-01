@@ -1,4 +1,5 @@
 const { db } = require("./firebase");
+const crypto = require("crypto");
 
 const STARTING_BALANCE = 10000;
 const FUNDING_VERSION = 2;
@@ -53,11 +54,26 @@ async function createSimulators() {
     balancePreservedAfterCheckCount = 0;
     skippedCount = 0;
 
+    const usedSimulatorNumbers = new Set(
+      Object.values(existing)
+        .filter(account => account && account.isSimulator === true && account.accountType === "simulator")
+        .map(account => Number(account.simulatorNumber))
+        .filter(number => Number.isInteger(number) && number >= 1000 && number <= 9999)
+    );
+    function assignSimulatorNumber() {
+      let number;
+      do {
+        number = crypto.randomInt(1000, 10000);
+      } while (usedSimulatorNumbers.has(number));
+      usedSimulatorNumbers.add(number);
+      return number;
+    }
+
     for (const [id, newAccount] of Object.entries(updates)) {
       const current = existing[id];
 
       if (!current) {
-        existing[id] = newAccount;
+        existing[id] = { ...newAccount, simulatorNumber: assignSimulatorNumber() };
         createdCount++;
         continue;
       }
@@ -69,6 +85,12 @@ async function createSimulators() {
       ) {
         skippedCount++;
         continue;
+      }
+
+      const existingSimulatorNumber = Number(current.simulatorNumber);
+      if (!Number.isInteger(existingSimulatorNumber) ||
+          existingSimulatorNumber < 1000 || existingSimulatorNumber > 9999) {
+        current.simulatorNumber = assignSimulatorNumber();
       }
 
       const currentBalance =
