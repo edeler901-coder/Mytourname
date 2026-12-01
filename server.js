@@ -23,6 +23,7 @@ const {
   getBoardSelectionState,
   selectBoard,
   getPlayerCard,
+  setPlayerMark,
   claimWinner
 } = require("./gameEngine");
 
@@ -379,7 +380,10 @@ app.get("/api/tournament/matches/:matchId/live", async (req, res) => {
             (player.isSimulator ? "Simulator" : "Player"),
           isSimulator: player.isSimulator === true,
           boardNumber,
-          card
+          card,
+          markedNumbers: Object.keys(state.playerMarks?.[telegramId] || {})
+            .filter(number => state.playerMarks[telegramId][number] === true)
+            .map(Number)
         };
       })
     );
@@ -858,6 +862,23 @@ app.post("/api/player/select-board", requireTelegramAuth, async (req, res) => {
       success: false,
       error: error.message
     });
+  }
+});
+
+// Save a real player's manual board mark. Spectators cannot access this route.
+app.post("/api/player/mark", requireTelegramAuth, async (req, res) => {
+  try {
+    const telegramId = String(req.telegramUser.id);
+    const number = Number(req.body.number);
+    const marked = req.body.marked === true;
+    const { tournamentDate, group } = await getPlayerMatch(telegramId);
+    const markedNumbers = await setPlayerMark(
+      tournamentDate, group.matchId, telegramId, number, marked
+    );
+    return res.json({ success: true, markedNumbers });
+  } catch (error) {
+    console.error("Player mark error:", error);
+    return res.status(400).json({ success: false, error: error.message });
   }
 });
 
