@@ -32,12 +32,19 @@ async function getPlayerDisplayName(player) {
   if (playerId) {
     const profileSnapshot = await db.ref("players/" + playerId).once("value");
     const profile = profileSnapshot.val() || {};
-    return String(
+    const registeredName = String(
       profile.displayName || player.displayName ||
       (profile.username ? "@" + String(profile.username).replace(/^@/, "") : null) ||
       (player.username ? "@" + String(player.username).replace(/^@/, "") : null) ||
       profile.firstName || profile.first_name || player.firstName || player.first_name || "Player"
-    );
+    ).trim();
+
+    const phoneNumber = String(profile.phoneNumber || "").replace(/\\D/g, "");
+    if (profile.phoneVerified === true && phoneNumber.length >= 4) {
+      const baseName = registeredName.replace(/\\s+\\d{4}$/, "").trim();
+      return baseName + " " + phoneNumber.slice(-4);
+    }
+    return registeredName;
   }
 
   return String(player.displayName || player.firstName || player.first_name || "Player");
