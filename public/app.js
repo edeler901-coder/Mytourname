@@ -1315,6 +1315,9 @@ async function openSpectatorMatch(matchId) {
           <p id="spectatorWinner" class="spectator-winner"></p>
         </section>
         <section class="spectator-cartelas-panel">
+          <div class="recent-calls-panel spectator-recent-calls-panel">
+            <div id="spectatorRecentCalls" class="recent-calls"></div>
+          </div>
           <div class="spectator-panel-heading"><strong>PLAYER CARTELAS</strong></div>
           <div id="spectatorBoards" class="spectator-boards-scroll"></div>
         </section>
@@ -1366,6 +1369,16 @@ async function refreshSpectatorMatch() {
     }
 
     const called = new Set(match.drawnNumbers || []);
+    const recentCallsElement = document.getElementById("spectatorRecentCalls");
+    if (recentCallsElement) {
+      const recentCalls = (match.drawnNumbers || []).slice(-5).reverse();
+      recentCallsElement.innerHTML = recentCalls.map(number => {
+        const value = Number(number);
+        const letter = value <= 15 ? "B" : value <= 30 ? "I" : value <= 45 ? "N" : value <= 60 ? "G" : "O";
+        return `<span class="recent-call recent-${letter.toLowerCase()}">${letter}${value}</span>`;
+      }).join("");
+    }
+
     const boardsElement = document.getElementById("spectatorBoards");
     const letters = ["B", "I", "N", "G", "O"];
     boardsElement.innerHTML = (match.players || []).map(player => {
