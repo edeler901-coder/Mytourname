@@ -3678,3 +3678,39 @@ body {
 #tabContent .my-matches-simple-empty{padding:22px 16px;border:1px solid #40324f;border-radius:14px;background:#21182f;text-align:center}
 #tabContent .my-matches-simple-empty strong{color:#f3d58a;font-size:12px}
 #tabContent .my-matches-simple-empty p{margin:8px 0 0;color:#b8a9ca;font-size:12px;line-height:1.5}
+
+
+/* WATCH LIVE — recent called-number history above player cartelas */
+#tabContent .spectator-recent-calls-panel {
+  min-height:43px;
+  height:43px;
+  margin:0 0 6px;
+  padding:4px 7px;
+  border-radius:15px;
+  background:#272832;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+#tabContent .spectator-recent-calls-panel .recent-calls {
+  width:100%;
+  display:flex;
+  align-items:center;
+  justify-content:space-around;
+  gap:4px;
+}
+#tabContent .spectator-recent-calls-panel .recent-call {
+  width:clamp(23px,6.5vw,34px);
+  aspect-ratio:1;
+  display:grid;
+  place-items:center;
+  border-radius:50%;
+  color:#fff;
+  font-size:clamp(10px,3vw,17px);
+  font-weight:900;
+}
+#tabContent .spectator-recent-calls-panel .recent-b {background:#3296ca}
+#tabContent .spectator-recent-calls-panel .recent-i {background:#f3a000}
+#tabContent .spectator-recent-calls-panel .recent-n {background:#8749a9}
+#tabContent .spectator-recent-calls-panel .recent-g {background:#e84452}
+#tabContent .spectator-recent-calls-panel .recent-o {background:#49c72e}
