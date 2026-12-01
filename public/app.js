@@ -963,6 +963,10 @@ function stopSpectatorRefresh() {
 }
 
 async function loadPlayerHistory() {
+  const dailyWinnersSection = document.getElementById("dailyWinnersSection");
+  if (dailyWinnersSection && dailyWinnersSection.parentElement === tabContent) {
+    document.querySelector(".app").appendChild(dailyWinnersSection);
+  }
   if (!tg || !tg.initData) {
     tabContent.innerHTML = "<h2>MATCH HISTORY</h2><p>Open Bingo Champions through Telegram to view your results.</p>";
     return;
