@@ -662,18 +662,18 @@ async function showBrackets() {
         }).join("")
       : "";
 
-    function renderCollapsibleRound(title, meta, body, id, colorClass = "round-purple", status = "completed") {
+    function renderCollapsibleRound(title, meta, body, id, colorClass = "round-purple", status = "completed", expanded = false, kicker = "COMPLETED ROUND") {
       return `
         <section class="bracket-round-accordion ${colorClass} status-round-${status}">
-          <button type="button" class="bracket-round-toggle" data-round-toggle="${id}" aria-expanded="false">
+          <button type="button" class="bracket-round-toggle${expanded ? " expanded" : ""}" data-round-toggle="${id}" aria-expanded="${expanded}">
             <span class="bracket-round-title-wrap">
-              <span class="bracket-round-kicker">COMPLETED ROUND</span>
+              <span class="bracket-round-kicker">${kicker}</span>
               <strong class="bracket-round-title">${title}</strong>
               <span class="bracket-round-meta">${meta}</span>
             </span>
             <span class="bracket-round-chevron" aria-hidden="true">⌄</span>
           </button>
-          <div class="bracket-round-content" data-round-content="${id}" hidden>${body}</div>
+          <div class="bracket-round-content" data-round-content="${id}"${expanded ? "" : " hidden"}>${body}</div>
         </section>
       `;
     }
@@ -697,9 +697,27 @@ async function showBrackets() {
 
     const activeContent = preliminaryFinished
       ? (activeStage
-          ? `<section class="bracket-round-accordion active-round-card ${stageDefinitions.find(item => item[0] === activeStageKey)?.[3] || "round-purple"} status-round-${getRoundStatus(activeStage.matches)}"><div class="bracket-round-toggle active-round-header"><span class="bracket-round-title-wrap"><span class="bracket-round-kicker">ACTIVE ROUND</span><strong class="bracket-round-title">${activeStageTitle}</strong><span class="bracket-round-meta">${activeStageCount}</span></span></div><div class="bracket-round-content active-round-content">${activeStageCards || '<p class="group-empty">Matches are being prepared.</p>'}</div></section>`
+          ? renderCollapsibleRound(
+              activeStageTitle,
+              activeStageCount,
+              activeStageCards || '<p class="group-empty">Matches are being prepared.</p>',
+              "active-" + activeStageKey,
+              stageDefinitions.find(item => item[0] === activeStageKey)?.[3] || "round-purple",
+              getRoundStatus(activeStage.matches),
+              true,
+              "ACTIVE ROUND"
+            )
           : '<p class="group-empty">The tournament is complete. All matches are now in Past Matches.</p>')
-      : `<section class="active-round-section"><h3 class="bracket-round-title">PRELIMINARY ROUND</h3><p class="bracket-round-meta">32 MATCHES</p>${groupRows}</section>`;
+      : renderCollapsibleRound(
+          "PRELIMINARY ROUND",
+          "32 MATCHES",
+          groupRows,
+          "active-preliminary",
+          "round-purple",
+          getRoundStatus(data.groups || []),
+          true,
+          "ACTIVE ROUND"
+        );
 
     const pastContent = [
       preliminaryPastCards
