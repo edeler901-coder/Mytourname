@@ -510,12 +510,21 @@ async function showBrackets() {
         `).join("");
 
     const stageDefinitions = [
-      ["round32", "ROUND OF 32", "16 MATCHES"],
-      ["round16", "ROUND OF 16", "8 MATCHES"],
-      ["quarterfinals", "QUARTER-FINALS", "4 MATCHES"],
-      ["semifinals", "SEMI-FINALS", "2 MATCHES"],
-      ["final", "GRAND FINAL", "1 MATCH"]
+      ["round32", "ROUND OF 32", "16 MATCHES", "round-blue"],
+      ["round16", "ROUND OF 16", "8 MATCHES", "round-cyan"],
+      ["quarterfinals", "QUARTER-FINALS", "4 MATCHES", "round-teal"],
+      ["semifinals", "SEMI-FINALS", "2 MATCHES", "round-orange"],
+      ["thirdPlace", "THIRD-PLACE MATCH", "1 MATCH", "round-bronze"],
+      ["final", "GRAND FINAL", "1 MATCH", "round-gold"]
     ];
+
+    function getRoundStatus(matches) {
+      const statuses = (matches || []).map(match => String(match.status || "scheduled").toLowerCase());
+      if (statuses.length && statuses.every(status => status === "completed")) return "completed";
+      if (statuses.includes("in_progress")) return "in_progress";
+      if (statuses.includes("board_selection")) return "board_selection";
+      return "scheduled";
+    }
 
     // Once Round of 32 has been created, the tournament has advanced
     // beyond Preliminary. Use the bracket progression as the authoritative
@@ -614,13 +623,13 @@ async function showBrackets() {
     // Keep completed matches out of Active Matches, even when other
     // matches in the same round are still waiting or live.
     const activeStageMatches = activeStage && Array.isArray(activeStage.matches)
-      ? activeStage.matches.filter(match => String(match.status || "").toLowerCase() !== "completed")
+      ? activeStage.matches
       : [];
     const activeStageCards = renderKnockoutCards(activeStageMatches);
 
-    const preliminaryPastCards = preliminaryFinished ? (data.groups || []).filter(
-      group => String(group.status || "").toLowerCase() === "completed"
-    ).map(group => {
+    const allPreliminaryCompleted = Boolean(data.groups && data.groups.length &&
+      data.groups.every(group => String(group.status || "").toLowerCase() === "completed"));
+    const preliminaryPastCards = allPreliminaryCompleted ? (data.groups || []).map(group => {
           const groupPlayers = group.players || [];
           const groupWinnerName = String(group.winner || "").trim().toLowerCase();
           const hasGroupWinner = String(group.status || "").toLowerCase() === "completed" && Boolean(groupWinnerName);
@@ -651,9 +660,9 @@ async function showBrackets() {
         }).join("")
       : "";
 
-    function renderCollapsibleRound(title, meta, body, id) {
+    function renderCollapsibleRound(title, meta, body, id, colorClass = "round-purple", status = "completed") {
       return `
-        <section class="bracket-round-accordion">
+        <section class="bracket-round-accordion ${colorClass} status-round-${status}">
           <button type="button" class="bracket-round-toggle" data-round-toggle="${id}" aria-expanded="false">
             <span class="bracket-round-title-wrap">
               <span class="bracket-round-kicker">COMPLETED ROUND</span>
@@ -667,25 +676,26 @@ async function showBrackets() {
       `;
     }
 
-    const pastStageSections = stageDefinitions.map(([key, title, count]) => {
+    const pastStageSections = stageDefinitions.map(([key, title, count, colorClass]) => {
       const stage = data.rounds && data.rounds[key];
       const matches = stage && Array.isArray(stage.matches) ? stage.matches : [];
-      const completedMatches = matches.filter(
-        match => String(match.status || "").toLowerCase() === "completed"
-      );
-      return completedMatches.length
+      const roundStatus = getRoundStatus(matches);
+      // A whole round moves to Past Matches only after every match is completed.
+      return matches.length && roundStatus === "completed"
         ? renderCollapsibleRound(
             title,
-            `${completedMatches.length} COMPLETED MATCHES`,
-            renderKnockoutCards(completedMatches, true),
-            `past-${key}`
+            `${matches.length} COMPLETED MATCHES`,
+            renderKnockoutCards(matches, true),
+            `past-${key}`,
+            colorClass,
+            roundStatus
           )
         : "";
     }).filter(Boolean);
 
     const activeContent = preliminaryFinished
       ? (activeStage
-          ? `<section class="bracket-round-accordion active-round-card"><div class="bracket-round-toggle active-round-header"><span class="bracket-round-title-wrap"><span class="bracket-round-kicker">ACTIVE ROUND</span><strong class="bracket-round-title">${activeStageTitle}</strong><span class="bracket-round-meta">${activeStageCount}</span></span></div><div class="bracket-round-content active-round-content">${activeStageCards || '<p class="group-empty">Matches are being prepared.</p>'}</div></section>`
+          ? `<section class="bracket-round-accordion active-round-card ${stageDefinitions.find(item => item[0] === (activeStage.key || activeStage.roundKey))?.[3] || "round-purple"} status-round-${getRoundStatus(activeStage.matches)}"><div class="bracket-round-toggle active-round-header"><span class="bracket-round-title-wrap"><span class="bracket-round-kicker">ACTIVE ROUND</span><strong class="bracket-round-title">${activeStageTitle}</strong><span class="bracket-round-meta">${activeStageCount}</span></span></div><div class="bracket-round-content active-round-content">${activeStageCards || '<p class="group-empty">Matches are being prepared.</p>'}</div></section>`
           : '<p class="group-empty">The tournament is complete. All matches are now in Past Matches.</p>')
       : `<section class="active-round-section"><h3 class="bracket-round-title">PRELIMINARY ROUND</h3><p class="bracket-round-meta">32 MATCHES</p>${groupRows}</section>`;
 
