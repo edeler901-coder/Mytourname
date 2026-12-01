@@ -1531,6 +1531,11 @@ async function refreshGameRoom() {
       document.getElementById("gameCountdownLabel").textContent =
         match.status === "completed" ? "Finished" : "Started";
 
+      if (match.status === "in_progress") {
+        document.getElementById("bingoBtn").disabled = false;
+        document.getElementById("bingoBtn").textContent = "BINGO!";
+      }
+
       if (match.status === "completed") {
         document.getElementById("bingoBtn").disabled = true;
         document.getElementById("bingoBtn").textContent = "MATCH FINISHED";
