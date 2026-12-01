@@ -1376,6 +1376,7 @@ async function openSpectatorMatch(matchId) {
             <strong>CALLED NUMBERS</strong>
             <span><b id="spectatorCallsCount">0</b>/75</span>
           </div>
+          <div class="spectator-called-letters"><span>B</span><span>I</span><span>N</span><span>G</span><span>O</span></div>
           <div id="spectatorCalledNumbers" class="spectator-called-grid"></div>
           <p id="spectatorWinner" class="spectator-winner"></p>
         </section>
@@ -1463,11 +1464,15 @@ async function refreshSpectatorMatch() {
 
     const numbersElement = document.getElementById("spectatorCalledNumbers");
     numbersElement.innerHTML = "";
-    for (let number = 1; number <= 75; number++) {
-      const cell = document.createElement("div");
-      cell.className = "spectator-called-number" + (called.has(number) ? " is-called" : "");
-      cell.textContent = number;
-      numbersElement.appendChild(cell);
+    // Render by B-I-N-G-O columns: B 1–15, I 16–30, N 31–45, G 46–60, O 61–75.
+    for (let row = 0; row < 15; row++) {
+      for (let column = 0; column < 5; column++) {
+        const number = column * 15 + row + 1;
+        const cell = document.createElement("div");
+        cell.className = "spectator-called-number" + (called.has(number) ? " is-called" : "");
+        cell.textContent = number;
+        numbersElement.appendChild(cell);
+      }
     }
 
     const winnerElement = document.getElementById("spectatorWinner");
