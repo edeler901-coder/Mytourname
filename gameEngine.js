@@ -1103,13 +1103,10 @@ async function claimWinner(
     }
 
     const calledNumbers = (match.drawnNumbers || []).map(Number);
-    const manuallyMarked = Object.keys(match.playerMarks?.[telegramId] || {})
-      .filter(number => match.playerMarks[telegramId][number] === true)
-      .map(Number);
-    // A player may mark any cell, but only called numbers count toward a win.
-    const validCalledMarks = manuallyMarked.filter(number => calledNumbers.includes(number));
-    if (!hasWinningPattern(permanentBoard.card, validCalledMarks)) {
-      rejectionReason = "Mark a complete winning pattern on your board before pressing BINGO.";
+    // Manual marks are private visual helpers on the player's device.
+    // The server validates Bingo only against the permanent board and called numbers.
+    if (!hasWinningPattern(permanentBoard.card, calledNumbers)) {
+      rejectionReason = "Your board does not have a completed winning pattern yet.";
       return;
     }
 
