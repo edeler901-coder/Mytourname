@@ -295,9 +295,9 @@ router.post("/register", requireTelegramAuth, async (req, res) => {
 
     const telegramUsername = String(req.telegramUser.username || "").trim();
     const telegramFirstName = String(req.telegramUser.first_name || "").trim();
-    const displayName = telegramUsername
-      ? "@" + telegramUsername.replace(/^@/, "")
-      : telegramFirstName || "Player";
+    const playerProfile = (await db.ref("players/" + String(req.telegramUser.id)).once("value")).val() || {};
+    const displayName = playerProfile.displayName ||
+      (telegramUsername ? "@" + telegramUsername.replace(/^@/, "") : telegramFirstName || "Player");
 
     const result = await registerPlayerForTournament(
       req.telegramUser.id,
