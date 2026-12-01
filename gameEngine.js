@@ -867,30 +867,30 @@ async function evaluateMatchWinner(tournamentDate, matchId) {
   if (!match || match.status !== "in_progress" || match.winner) return null;
 
   const players = Array.isArray(match.players) ? match.players : [];
-  // Simulators are evaluated automatically in both simulator-only and mixed matches.
   const boardEntries = [];
   for (const player of players) {
     if (!player || player.telegramId == null) continue;
-    if (player.isSimulator !== true) continue;
     const playerId = String(player.telegramId);
     const boardNumber = match.boardSelection?.playerBoards?.[playerId];
     if (!boardNumber) continue;
     const permanentBoard = await getPermanentBoard(boardNumber);
-    boardEntries.push({ playerId, card: permanentBoard.card });
+    boardEntries.push({
+      playerId,
+      isSimulator: player.isSimulator === true,
+      card: permanentBoard.card
+    });
   }
 
-  const allPlayerIds = players
-    .filter(player => player && player.telegramId != null && player.isSimulator === true)
-    .map(player => String(player.telegramId));
+  const allPlayerIds = boardEntries.map(entry => entry.playerId);
+  const simulatorIds = new Set(
+    boardEntries.filter(entry => entry.isSimulator).map(entry => entry.playerId)
+  );
 
   function chooseRandom(ids) {
     if (!ids.length) return null;
     return ids[require("crypto").randomInt(ids.length)];
   }
 
-  // Use the confirmed read as the initial transaction candidate. The
-  // Admin SDK may first provide null from its local cache; RTDB will retry
-  // with the authoritative server value if the record has changed.
   const previouslyReadMatch = match;
   let resolvedWinner = null;
   const result = await matchRef.transaction(currentValue => {
@@ -909,7 +909,6 @@ async function evaluateMatchWinner(tournamentDate, matchId) {
       );
     }
 
-    // Ignore stale or malformed tie-break IDs that are not participants.
     const activeTieIds = Array.isArray(current.tieBreak?.playerIds)
       ? current.tieBreak.playerIds
           .map(String)
@@ -917,45 +916,45 @@ async function evaluateMatchWinner(tournamentDate, matchId) {
       : [];
 
     let winnerId = null;
+    let winnerReason = null;
 
     if (activeTieIds.length > 0) {
-      // Only players tied on the first completed pattern may compete here.
       const secondLinePlayers = activeTieIds.filter(
         id => (patternsByPlayer[id] || []).length >= 2
       );
 
       if (secondLinePlayers.length > 0) {
-        // If multiple tied players complete their second distinct pattern
-        // on the same draw, select randomly among those players.
         winnerId = chooseRandom(secondLinePlayers);
+        winnerReason = "same_draw_second_line_tiebreak";
       } else if (calledNumbers.length >= TOTAL_NUMBERS) {
-        // The 75-number fallback for an existing tie is limited to its
-        // original tied players.
         winnerId = chooseRandom(activeTieIds);
+        winnerReason = "75_number_tie_fallback";
       }
     } else {
       const firstLinePlayers = allPlayerIds.filter(
         id => (patternsByPlayer[id] || []).length >= 1
       );
 
-      if (firstLinePlayers.length === 1) {
-        winnerId = firstLinePlayers[0];
-      } else if (firstLinePlayers.length > 1) {
-        // A same-draw tie is recorded before the next number is evaluated.
+      if (firstLinePlayers.length > 1) {
         current.tieBreak = {
           playerIds: firstLinePlayers,
-          firstLineCompletedAtNumber: current.lastCalledNumber?.number || null,
+          firstLineCompletedAtNumber: Number(current.lastCalledNumber?.number) || null,
           startedAt: Date.now()
         };
 
         if (calledNumbers.length >= TOTAL_NUMBERS) {
-          // If the tie begins on number 75, resolve it immediately rather
-          // than leaving the match active with no numbers remaining.
           winnerId = chooseRandom(firstLinePlayers);
+          winnerReason = "same_draw_tie_75_number_fallback";
+        }
+      } else if (firstLinePlayers.length === 1) {
+        // Simulators win automatically. Real players must press BINGO.
+        if (simulatorIds.has(firstLinePlayers[0])) {
+          winnerId = firstLinePlayers[0];
+          winnerReason = "simulator_first_line";
         }
       } else if (calledNumbers.length >= TOTAL_NUMBERS) {
-        // No player completed a pattern: choose randomly from all players.
         winnerId = chooseRandom(allPlayerIds);
+        winnerReason = "75_number_fallback";
       }
     }
 
@@ -965,11 +964,7 @@ async function evaluateMatchWinner(tournamentDate, matchId) {
     current.winner = { telegramId: winnerId, claimedAt };
     current.status = "completed";
     current.completedAt = claimedAt;
-    current.winnerReason = activeTieIds.length > 0
-      ? "second_line_or_75_number_tiebreak"
-      : (current.tieBreak
-        ? "same_draw_tie_75_number_fallback"
-        : "first_line_or_75_number_fallback");
+    current.winnerReason = winnerReason;
     resolvedWinner = current.winner;
     return current;
   });
@@ -1054,41 +1049,47 @@ async function claimWinner(
   if (!previouslyReadMatch || previouslyReadMatch.matchId !== matchId) {
     throw new Error("Match record is invalid.");
   }
-
   if (previouslyReadMatch.status !== "in_progress") {
     throw new Error("Match is not active.");
   }
-
   if (!isAssignedPlayer(previouslyReadMatch, telegramId)) {
     throw new Error("Player is not assigned to this match.");
   }
 
-  const boardNumber =
-    previouslyReadMatch.boardSelection?.playerBoards?.[telegramId];
-
-  if (!boardNumber) {
-    throw new Error("Player did not select a board.");
+  const players = Array.isArray(previouslyReadMatch.players)
+    ? previouslyReadMatch.players
+    : [];
+  const boardEntries = [];
+  for (const player of players) {
+    if (!player || player.telegramId == null) continue;
+    const playerId = String(player.telegramId);
+    const boardNumber = previouslyReadMatch.boardSelection?.playerBoards?.[playerId];
+    if (!boardNumber) continue;
+    const permanentBoard = await getPermanentBoard(boardNumber);
+    boardEntries.push({ playerId, card: permanentBoard.card });
   }
 
-  // Load the permanent board before the transaction. The transaction
-  // validates it against the latest called numbers atomically.
-  const permanentBoard = await getPermanentBoard(boardNumber);
-  let rejectionReason = null;
+  const playerIds = boardEntries.map(entry => entry.playerId);
+  function chooseRandom(ids) {
+    if (!ids.length) return null;
+    return ids[require("crypto").randomInt(ids.length)];
+  }
 
+  let rejectionReason = null;
+  let resolvedWinner = null;
   const result = await matchRef.transaction(currentMatch => {
     rejectionReason = null;
+    resolvedWinner = null;
     const match = currentMatch || previouslyReadMatch;
 
     if (!match || match.status !== "in_progress") {
       rejectionReason = "Match is not active.";
       return;
     }
-
     if (match.winner) {
       rejectionReason = "This match already has a winner.";
       return;
     }
-
     if (!isAssignedPlayer(match, telegramId)) {
       rejectionReason = "Player is not assigned to this match.";
       return;
@@ -1096,42 +1097,89 @@ async function claimWinner(
 
     const currentBoardNumber =
       match.boardSelection?.playerBoards?.[telegramId];
-
-    if (String(currentBoardNumber) !== String(boardNumber)) {
+    const originalBoardNumber =
+      previouslyReadMatch.boardSelection?.playerBoards?.[telegramId];
+    if (String(currentBoardNumber) !== String(originalBoardNumber)) {
       rejectionReason = "Player board changed during Bingo verification.";
       return;
     }
 
-    const calledNumbers = (match.drawnNumbers || []).map(Number);
-    // Manual marks are private visual helpers on the player's device.
-    // The server validates Bingo only against the permanent board and called numbers.
-    if (!hasWinningPattern(permanentBoard.card, calledNumbers)) {
-      rejectionReason = "Your board does not have a completed winning pattern yet.";
-      return;
+    const calledNumbers = Array.isArray(match.drawnNumbers)
+      ? match.drawnNumbers.map(Number)
+      : [];
+    const patternsByPlayer = {};
+    for (const entry of boardEntries) {
+      patternsByPlayer[entry.playerId] = getWinningPatterns(
+        entry.card,
+        calledNumbers
+      );
+    }
+
+    let winnerId = null;
+    const activeTieIds = Array.isArray(match.tieBreak?.playerIds)
+      ? match.tieBreak.playerIds.map(String).filter(id => playerIds.includes(id))
+      : [];
+
+    if (activeTieIds.length > 0) {
+      const secondLinePlayers = activeTieIds.filter(
+        id => (patternsByPlayer[id] || []).length >= 2
+      );
+      if (secondLinePlayers.length === 0) {
+        rejectionReason = "The tie-break is active. A tied player must complete a second winning line.";
+        return;
+      }
+      winnerId = chooseRandom(secondLinePlayers);
+      if (winnerId !== telegramId) {
+        // A same-draw second-line tie is decided randomly by the server.
+        const claimedAt = Date.now();
+        match.winner = { telegramId: winnerId, claimedAt };
+        match.status = "completed";
+        match.completedAt = claimedAt;
+        match.winnerReason = "same_draw_second_line_tiebreak";
+        resolvedWinner = match.winner;
+        return match;
+      }
+    } else {
+      const firstLinePlayers = playerIds.filter(
+        id => (patternsByPlayer[id] || []).length >= 1
+      );
+      if (firstLinePlayers.length > 1) {
+        match.tieBreak = {
+          playerIds: firstLinePlayers,
+          firstLineCompletedAtNumber: Number(match.lastCalledNumber?.number) || null,
+          startedAt: Date.now()
+        };
+        rejectionReason = "A same-draw tie was detected. The tied players must continue for a second winning line.";
+        return match;
+      }
+      if (firstLinePlayers.length !== 1 || firstLinePlayers[0] !== telegramId) {
+        rejectionReason = "Your board does not have a completed winning pattern yet.";
+        return;
+      }
     }
 
     const claimedAt = Date.now();
-    match.winner = {
-      telegramId,
-      claimedAt
-    };
+    match.winner = { telegramId, claimedAt };
     match.status = "completed";
     match.completedAt = claimedAt;
-
+    match.winnerReason = activeTieIds.length > 0
+      ? "second_line_tiebreak"
+      : "first_line_claim";
+    resolvedWinner = match.winner;
     return match;
   });
 
   if (!result.committed) {
-    throw new Error(
-      rejectionReason || "This match already has a winner."
-    );
+    throw new Error(rejectionReason || "This match already has a winner.");
+  }
+  if (!resolvedWinner) {
+    throw new Error(rejectionReason || "BINGO could not be confirmed.");
   }
 
   console.log(
-    `Winner confirmed: ${telegramId} - Match ${matchId}`
+    `Winner confirmed: ${resolvedWinner.telegramId} - Match ${matchId}`
   );
-
-  return result.snapshot.val().winner;
+  return resolvedWinner;
 }
 
 // Apply match statistics idempotently. The scheduler retries this for
