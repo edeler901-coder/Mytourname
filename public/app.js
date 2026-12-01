@@ -1843,8 +1843,15 @@ async function claimBingo() {
       throw new Error(result.error || "Bingo claim could not be verified.");
     }
 
-    button.textContent = "BINGO CONFIRMED ✓";
-    alert("BINGO CONFIRMED! You are the winner of this match.");
+    const winnerId = String(result.winner?.telegramId || "");
+    const currentPlayerId = String(tg.initDataUnsafe?.user?.id || "");
+    if (winnerId && winnerId === currentPlayerId) {
+      button.textContent = "BINGO CONFIRMED ✓";
+      alert("BINGO CONFIRMED! You are the winner of this match.");
+    } else {
+      button.textContent = "MATCH COMPLETED";
+      alert("The server resolved the tie-break. Another player was selected as the winner.");
+    }
 
     await refreshGameRoom();
 
