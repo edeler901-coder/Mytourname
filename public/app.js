@@ -1556,7 +1556,9 @@ async function refreshGameRoom() {
     const selection = result.selection;
     const card = result.card;
 
-    document.getElementById("gameId").textContent = "#" + match.matchId;
+    const displayMatchNumber = match.matchNumber || match.groupNumber;
+    document.getElementById("gameId").textContent =
+      displayMatchNumber ? "#" + String(displayMatchNumber) : "—";
     document.getElementById("gamePlayers").textContent = match.playerCount;
     document.getElementById("callsCount").textContent = (match.drawnNumbers || []).length;
     document.getElementById("gameWatching").textContent =
