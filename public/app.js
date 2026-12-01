@@ -1082,165 +1082,83 @@ function updateMyMatchCountdowns() {
 }
 
 function renderMyMatches() {
-  const activeMatches = myMatchesData.filter(match =>
-    !["completed", "cancelled"].includes(String(match.status || "").toLowerCase())
-  );
-  const pastMatches = myMatchesData.filter(match =>
-    ["completed", "cancelled"].includes(String(match.status || "").toLowerCase())
-  );
-  const grouped = new Map();
-
-  activeMatches.forEach((match, index) => {
-    const label = match.roundLabel || match.stage || "Tournament Matches";
-    if (!grouped.has(label)) grouped.set(label, []);
-    grouped.get(label).push({ match, index });
-  });
-
-  const renderMatchCard = ({ match, index }) => {
-    const rawStatus = String(match.status || "scheduled").toLowerCase();
-    const statusText = match.notificationStatus === "notified"
-      ? "Notified"
-      : rawStatus === "board_selection" ? "Board Selection"
-      : rawStatus === "in_progress" ? "Live"
-      : rawStatus === "completed" ? "Completed"
-      : rawStatus.replaceAll("_", " ").replace(/\b\w/g, letter => letter.toUpperCase());
-    const scheduledTime = match.scheduledAt
-      ? new Date(Number(match.scheduledAt)).toLocaleString("en-US", {
-          timeZone: "Africa/Addis_Ababa",
-          month: "short",
-          day: "numeric",
-          hour: "2-digit",
-          minute: "2-digit",
-          hour12: true
-        })
-      : "Schedule pending";
-    const playerRecords = (match.players || match.participants || []).map(player =>
-      typeof player === "string"
-        ? { name: player, id: "" }
-        : {
-            name: player.displayName || player.name || player.username || "Player",
-            id: String(player.id || player.playerId || player.telegramId || "")
-          }
-    );
-    const players = playerRecords.map(player => player.name);
-    const isPast = ["completed", "cancelled"].includes(rawStatus);
-    const isMyMatch = Boolean(match.isMyMatch || match.isAssignedToMe || match.boardNumber);
-    const countdown = isPast ? statusText : formatMatchCountdown(match);
-    const winnerRecord = match.winner && typeof match.winner === "object" ? match.winner : null;
-    const winner = winnerRecord
-      ? (winnerRecord.displayName || winnerRecord.name || winnerRecord.username || "")
-      : String(match.winner || "");
-    const winnerId = winnerRecord
-      ? String(winnerRecord.id || winnerRecord.playerId || winnerRecord.telegramId || "")
-      : "";
-    const normalizePlayerName = value => String(value || "").trim().replace(/^@/, "").toLowerCase();
-    const winnerPlayer = playerRecords.find(player =>
-      (winnerId && player.id && winnerId === player.id) ||
-      (winner && normalizePlayerName(player.name) === normalizePlayerName(winner))
-    );
-    const headToHead = playerRecords.length === 2
-      ? `<div class="match-screen-head-to-head">
-          <span class="match-screen-opponent ${winnerPlayer ? (winnerPlayer === playerRecords[0] ? "is-winner" : "is-loser") : ""}">${escapeMatchText(playerRecords[0].name)}</span>
-          <strong>VS</strong>
-          <span class="match-screen-opponent ${winnerPlayer ? (winnerPlayer === playerRecords[1] ? "is-winner" : "is-loser") : ""}">${escapeMatchText(playerRecords[1].name)}</span>
-        </div>`
-      : `<div class="match-screen-player-list">
-          ${players.length
-            ? players.map(name => `<span><i></i>${escapeMatchText(name)}</span>`).join("")
-            : '<small class="match-screen-empty">Player names will appear here.</small>'}
-        </div>`;
-    return `
-      <article class="match-screen-card ${isMyMatch ? "match-screen-highlight" : ""} ${isPast ? "match-screen-past" : ""} ${rawStatus === "in_progress" ? "match-live-card" : ""}">
-        <button type="button" class="match-screen-toggle" aria-expanded="false">
-          <span class="match-screen-mainline">
-            <strong>Match #${escapeMatchText(match.matchNumber || match.matchId || index + 1)}</strong>
-            <span class="match-screen-time">
-              <span class="match-screen-clock" aria-hidden="true">◷</span>
-              <span>${escapeMatchText(scheduledTime)}</span>
-              <b ${isPast ? "" : `data-my-match-countdown data-match-index="${index}"`}>${escapeMatchText(countdown)}</b>
-            </span>
-          </span>
-          <span class="match-screen-meta">
-            ${isMyMatch ? '<span class="match-screen-star">★</span>' : ""}
-            <span class="match-screen-status ${rawStatus === "completed" ? "is-completed" : rawStatus === "in_progress" ? "is-live" : "is-scheduled"}">${escapeMatchText(statusText)}</span>
-            <span class="match-screen-player-count">${players.length || match.playerCount || 0}P</span>
-            <span class="match-screen-chevron" aria-hidden="true">⌄</span>
-          </span>
-        </button>
-        <div class="match-screen-details" hidden>
-          ${headToHead}
-          ${winner ? `<p class="match-screen-winner">Winner: ${escapeMatchText(winner)}</p>` : ""}
-          ${rawStatus === "board_selection"
-            ? '<button type="button" class="my-match-play-button" data-play-assigned-match>PLAY — SELECT BOARD</button>'
-            : rawStatus === "in_progress"
-              ? '<button type="button" class="my-match-play-button" data-play-assigned-match>OPEN LIVE MATCH</button>'
-              : ""}
-          ${match.boardNumber ? `<p class="match-screen-board">Your board: #${escapeMatchText(match.boardNumber)}</p>` : ""}
-        </div>
-      </article>
-    `;
-  };
-
-  const activeSections = Array.from(grouped.entries()).map(([label, entries]) => `
-    <section class="match-screen-round">
-      <header class="match-screen-round-header">
-        <div><strong>${escapeMatchText(label)}</strong><small>${escapeMatchText(entries[0]?.match?.tournamentDate || "")}</small></div>
-        <span>${entries.filter(item => String(item.match.status || "").toLowerCase() === "completed").length}/${entries.length}</span>
-        <span class="match-screen-round-chevron">⌃</span>
-      </header>
-      <div class="match-screen-round-matches">${entries.map(renderMatchCard).join("")}</div>
-    </section>
-  `).join("");
-
-  const pastCards = pastMatches.map((match, index) => renderMatchCard({match,index})).join("");
+  const match = myMatchesData[0] || null;
+  const status = String(match?.status || "scheduled").toLowerCase();
+  const isCompleted = ["completed", "cancelled"].includes(status);
+  const canEnter = ["board_selection", "in_progress"].includes(status);
+  const roundLabel = match?.roundLabel || "Your tournament fixture";
+  const matchNumber = match?.matchNumber || match?.groupNumber;
+  const scheduledTime = match?.scheduledAt
+    ? new Date(Number(match.scheduledAt)).toLocaleString("en-US", {
+        timeZone: "Africa/Addis_Ababa",
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true
+      })
+    : "Schedule pending";
+  const statusLabel = status === "board_selection" ? "BOARD SELECTION OPEN"
+    : status === "in_progress" ? "LIVE NOW"
+    : status === "completed" ? "COMPLETED"
+    : status === "cancelled" ? "CANCELLED"
+    : "UPCOMING";
+  const winnerName = match?.winner?.displayName || "";
+  const nextRound = (() => {
+    const key = String(match?.stage || "").toLowerCase();
+    if (key === "preliminary") return "ROUND OF 32";
+    if (key === "round32") return "ROUND OF 16";
+    if (key === "round16") return "QUARTER-FINALS";
+    if (key === "quarterfinals") return "SEMI-FINALS";
+    if (key === "semifinals") return "FINAL ROUNDS";
+    return "NEXT ROUND";
+  })();
 
   tabContent.innerHTML = `
-    <div class="match-screen-heading">
-      <h2>⚔️ Matches</h2>
-      <p>Daily Tournament — ${new Date().toLocaleDateString("en-US", {timeZone:"Africa/Addis_Ababa",weekday:"long",month:"long",day:"numeric"})}</p>
-    </div>
-    <div class="match-screen-tabs" role="tablist">
-      <button type="button" class="active" data-match-view="active">Active Matches</button>
-      <button type="button" data-match-view="past">Past Matches</button>
-    </div>
-    <div class="match-screen-view" data-match-panel="active">
-      ${activeSections || '<p class="my-match-empty">No active matches are available.</p>'}
-    </div>
-    <div class="match-screen-view" data-match-panel="past" hidden>
-      <div class="match-screen-past-list">${pastCards || '<p class="my-match-empty">No past matches yet.</p>'}</div>
-    </div>
+    <section class="my-matches-simple">
+      <div class="my-matches-simple-heading">
+        <h2>MY MATCHES</h2>
+        <button type="button" id="refreshMyMatches" aria-label="Refresh matches">↻</button>
+      </div>
+      ${match ? `
+        <article class="my-matches-simple-card">
+          <div class="my-matches-simple-top">
+            <span>${escapeMatchText(roundLabel)}</span>
+            <b class="my-matches-simple-status ${isCompleted ? "is-done" : canEnter ? "is-live" : ""}">${statusLabel}</b>
+          </div>
+          <h3>${matchNumber ? "Match #" + escapeMatchText(matchNumber) : escapeMatchText(roundLabel)}</h3>
+          <p class="my-matches-simple-time">${escapeMatchText(scheduledTime)}</p>
+          <div class="my-matches-simple-count-label">${status === "board_selection" ? "BOARD SELECTION CLOSES IN" : status === "in_progress" ? "MATCH STATUS" : isCompleted ? "MATCH RESULT" : "MATCH STARTS IN"}</div>
+          <div class="my-matches-simple-count" data-my-match-countdown data-match-index="0">${escapeMatchText(formatMatchCountdown(match))}</div>
+          ${match.boardNumber ? `<p class="my-matches-simple-board">Your board: #${escapeMatchText(match.boardNumber)}</p>` : ""}
+          ${winnerName ? `<p class="my-matches-simple-winner">Winner: ${escapeMatchText(winnerName)}</p>` : ""}
+          ${canEnter ? '<button type="button" class="my-matches-simple-action" data-play-assigned-match>VIEW MATCH</button>' : ""}
+          ${status === "scheduled" ? '<p class="my-matches-simple-note">Your match will open automatically when its scheduled time arrives.</p>' : ""}
+        </article>
+        ${!isCompleted && status !== "cancelled" ? `
+          <div class="my-matches-simple-next">
+            <span class="my-matches-simple-lock">🔒</span>
+            <div><strong>${nextRound}</strong><small>Unlocks when you qualify from this match.</small></div>
+          </div>
+        ` : ""}
+      ` : `
+        <div class="my-matches-simple-empty">
+          <strong>NO MATCH ASSIGNED YET</strong>
+          <p>Your fixture will appear here after tournament assignments are ready.</p>
+        </div>
+      `}
+    </section>
   `;
 
-  tabContent.querySelectorAll("[data-match-view]").forEach(button => {
-    button.addEventListener("click", () => {
-      const view = button.dataset.matchView;
-      tabContent.querySelectorAll("[data-match-view]").forEach(item =>
-        item.classList.toggle("active", item === button)
-      );
-      tabContent.querySelectorAll("[data-match-panel]").forEach(panel =>
-        panel.hidden = panel.dataset.matchPanel !== view
-      );
-    });
-  });
-
-  tabContent.querySelectorAll(".match-screen-toggle").forEach(button => {
-    button.addEventListener("click", () => {
-      const card = button.closest(".match-screen-card");
-      const details = card.querySelector(".match-screen-details");
-      const expanded = button.getAttribute("aria-expanded") === "true";
-      button.setAttribute("aria-expanded", String(!expanded));
-      details.hidden = expanded;
-      card.classList.toggle("expanded", !expanded);
-    });
-  });
-
+  const refreshButton = document.getElementById("refreshMyMatches");
+  if (refreshButton) refreshButton.addEventListener("click", () => loadMyMatch());
   tabContent.querySelectorAll("[data-play-assigned-match]").forEach(button => {
     button.addEventListener("click", () => {
       gameReturnTab = "matches";
       openGameRoom();
     });
   });
-
   updateMyMatchCountdowns();
 }
 
@@ -1284,13 +1202,6 @@ async function loadMyMatch() {
     }
   }
 
-  if (!myMatchesRefreshInterval) {
-    myMatchesRefreshInterval = setInterval(() => {
-      if (document.querySelector('.bottom-nav button[data-tab="matches"].active')) {
-        loadMyMatch();
-      }
-    }, 5000);
-  }
   if (!myMatchesCountdownInterval) {
     myMatchesCountdownInterval = setInterval(updateMyMatchCountdowns, 1000);
   }
