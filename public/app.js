@@ -1744,6 +1744,7 @@ function renderPlayerCard(playerCard, drawnNumbers, markedNumbers, canMark) {
   document.getElementById("lockedBoardNumber").textContent = "Board #" + playerCard.boardNumber;
 
   const manuallyMarked = new Set((markedNumbers || []).map(Number));
+  const called = new Set((drawnNumbers || []).map(Number));
   grid.innerHTML = "";
 
   // The real player's card reflects only the numbers they manually marked.
@@ -1762,7 +1763,7 @@ function renderPlayerCard(playerCard, drawnNumbers, markedNumbers, canMark) {
         cell.dataset.number = String(number);
         cell.dataset.marked = manuallyMarked.has(number) ? "true" : "false";
         if (manuallyMarked.has(number)) cell.classList.add("marked");
-        cell.disabled = !canMark;
+        cell.disabled = !canMark || !called.has(number);
         cell.setAttribute("aria-pressed", manuallyMarked.has(number) ? "true" : "false");
       }
       grid.appendChild(cell);
