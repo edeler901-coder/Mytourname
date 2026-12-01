@@ -222,6 +222,23 @@ async function processScheduledMatches() {
           initializedMatches.add(matchKey);
         }
 
+        // Read the current status before attempting to open board selection.
+        // Completed matches must never receive another board-selection transaction.
+        let state = await getMatchState(
+          tournamentDate,
+          group.matchId
+        );
+
+        if (!state) {
+          console.error(matchLabel + ": match record missing.");
+          continue;
+        }
+
+        if (state.status === "completed") {
+          await syncMatchStats(tournamentDate, group.matchId);
+          continue;
+        }
+
         const scheduledTime = new Date(
           group.scheduledAt
         ).getTime();
@@ -237,25 +254,28 @@ async function processScheduledMatches() {
           continue;
         }
 
-        // Every match opens independently at its own scheduled time.
-        // Open the 100-second board selection window.
-        const opened = await openBoardSelection(
-          tournamentDate,
-          group.matchId
-        );
-
-        let state = await getMatchState(
-          tournamentDate,
-          group.matchId
-        );
-
-        if (!state) {
-          console.error(matchLabel + ": match record missing after open attempt.");
-          continue;
-        }
+        // Only a genuinely scheduled match may open board selection.
+        // Board-selection and in-progress matches continue from their existing state.
+        let opened = false;
         if (state.status === "scheduled") {
-          console.error(matchLabel + ": board selection did not open. scheduledAt=" + state.scheduledAt + ", serverTime=" + new Date().toISOString() + ", openCommitted=" + opened);
-          continue;
+          opened = await openBoardSelection(
+            tournamentDate,
+            group.matchId
+          );
+
+          state = await getMatchState(
+            tournamentDate,
+            group.matchId
+          );
+
+          if (!state) {
+            console.error(matchLabel + ": match record missing after open attempt.");
+            continue;
+          }
+          if (state.status === "scheduled") {
+            console.error(matchLabel + ": board selection did not open. scheduledAt=" + state.scheduledAt + ", serverTime=" + new Date().toISOString() + ", openCommitted=" + opened);
+            continue;
+          }
         }
 
         if (state.status === "board_selection") {
