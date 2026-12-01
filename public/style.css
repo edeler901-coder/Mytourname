@@ -3477,14 +3477,14 @@ body {
 }
 
 
-/* BOARD SELECTION — XO BINGO REFERENCE DESIGN; preserve existing bottom navigation */
+/* BOARD SELECTION — full-screen room; bottom navigation stays hidden */
 .app.game-active:has(#selectionScreen:not([hidden])) {
-  padding: 8px 5px 92px;
+  padding: 8px 5px 28px;
   background: #0d101d;
 }
 .app.game-active:has(#selectionScreen:not([hidden])) .game-info-bar { display:none !important; }
 .app.game-active:has(#selectionScreen:not([hidden])) .bottom-nav {
-  display: grid !important;
+  display: none !important;
 }
 .app.game-active #selectionScreen {
   display: block;
