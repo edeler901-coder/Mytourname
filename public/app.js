@@ -1627,8 +1627,10 @@ function renderBoardChoices(selection, match, playerCard) {
   const selectedNumber = Number(selection.selectedBoardNumber) || null;
   const card = playerCard && playerCard.card ? playerCard.card : null;
 
+  const displayMatchNumber =
+    match && (match.matchNumber || match.groupNumber);
   document.getElementById("selectionMatchId").textContent =
-    "#" + String(match && match.matchId || "—");
+    displayMatchNumber ? "#" + String(displayMatchNumber) : "—";
   document.getElementById("selectionBoardNumber").textContent =
     selectedNumber ? "#" + selectedNumber : "—";
   document.getElementById("selectionAvailableCount").textContent =
