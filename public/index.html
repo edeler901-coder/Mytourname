@@ -112,18 +112,19 @@
     <!-- BINGO CHAMPIONS GAME ROOM -->
 <section id="gameRoom" class="game-room" hidden>
 
-  <div class="game-room-header">
-    <div class="game-room-brand">BINGO CHAMPIONS</div>
-    <div class="game-info-bar">
-      <div>GAME ID<strong id="gameId">—</strong></div>
-      <div>PLAYERS<strong id="gamePlayers">0</strong></div>
-      <div>CALLS<strong id="callsCount">0</strong></div>
-      <div>TIME<strong id="gameCountdown">—</strong></div>
-      <button id="soundBtn" type="button" aria-label="Sound">🔊</button>
-    </div>
+  <!-- PLAYER GAME ROOM: live-game design -->
+  <div class="game-info-bar">
+    <div><span>Match</span><strong id="gameId">—</strong></div>
+    <div><span>Players</span><strong id="gamePlayers">0</strong></div>
+    <div><span>Countdown</span><strong id="gameCountdown">—</strong></div>
+    <div><span>Call</span><strong id="callsCount">0</strong></div>
+    <div><span>Watching</span><strong>👁 <b id="gameWatching">0</b></strong></div>
+    <button id="soundBtn" type="button" aria-label="Sound" aria-pressed="true">
+      <span>Sound</span><strong id="soundIcon">🔊</strong>
+    </button>
   </div>
 
-  <!-- WAITING / BOARD SELECTION -->
+  <!-- WAITING / BOARD SELECTION (to be redesigned separately) -->
   <div id="selectionScreen" hidden>
     <h2>CHOOSE YOUR BINGO BOARD</h2>
     <p id="selectionMessage">Board selection opens at your match time.</p>
@@ -133,40 +134,46 @@
 
   <!-- LIVE GAME -->
   <div id="liveGameScreen" hidden>
-
-    <div class="current-call-panel">
-      <span>CURRENT CALL</span>
-      <strong id="latestCall">—</strong>
-    </div>
-
-    <div class="game-layout">
-
-      <div class="called-board">
+    <div class="live-game-layout">
+      <section class="called-board">
         <div class="bingo-letters">
-          <span>B</span><span>I</span><span>N</span>
-          <span>G</span><span>O</span>
+          <span>B</span><span>I</span><span>N</span><span>G</span><span>O</span>
         </div>
         <div id="calledNumbersBoard" class="called-numbers-board"></div>
-      </div>
+      </section>
 
-      <div class="player-card-area">
-        <h3>YOUR BOARD <span id="playerBoardNumber">—</span></h3>
-        <div class="bingo-letters player-letters">
-          <span>B</span><span>I</span><span>N</span>
-          <span>G</span><span>O</span>
+      <section class="game-main">
+        <div class="countdown-box">
+          <strong>Count Down</strong>
+          <b id="gameCountdownLabel">Started</b>
         </div>
-        <div id="playerCardGrid" class="player-card-grid"></div>
-      </div>
-
+        <div class="locked-board-label">
+          <span>🔒</span>
+          <strong id="lockedBoardNumber">Board —</strong>
+          <span>▾</span>
+        </div>
+        <div class="current-call-panel">
+          <span>Current Call</span>
+          <strong id="latestCall">—</strong>
+        </div>
+        <div class="recent-calls-panel">
+          <div id="recentCalls" class="recent-calls"></div>
+        </div>
+        <section class="player-card-area">
+          <div class="bingo-letters player-letters">
+            <span>B</span><span>I</span><span>N</span><span>G</span><span>O</span>
+          </div>
+          <div id="playerCardGrid" class="player-card-grid"></div>
+          <p class="player-board-caption">Board number <strong id="playerBoardNumber">—</strong></p>
+        </section>
+      </section>
     </div>
 
     <button id="bingoBtn" type="button">BINGO!</button>
-
     <div class="game-controls">
-      <button id="refreshGameBtn" type="button">REFRESH</button>
-      <button id="leaveGameBtn" type="button">LEAVE</button>
+      <button id="refreshGameBtn" type="button">↻ Refresh</button>
+      <button id="leaveGameBtn" type="button">← Back</button>
     </div>
-
   </div>
 
 </section>
