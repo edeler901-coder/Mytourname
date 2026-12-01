@@ -1565,7 +1565,7 @@ async function refreshGameRoom() {
             name: match.winner.displayName || match.winner.name || "Winner",
             boardNumber: match.winner.boardNumber,
             card: match.winner.card
-          }, match.drawnNumbers || [], Boolean(match.winner.isYou));
+          }, match.drawnNumbers || [], String(match.winner.telegramId || "") === String(tg?.initDataUnsafe?.user?.id || ""));
         }
         clearInterval(gameRoomPoll);
       }
