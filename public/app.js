@@ -299,7 +299,7 @@ setInterval(loadDailyWinners, 60000);
 // ===================================
 
 const homeSections = document.querySelectorAll(
-  ".welcome-wallet-row, .tournament-card, .stats, #dailyWinnersSection"
+  ".welcome-wallet-row, .tournament-card, .stats"
 );
 
 const sharedHeader = document.querySelector(".header");
@@ -333,6 +333,11 @@ function showTab(tab) {
     section.style.display = tab === "home" ? "" : "none";
   });
 
+  const dailyWinnersSection = document.getElementById("dailyWinnersSection");
+  if (dailyWinnersSection) {
+    dailyWinnersSection.style.display = tab === "history" ? "block" : "none";
+  }
+
   if (sharedHeader) {
     sharedHeader.style.display =
       tab === "home" || tab === "info" ? "" : "none";
@@ -345,7 +350,10 @@ function showTab(tab) {
   } else if (tab === "matches") {
   loadMyMatch();
 } else if (tab === "history") {
-    loadPlayerHistory();
+    loadPlayerHistory().then(() => {
+      const winnersSection = document.getElementById("dailyWinnersSection");
+      if (winnersSection) tabContent.prepend(winnersSection);
+    });
   } else if (tab === "info") {
     tabContent.innerHTML = `
       <h2>TOURNAMENT INFO</h2>
