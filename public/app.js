@@ -357,10 +357,21 @@ function showTab(tab) {
   } else if (tab === "matches") {
   loadMyMatch();
 } else if (tab === "history") {
-    loadPlayerHistory().then(() => {
-      const winnersSection = document.getElementById("dailyWinnersSection");
-      if (winnersSection) tabContent.prepend(winnersSection);
-    });
+    const winnersSection = document.getElementById("dailyWinnersSection");
+    tabContent.innerHTML = `
+      <div class="history-brand">
+        <div class="logo">🏆</div>
+        <div class="header-brand">
+          <h1><span class="brand-bingo">BINGO</span><span class="brand-champions">CHAMPIONS</span></h1>
+        </div>
+      </div>
+      <h2 class="history-page-title">DAILY WINNERS</h2>
+    `;
+    if (winnersSection) {
+      tabContent.appendChild(winnersSection);
+      winnersSection.style.display = "block";
+    }
+    loadDailyWinners();
   } else if (tab === "info") {
     tabContent.innerHTML = `
       <h2>TOURNAMENT INFO</h2>
