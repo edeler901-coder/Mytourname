@@ -453,7 +453,7 @@ async function showBrackets() {
     const myNameStyle = "color:#ffe08a;font-weight:800;background:rgba(255,210,90,.14);padding:4px 9px;border:1px solid rgba(255,210,90,.45);border-radius:8px;display:inline-block;";
 
     const groupRows = data.groups && data.groups.length
-      ? data.groups.filter(group => String(group.status || "").toLowerCase() !== "completed").map(group => {
+      ? data.groups.map(group => {
           const isMyGroup = Boolean(myMatchId && group.matchId === myMatchId);
           const players = (group.players || []).map(player => {
             const isMe = isMyPlayerName(player.name);
@@ -724,7 +724,7 @@ async function showBrackets() {
         ? renderCollapsibleRound("PRELIMINARY ROUND", "COMPLETED MATCHES", preliminaryPastCards, "past-preliminary")
         : "",
       ...pastStageSections
-    ].filter(Boolean).join("") || '<p class="group-empty">Completed matches will appear here.</p>';
+    ].filter(Boolean).join("") || '<p class="group-empty">Completed rounds will appear here.</p>';
 
     tabContent.innerHTML = `
       <h2>TOURNAMENT BRACKETS</h2>
