@@ -39,9 +39,9 @@ async function getPlayerDisplayName(player) {
       profile.firstName || profile.first_name || player.firstName || player.first_name || "Player"
     ).trim();
 
-    const phoneNumber = String(profile.phoneNumber || "").replace(/\\D/g, "");
+    const phoneNumber = String(profile.phoneNumber || "").replace(/\D/g, "");
     if (profile.phoneVerified === true && phoneNumber.length >= 4) {
-      const baseName = registeredName.replace(/\\s+\\d{4}$/, "").trim();
+      const baseName = registeredName.replace(/\s+\d{4}$/, "").trim();
       return baseName + " " + phoneNumber.slice(-4);
     }
     return registeredName;
