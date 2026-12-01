@@ -3398,7 +3398,7 @@ body {
   width:100%;
   display:flex;
   align-items:center;
-  justify-content:space-around;
+  justify-content:center;
   gap:4px;
 }
 .app.game-active .recent-call {
@@ -3411,11 +3411,11 @@ body {
   font-size:clamp(10px,3vw,17px);
   font-weight:900;
 }
-.app.game-active .recent-b {background:#3296ca}
-.app.game-active .recent-i {background:#f3a000}
-.app.game-active .recent-n {background:#8749a9}
+.app.game-active .recent-b {background:#f3a000}
+.app.game-active .recent-i {background:#49c72e}
+.app.game-active .recent-n {background:#3296ca}
 .app.game-active .recent-g {background:#e84452}
-.app.game-active .recent-o {background:#49c72e}
+.app.game-active .recent-o {background:#8749a9}
 .app.game-active .player-card-area { padding:11px 9px 15px; }
 .app.game-active .player-letters { gap:5px; margin-bottom:9px; }
 .app.game-active .player-letters span { font-size:clamp(16px,4.7vw,28px); }
@@ -3696,7 +3696,7 @@ body {
   width:100%;
   display:flex;
   align-items:center;
-  justify-content:space-around;
+  justify-content:center;
   gap:4px;
 }
 #tabContent .spectator-recent-calls-panel .recent-call {
@@ -3709,8 +3709,8 @@ body {
   font-size:clamp(10px,3vw,17px);
   font-weight:900;
 }
-#tabContent .spectator-recent-calls-panel .recent-b {background:#3296ca}
-#tabContent .spectator-recent-calls-panel .recent-i {background:#f3a000}
-#tabContent .spectator-recent-calls-panel .recent-n {background:#8749a9}
+#tabContent .spectator-recent-calls-panel .recent-b {background:#f3a000}
+#tabContent .spectator-recent-calls-panel .recent-i {background:#49c72e}
+#tabContent .spectator-recent-calls-panel .recent-n {background:#3296ca}
 #tabContent .spectator-recent-calls-panel .recent-g {background:#e84452}
-#tabContent .spectator-recent-calls-panel .recent-o {background:#49c72e}
+#tabContent .spectator-recent-calls-panel .recent-o {background:#8749a9}
