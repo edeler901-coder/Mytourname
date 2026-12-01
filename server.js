@@ -245,23 +245,20 @@ app.get("/api/tournament/brackets", async (req, res) => {
       ).once("value");
       const match = matchSnapshot.val() || {};
       const players = await Promise.all((entry.players || []).map(async player => {
-        let savedName = player.displayName || player.username || null;
-
-        // Older group records may not contain a display name. Resolve it
-        // from the player's account using the Telegram ID.
-        if (!savedName && player.telegramId && !player.isSimulator) {
+        let savedName = null;
+        if (player.telegramId && !player.isSimulator) {
           try {
             const profileSnapshot = await db.ref(
               "players/" + String(player.telegramId)
             ).once("value");
             const profile = profileSnapshot.val() || {};
-            savedName = profile.username
-              ? "@" + String(profile.username).replace(/^@/, "")
-              : profile.firstName || profile.first_name || profile.displayName || null;
+            savedName = profile.displayName || profile.username && "@" + String(profile.username).replace(/^@/, "") ||
+              profile.firstName || profile.first_name || null;
           } catch (profileError) {
             console.error("Bracket player-name lookup failed:", profileError);
           }
         }
+        if (!savedName) savedName = player.displayName || player.username || null;
 
         return {
           name: savedName || (player.isSimulator ? "Simulator" : "Player"),
@@ -373,8 +370,13 @@ app.get("/api/tournament/matches/:matchId/live", async (req, res) => {
           card = boardData?.card || null;
         }
 
+        let profileDisplayName = null;
+        if (player.isSimulator !== true && telegramId) {
+          const profileSnapshot = await db.ref("players/" + telegramId + "/displayName").once("value");
+          profileDisplayName = profileSnapshot.val();
+        }
         return {
-          name: player.displayName ||
+          name: profileDisplayName || player.displayName ||
             (player.username ? "@" + String(player.username).replace(/^@/, "") : null) ||
             player.firstName ||
             (player.isSimulator ? "Simulator" : "Player"),
