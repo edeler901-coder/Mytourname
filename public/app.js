@@ -140,6 +140,77 @@ async function loadTournamentStats() {
   }
 }
 
+
+ 
+// Public daily winners archive shown on the Home page.
+async function loadDailyWinners() {
+  const container = document.getElementById("dailyWinnersList");
+  if (!container) return;
+
+  const safeText = value => String(value == null ? "" : value).replace(/[&<>"']/g, char => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
+  })[char]);
+
+  const formatAmount = value => Number(value || 0).toLocaleString("en-US", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2
+  }) + " BR";
+
+  const formatDate = value => {
+    const date = new Date(String(value) + "T12:00:00+03:00");
+    return new Intl.DateTimeFormat("en-US", {
+      timeZone: "Africa/Addis_Ababa",
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+      year: "numeric"
+    }).format(date).toUpperCase();
+  };
+
+  try {
+    const response = await fetch(`${API_URL}/api/tournament/daily-winners`);
+    const data = await response.json();
+    if (!response.ok || !data.success) {
+      throw new Error(data.error || "Daily winners unavailable.");
+    }
+
+    if (!Array.isArray(data.winners) || data.winners.length === 0) {
+      container.innerHTML = `
+        <div class="winners-empty">
+          <div class="winners-empty-icon">👑</div>
+          <strong>THE FIRST CHAMPIONS ARE COMING</strong>
+          <span>Completed tournament winners will appear here every day.</span>
+        </div>`;
+      return;
+    }
+
+    const medals = { 1: "🥇", 2: "🥈", 3: "🥉", 4: "🏅" };
+    container.innerHTML = data.winners.map(day => `
+      <article class="daily-winner-day">
+        <div class="daily-winner-date">
+          <span class="date-crown">✦</span>
+          <div>
+            <strong>${safeText(formatDate(day.tournamentDate))}</strong>
+            <small>OFFICIAL DAILY RESULTS</small>
+          </div>
+          <span class="date-check">✓ VERIFIED</span>
+        </div>
+        <div class="daily-winner-podium">
+          ${(day.places || []).map(player => `
+            <div class="daily-winner-place place-${Number(player.place)}">
+              <span class="winner-medal">${medals[player.place] || "🏅"}</span>
+              <span class="winner-rank">${Number(player.place) === 1 ? "1ST PLACE" : Number(player.place) === 2 ? "2ND PLACE" : Number(player.place) === 3 ? "3RD PLACE" : "4TH PLACE"}</span>
+              <strong class="winner-player-name">${safeText(player.name)}</strong>
+              <span class="winner-prize">${formatAmount(player.amount)}</span>
+            </div>`).join("")}
+        </div>
+      </article>`).join("");
+  } catch (error) {
+    console.error("Daily winners error:", error);
+    container.innerHTML = '<div class="winners-empty"><strong>WINNERS COULD NOT LOAD</strong><span>Please try again shortly.</span></div>';
+  }
+}
+
 // Load the authenticated player's live wallet balance
 async function loadPlayerBalance() {
   if (!tg || !tg.initData) {
@@ -220,13 +291,15 @@ async function registerTournament() {
 // Start application
 loadTournament();
 loadPlayerBalance();
+loadDailyWinners();
 setInterval(loadTournamentStats, 15000);
+setInterval(loadDailyWinners, 60000);
 // ===================================
 // BINGO CHAMPIONS - BOTTOM NAVIGATION
 // ===================================
 
 const homeSections = document.querySelectorAll(
-  ".welcome-wallet-row, .tournament-card, .stats"
+  ".welcome-wallet-row, .tournament-card, .stats, #dailyWinnersSection"
 );
 
 const sharedHeader = document.querySelector(".header");
