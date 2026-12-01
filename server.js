@@ -227,22 +227,82 @@ app.get("/api/tournament/brackets", async (req, res) => {
       });
     }
 
+    // Read all match states together instead of issuing one Firebase read per match.
+    const matchesSnapshot = await db.ref(
+      "tournaments/" + tournamentDate + "/matches"
+    ).once("value");
+    const matchesById = matchesSnapshot.val() || {};
+
+    // Resolve each player's display name once per request, even if they appear
+    // in more than one bracket entry. Bracket reads must never mutate accounts.
+    const displayNameCache = new Map();
+    async function getBracketPlayerName(player) {
+      if (!player) return "Player";
+      const playerId = String(
+        player.telegramId || player.playerId || player.id || ""
+      );
+
+      if (!playerId) {
+        return String(
+          player.displayName || player.firstName || player.first_name || "Player"
+        );
+      }
+
+      if (!displayNameCache.has(playerId)) {
+        const lookup = (async () => {
+          if (player.isSimulator === true) {
+            const accountSnapshot = await db.ref(
+              "simulators/" + playerId
+            ).once("value");
+            const account = accountSnapshot.val() || {};
+            const number = Number(account.simulatorNumber);
+            const baseName = String(
+              account.displayName || account.username ||
+              player.displayName || player.username || "Simulator"
+            ).trim();
+            return Number.isInteger(number) && number >= 1000 && number <= 9999
+              ? baseName + " " + String(number).padStart(4, "0")
+              : baseName;
+          }
+
+          const profileSnapshot = await db.ref(
+            "players/" + playerId
+          ).once("value");
+          const profile = profileSnapshot.val() || {};
+          const registeredName = String(
+            profile.displayName || player.displayName ||
+            (profile.username ? "@" + String(profile.username).replace(/^@/, "") : null) ||
+            (player.username ? "@" + String(player.username).replace(/^@/, "") : null) ||
+            profile.firstName || profile.first_name ||
+            player.firstName || player.first_name || "Player"
+          ).trim();
+          const phoneNumber = String(profile.phoneNumber || "").replace(/\D/g, "");
+          if (profile.phoneVerified === true && phoneNumber.length >= 4) {
+            return registeredName.replace(/\s+\d{4}$/, "").trim() +
+              " " + phoneNumber.slice(-4);
+          }
+          return registeredName;
+        })();
+        displayNameCache.set(playerId, lookup);
+      }
+
+      return displayNameCache.get(playerId);
+    }
+
     async function summarize(entry, defaultLabel) {
-      const matchSnapshot = await db.ref(
-        "tournaments/" + tournamentDate + "/matches/" + entry.matchId
-      ).once("value");
-      const match = matchSnapshot.val() || {};
-      const players = await Promise.all((entry.players || []).map(async player => ({
-        name: await getPlayerDisplayName(player),
+      const match = matchesById[entry.matchId] || {};
+      const entryPlayers = entry.players || [];
+      const players = await Promise.all(entryPlayers.map(async player => ({
+        name: await getBracketPlayerName(player),
         isSimulator: player.isSimulator === true
       })));
       const winnerId = match.winner
         ? String(match.winner.telegramId)
         : null;
-      const winnerPlayer = winnerId
-        ? (entry.players || []).find(player =>
-            String(player.telegramId) === winnerId)
-        : null;
+      const winnerIndex = winnerId
+        ? entryPlayers.findIndex(player =>
+            String(player.telegramId || player.playerId || player.id || "") === winnerId)
+        : -1;
 
       return {
         matchId: entry.matchId,
@@ -251,9 +311,9 @@ app.get("/api/tournament/brackets", async (req, res) => {
         scheduledAt: entry.scheduledAt || null,
         status: match.status || entry.status || "scheduled",
         players,
-        winner: winnerPlayer
-          ? (players[(entry.players || []).indexOf(winnerPlayer)] || {}).name ||
-            (winnerPlayer.isSimulator ? "Simulator" : "Player")
+        winner: winnerIndex >= 0
+          ? (players[winnerIndex] || {}).name ||
+            (entryPlayers[winnerIndex].isSimulator ? "Simulator" : "Player")
           : null
       };
     }
@@ -307,7 +367,6 @@ app.get("/api/tournament/brackets", async (req, res) => {
   }
 });
 
-// Public, read-only live match state, including every player's permanent board.
 app.get("/api/tournament/matches/:matchId/live", async (req, res) => {
   try {
     const matchId = String(req.params.matchId || "");
