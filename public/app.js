@@ -1776,7 +1776,7 @@ function renderPlayerCard(playerCard, drawnNumbers, markedNumbers, canMark) {
         cell.dataset.number = String(number);
         cell.dataset.marked = manuallyMarked.has(number) ? "true" : "false";
         if (manuallyMarked.has(number)) cell.classList.add("marked");
-        cell.disabled = !canMark || !called.has(number);
+        cell.disabled = !canMark;
         cell.setAttribute("aria-pressed", manuallyMarked.has(number) ? "true" : "false");
       }
       grid.appendChild(cell);
