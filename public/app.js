@@ -319,6 +319,90 @@ tabContent.style.display = "none";
 
 document.querySelector(".app").appendChild(tabContent);
 
+
+async function loadProfile() {
+  if (!tg || !tg.initData) {
+    tabContent.innerHTML = '<h2>MY PROFILE</h2><p class="profile-message">Open Bingo Champions through Telegram to view your profile.</p>';
+    return;
+  }
+
+  tabContent.innerHTML = '<h2>MY PROFILE</h2><p class="profile-message">Loading your profile...</p>';
+  try {
+    const response = await fetch(`${API_URL}/api/player/profile`, {
+      headers: { "X-Telegram-Init-Data": tg.initData }
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Unable to load profile.");
+
+    const esc = value => String(value == null ? "" : value).replace(/[&<>"']/g, ch => ({
+      "&":"&amp;", "<":"&lt;", ">":"&gt;", "\"":"&quot;", "'":"&#39;"
+    })[ch]);
+    const balance = Number(data.balance || 0).toLocaleString("en-US");
+    const played = Number(data.gamesPlayed || 0);
+    const won = Number(data.gamesWon || 0);
+    const canEdit = Number(data.canChangeNameAt || 0) <= Date.now();
+    const nextChange = canEdit ? "" : new Date(data.canChangeNameAt).toLocaleString();
+    tabContent.innerHTML = `
+      <div class="profile-page">
+        <div class="profile-heading"><h2>MY PROFILE</h2><p>Your Bingo Champions account</p></div>
+        <section class="profile-identity">
+          <div class="profile-avatar">👤</div>
+          <div class="profile-identity-text">
+            <strong>${esc(data.displayName)}</strong>
+            <span class="${data.phoneVerified ? "profile-verified" : "profile-unverified"}">${data.phoneVerified ? "✓ VERIFIED PLAYER" : "PLAYER ACCOUNT"}</span>
+          </div>
+        </section>
+        <section class="profile-panel">
+          <h3>ACCOUNT INFORMATION</h3>
+          <div class="profile-detail"><span>Display name</span><strong>${esc(data.displayName)}</strong></div>
+          <div class="profile-detail"><span>Phone number</span><strong>${esc(data.maskedPhone || "Not provided")}</strong></div>
+          <div class="profile-detail"><span>Telegram ID</span><strong>${esc(data.telegramId)}</strong></div>
+          <button type="button" class="profile-edit-button" id="editProfileName" ${canEdit ? "" : "disabled"}>${canEdit ? "EDIT DISPLAY NAME" : "NAME CHANGE AVAILABLE LATER"}</button>
+          ${canEdit ? "" : `<p class="profile-cooldown">You can change your name after ${esc(nextChange)}.</p>`}
+        </section>
+        <section class="profile-panel profile-wallet">
+          <h3>MY WALLET</h3>
+          <div class="profile-balance">${balance} <small>BR</small></div>
+          <p>Current available balance</p>
+        </section>
+        <section class="profile-panel">
+          <h3>MY STATISTICS</h3>
+          <div class="profile-stats">
+            <div><strong>${played}</strong><span>MATCHES PLAYED</span></div>
+            <div><strong>${won}</strong><span>MATCHES WON</span></div>
+          </div>
+        </section>
+      </div>
+    `;
+    const editButton = document.getElementById("editProfileName");
+    if (editButton) editButton.addEventListener("click", async () => {
+      const currentName = String(data.displayName || "").replace(/\s+\d{4}$/, "");
+      const newName = window.prompt("Enter a new display name (3–7 characters):", currentName);
+      if (newName === null) return;
+      try {
+        editButton.disabled = true;
+        const updateResponse = await fetch(`${API_URL}/api/player/profile/name`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Telegram-Init-Data": tg.initData
+          },
+          body: JSON.stringify({ displayName: newName })
+        });
+        const updateData = await updateResponse.json();
+        if (!updateResponse.ok) throw new Error(updateData.error || "Unable to update display name.");
+        await loadProfile();
+      } catch (error) {
+        alert(error.message);
+        editButton.disabled = false;
+      }
+    });
+  } catch (error) {
+    console.error("Profile loading error:", error);
+    tabContent.innerHTML = `<h2>MY PROFILE</h2><p class="profile-message">${String(error.message).replace(/[&<>"]/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[ch]))}</p><button type="button" class="profile-edit-button" onclick="loadProfile()">TRY AGAIN</button>`;
+  }
+}
+
 function showTab(tab) {
   if (tab !== "matches") {
     stopMyMatchesRefresh();
@@ -379,6 +463,8 @@ function showTab(tab) {
       <p>Groups: 32</p>
       <p>Tournament starts: 4:30 PM Addis Ababa time.</p>
     `;
+  } else if (tab === "profile") {
+    loadProfile();
   }
 }
 
