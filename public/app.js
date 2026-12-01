@@ -1378,11 +1378,13 @@ async function refreshSpectatorMatch() {
       }
 
       const cells = [];
+      const playerMarked = new Set((player.markedNumbers || []).map(Number));
       for (let row = 0; row < 5; row++) {
         for (const letter of letters) {
           const number = Number(card[letter]?.[row] ?? 0);
-          const marked = number === 0 || called.has(number);
-          cells.push(`<div class="spectator-bingo-cell${marked ? " is-marked" : ""}">${number === 0 ? "FREE" : number}</div>`);
+          const isCalled = number === 0 || called.has(number);
+          const isPlayerMarked = number !== 0 && playerMarked.has(number);
+          cells.push(`<div class="spectator-bingo-cell${isCalled ? " is-marked is-called" : ""}${isPlayerMarked ? " is-player-marked" : ""}">${number === 0 ? "FREE" : number}</div>`);
         }
       }
 
@@ -1491,7 +1493,7 @@ async function refreshGameRoom() {
       selectionScreen.hidden = true;
       liveScreen.hidden = false;
 
-      if (card) renderPlayerCard(card, match.drawnNumbers || []);
+      if (card) renderPlayerCard(card, match.drawnNumbers || [], card.markedNumbers || [], false);
       renderCalledNumbers(match.drawnNumbers || []);
       renderRecentCalls(match.drawnNumbers || []);
 
@@ -1517,7 +1519,7 @@ async function refreshGameRoom() {
       liveScreen.hidden = false;
 
       if (card) {
-        renderPlayerCard(card, match.drawnNumbers || []);
+        renderPlayerCard(card, match.drawnNumbers || [], card.markedNumbers || [], match.status === "in_progress");
       }
 
       renderCalledNumbers(match.drawnNumbers || []);
@@ -1733,7 +1735,7 @@ function updateSelectionCountdown(endsAt) {
 // RENDER PERMANENT PLAYER CARD
 // ===================================
 
-function renderPlayerCard(playerCard, drawnNumbers) {
+function renderPlayerCard(playerCard, drawnNumbers, markedNumbers, canMark) {
   const grid = document.getElementById("playerCardGrid");
   const card = playerCard.card;
   if (!card) return;
@@ -1741,21 +1743,27 @@ function renderPlayerCard(playerCard, drawnNumbers) {
   document.getElementById("playerBoardNumber").textContent = playerCard.boardNumber;
   document.getElementById("lockedBoardNumber").textContent = "Board #" + playerCard.boardNumber;
 
-  const called = new Set((drawnNumbers || []).map(Number));
+  const manuallyMarked = new Set((markedNumbers || []).map(Number));
   grid.innerHTML = "";
 
-  // Render row-by-row so B-I-N-G-O letters stay in their correct columns.
+  // The real player's card reflects only the numbers they manually marked.
   for (let row = 0; row < 5; row++) {
     ["B", "I", "N", "G", "O"].forEach(letter => {
       const number = Number(card[letter]?.[row] ?? 0);
-      const cell = document.createElement("div");
+      const cell = document.createElement("button");
+      cell.type = "button";
       cell.className = "player-cell";
       if (number === 0) {
         cell.textContent = "★";
         cell.classList.add("free", "marked");
+        cell.disabled = true;
       } else {
         cell.textContent = number;
-        if (called.has(number)) cell.classList.add("marked");
+        cell.dataset.number = String(number);
+        cell.dataset.marked = manuallyMarked.has(number) ? "true" : "false";
+        if (manuallyMarked.has(number)) cell.classList.add("marked");
+        cell.disabled = !canMark;
+        cell.setAttribute("aria-pressed", manuallyMarked.has(number) ? "true" : "false");
       }
       grid.appendChild(cell);
     });
@@ -1768,6 +1776,32 @@ function renderPlayerCard(playerCard, drawnNumbers) {
 
 
  
+// Players manually mark called numbers on their own board.
+document.getElementById("playerCardGrid").addEventListener("click", async event => {
+  const cell = event.target.closest(".player-cell[data-number]");
+  if (!cell || cell.disabled || !tg || !tg.initData) return;
+  const number = Number(cell.dataset.number);
+  const currentlyMarked = cell.dataset.marked === "true";
+  const nextMarked = !currentlyMarked;
+  cell.disabled = true;
+  try {
+    const response = await fetch(`${API_URL}/api/player/mark`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Telegram-Init-Data": tg.initData
+      },
+      body: JSON.stringify({ number, marked: nextMarked })
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success) throw new Error(result.error || "Could not save mark.");
+    await refreshGameRoom();
+  } catch (error) {
+    alert(error.message);
+    await refreshGameRoom();
+  }
+});
+
 // ===================================
 // GAME ROOM CONTROLS
 // ===================================
