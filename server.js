@@ -381,9 +381,6 @@ app.get("/api/tournament/matches/:matchId/live", async (req, res) => {
           isSimulator: player.isSimulator === true,
           boardNumber,
           card,
-          markedNumbers: Object.keys(state.playerMarks?.[telegramId] || {})
-            .filter(number => state.playerMarks[telegramId][number] === true)
-            .map(Number)
         };
       })
     );
