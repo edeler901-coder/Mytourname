@@ -530,11 +530,6 @@ async function setPlayerMark(tournamentDate, matchId, telegramId, number, marked
       rejectionReason = "Your board assignment has changed.";
       return;
     }
-    const called = (currentMatch.drawnNumbers || []).map(Number).includes(number);
-    if (marked && !called) {
-      rejectionReason = "You can only mark a number after it is called.";
-      return;
-    }
     currentMatch.playerMarks = currentMatch.playerMarks || {};
     currentMatch.playerMarks[telegramId] = currentMatch.playerMarks[telegramId] || {};
     if (marked) currentMatch.playerMarks[telegramId][number] = true;
@@ -1107,10 +1102,13 @@ async function claimWinner(
       return;
     }
 
+    const calledNumbers = (match.drawnNumbers || []).map(Number);
     const manuallyMarked = Object.keys(match.playerMarks?.[telegramId] || {})
       .filter(number => match.playerMarks[telegramId][number] === true)
       .map(Number);
-    if (!hasWinningPattern(permanentBoard.card, manuallyMarked)) {
+    // A player may mark any cell, but only called numbers count toward a win.
+    const validCalledMarks = manuallyMarked.filter(number => calledNumbers.includes(number));
+    if (!hasWinningPattern(permanentBoard.card, validCalledMarks)) {
       rejectionReason = "Mark a complete winning pattern on your board before pressing BINGO.";
       return;
     }
