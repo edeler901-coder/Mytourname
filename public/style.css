@@ -3634,3 +3634,30 @@ body {
   .app.game-active .selection-bottom { gap:8px; margin-top:24px; }
   .app.game-active .selection-board-preview { min-height:145px; gap:3px; padding:8px 5px; }
 }
+
+
+/* MY MATCHES — SIMPLE PLAYER TIMELINE */
+#tabContent .my-matches-simple{color:#f1edf8}
+#tabContent .my-matches-simple-heading{display:flex;align-items:center;justify-content:space-between;margin:2px 0 18px}
+#tabContent .my-matches-simple-heading h2{margin:0;color:#f4f0fa;font-size:23px;font-weight:900;letter-spacing:.3px}
+#tabContent .my-matches-simple-heading button{width:38px;height:38px;border:1px solid #59436f;border-radius:11px;background:#2b1b40;color:#f3d58a;font-size:23px}
+#tabContent .my-matches-simple-card{padding:17px;border:1px solid #604784;border-radius:16px;background:linear-gradient(145deg,#2b1b43,#1d142e);box-shadow:inset 0 1px 0 #ffffff12}
+#tabContent .my-matches-simple-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#tabContent .my-matches-simple-top>span{color:#c9b9dc;font-size:12px;font-weight:800}
+#tabContent .my-matches-simple-status{padding:5px 9px;border-radius:20px;background:#49345f;color:#eee5fa;font-size:9px;font-weight:900}
+#tabContent .my-matches-simple-status.is-live{background:#2878e5;color:#fff}
+#tabContent .my-matches-simple-status.is-done{background:#159b68;color:#fff}
+#tabContent .my-matches-simple-card h3{margin:16px 0 5px;color:#fff;font-size:21px;font-weight:900}
+#tabContent .my-matches-simple-time{margin:0;color:#c4b5d8;font-size:12px}
+#tabContent .my-matches-simple-count-label{margin-top:20px;color:#b8a9ca;font-size:9px;font-weight:900;letter-spacing:1px}
+#tabContent .my-matches-simple-count{margin-top:5px;color:#f3d58a;font-size:clamp(25px,7vw,34px);font-weight:900;letter-spacing:1px;font-variant-numeric:tabular-nums}
+#tabContent .my-matches-simple-board,#tabContent .my-matches-simple-winner{margin:10px 0 0;color:#78e6a8;font-size:12px;font-weight:800}
+#tabContent .my-matches-simple-action{width:100%;margin-top:18px;padding:13px;border:0;border-radius:10px;background:#f4a62a;color:#241507;font-size:13px;font-weight:900}
+#tabContent .my-matches-simple-note{margin:14px 0 0;color:#b8a9ca;font-size:11px;line-height:1.5}
+#tabContent .my-matches-simple-next{display:flex;align-items:center;gap:12px;margin-top:13px;padding:14px;border:1px solid #40324f;border-radius:13px;background:#21182f}
+#tabContent .my-matches-simple-lock{font-size:18px}
+#tabContent .my-matches-simple-next strong{display:block;color:#cfc4dd;font-size:12px}
+#tabContent .my-matches-simple-next small{display:block;margin-top:4px;color:#9487a6;font-size:10px}
+#tabContent .my-matches-simple-empty{padding:22px 16px;border:1px solid #40324f;border-radius:14px;background:#21182f;text-align:center}
+#tabContent .my-matches-simple-empty strong{color:#f3d58a;font-size:12px}
+#tabContent .my-matches-simple-empty p{margin:8px 0 0;color:#b8a9ca;font-size:12px;line-height:1.5}
