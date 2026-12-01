@@ -372,12 +372,6 @@ function showTab(tab) {
 }
 
 let bracketCountdownInterval = null;
-let bracketScreenCache = {
-  savedAt: 0,
-  data: null,
-  myMatchId: null,
-  myMatchStatus: "scheduled"
-};
 
 function parseBracketTimestamp(value) {
   if (value === null || value === undefined || value === "") return null;
@@ -436,39 +430,22 @@ async function showBrackets() {
   }
 
   try {
-    let data;
+    const headers = tg && tg.initData ? { "X-Telegram-Init-Data": tg.initData } : {};
+    const [bracketResponse, assignmentResponse] = await Promise.all([
+      fetch(`${API_URL}/api/tournament/brackets`),
+      tg && tg.initData ? fetch(`${API_URL}/api/player/assignment`, { headers }) : Promise.resolve(null)
+    ]);
+    const data = await bracketResponse.json();
+    if (!bracketResponse.ok) throw new Error(data.error || "Bracket unavailable.");
+
     let myMatchId = null;
     let myMatchStatus = "scheduled";
-    const cacheIsFresh = bracketScreenCache.data &&
-      Date.now() - bracketScreenCache.savedAt < 10000;
-
-    if (cacheIsFresh) {
-      data = bracketScreenCache.data;
-      myMatchId = bracketScreenCache.myMatchId;
-      myMatchStatus = bracketScreenCache.myMatchStatus;
-    } else {
-      const headers = tg && tg.initData ? { "X-Telegram-Init-Data": tg.initData } : {};
-      const [bracketResponse, assignmentResponse] = await Promise.all([
-        fetch(`${API_URL}/api/tournament/brackets`),
-        tg && tg.initData ? fetch(`${API_URL}/api/player/assignment`, { headers }) : Promise.resolve(null)
-      ]);
-      data = await bracketResponse.json();
-      if (!bracketResponse.ok) throw new Error(data.error || "Bracket unavailable.");
-
-      if (assignmentResponse) {
-        const assignmentData = await assignmentResponse.json();
-        if (assignmentResponse.ok && assignmentData.assigned) {
-          myMatchId = assignmentData.assignment.matchId || null;
-          myMatchStatus = assignmentData.matchStatus || "scheduled";
-        }
+    if (assignmentResponse) {
+      const assignmentData = await assignmentResponse.json();
+      if (assignmentResponse.ok && assignmentData.assigned) {
+        myMatchId = assignmentData.assignment.matchId || null;
+        myMatchStatus = assignmentData.matchStatus || "scheduled";
       }
-
-      bracketScreenCache = {
-        savedAt: Date.now(),
-        data,
-        myMatchId,
-        myMatchStatus
-      };
     }
 
     const telegramUser = tg && tg.initDataUnsafe ? tg.initDataUnsafe.user : null;
@@ -922,7 +899,7 @@ async function showBrackets() {
     let lastPlayStatusRefresh = 0;
     bracketCountdownInterval = setInterval(() => {
       updateGroupCountdowns();
-      if (Date.now() - lastPlayStatusRefresh >= 15000) {
+      if (Date.now() - lastPlayStatusRefresh >= 5000) {
         lastPlayStatusRefresh = Date.now();
         refreshOwnGroupPlayButton();
       }
