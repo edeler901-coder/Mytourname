@@ -1536,10 +1536,11 @@ async function refreshGameRoom() {
     const selection = result.selection;
     const card = result.card;
 
-    document.getElementById("gameId").textContent = match.matchId;
+    document.getElementById("gameId").textContent = "#" + match.matchId;
     document.getElementById("gamePlayers").textContent = match.playerCount;
-    document.getElementById("callsCount").textContent =
-      (match.drawnNumbers || []).length;
+    document.getElementById("callsCount").textContent = (match.drawnNumbers || []).length;
+    document.getElementById("gameWatching").textContent =
+      Number(match.watchingCount ?? match.spectatorCount ?? match.watchersCount ?? 0);
 
     const selectionScreen = document.getElementById("selectionScreen");
     const liveScreen = document.getElementById("liveGameScreen");
@@ -1563,14 +1564,15 @@ async function refreshGameRoom() {
       }
 
       renderCalledNumbers(match.drawnNumbers || []);
+      renderRecentCalls(match.drawnNumbers || []);
 
       const lastCall = match.lastCalledNumber;
-
       document.getElementById("latestCall").textContent =
         lastCall ? `${lastCall.letter}-${lastCall.number}` : "—";
-
       document.getElementById("gameCountdown").textContent =
-        match.status === "completed" ? "FINISHED" : "LIVE";
+        match.status === "completed" ? "Finished" : "Started";
+      document.getElementById("gameCountdownLabel").textContent =
+        match.status === "completed" ? "Finished" : "Started";
 
       if (match.status === "completed") {
         document.getElementById("bingoBtn").disabled = true;
@@ -1698,35 +1700,30 @@ function updateSelectionCountdown(endsAt) {
 function renderPlayerCard(playerCard, drawnNumbers) {
   const grid = document.getElementById("playerCardGrid");
   const card = playerCard.card;
-
   if (!card) return;
 
-  document.getElementById("playerBoardNumber").textContent =
-    playerCard.boardNumber;
+  document.getElementById("playerBoardNumber").textContent = playerCard.boardNumber;
+  document.getElementById("lockedBoardNumber").textContent = "Board #" + playerCard.boardNumber;
 
-  const called = new Set(drawnNumbers);
-
+  const called = new Set((drawnNumbers || []).map(Number));
   grid.innerHTML = "";
 
-  ["B", "I", "N", "G", "O"].forEach(letter => {
-    card[letter].forEach(number => {
+  // Render row-by-row so B-I-N-G-O letters stay in their correct columns.
+  for (let row = 0; row < 5; row++) {
+    ["B", "I", "N", "G", "O"].forEach(letter => {
+      const number = Number(card[letter]?.[row] ?? 0);
       const cell = document.createElement("div");
       cell.className = "player-cell";
-
       if (number === 0) {
-        cell.textContent = "FREE";
+        cell.textContent = "★";
         cell.classList.add("free", "marked");
       } else {
         cell.textContent = number;
-
-        if (called.has(number)) {
-          cell.classList.add("marked");
-        }
+        if (called.has(number)) cell.classList.add("marked");
       }
-
       grid.appendChild(cell);
     });
-  });
+  }
 }
 
 // ===================================
@@ -1802,21 +1799,31 @@ document.getElementById("leaveGameBtn")
 
 function renderCalledNumbers(drawnNumbers) {
   const board = document.getElementById("calledNumbersBoard");
-
+  const called = new Set((drawnNumbers || []).map(Number));
   board.innerHTML = "";
 
-  for (let number = 1; number <= 75; number++) {
-    const cell = document.createElement("div");
-
-    cell.className = "called-number";
-
-    if (drawnNumbers.includes(number)) {
-      cell.classList.add("called");
+  // 15 rows x 5 columns: B=1–15, I=16–30, N=31–45, G=46–60, O=61–75.
+  for (let row = 0; row < 15; row++) {
+    for (let column = 0; column < 5; column++) {
+      const number = column * 15 + row + 1;
+      const cell = document.createElement("div");
+      cell.className = "called-number";
+      if (called.has(number)) cell.classList.add("called");
+      cell.textContent = number;
+      board.appendChild(cell);
     }
-
-    cell.textContent = number;
-    board.appendChild(cell);
   }
+}
+
+function renderRecentCalls(drawnNumbers) {
+  const container = document.getElementById("recentCalls");
+  if (!container) return;
+  const recent = (drawnNumbers || []).slice(-5).reverse();
+  container.innerHTML = recent.map(number => {
+    const value = Number(number);
+    const letter = value <= 15 ? "B" : value <= 30 ? "I" : value <= 45 ? "N" : value <= 60 ? "G" : "O";
+    return `<span class="recent-call recent-${letter.toLowerCase()}">${letter}${value}</span>`;
+  }).join("");
 }
 
 
