@@ -872,9 +872,7 @@ async function evaluateMatchWinner(tournamentDate, matchId) {
   if (!match || match.status !== "in_progress" || match.winner) return null;
 
   const players = Array.isArray(match.players) ? match.players : [];
-  // In mixed human/simulator matches, never let a simulator auto-win before
-  // a real player has had the chance to mark their board and press BINGO.
-  if (players.some(player => player && player.isSimulator !== true)) return null;
+  // Simulators are evaluated automatically in both simulator-only and mixed matches.
   const boardEntries = [];
   for (const player of players) {
     if (!player || player.telegramId == null) continue;
