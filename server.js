@@ -630,6 +630,65 @@ async function getPlayerMatch(telegramId) {
   return { tournamentDate, group };
 }
 
+// Find the player's latest completed match when they have no active assignment.
+async function getLatestCompletedPlayerMatch(playerId) {
+  const accountSnapshot = await db.ref("players/" + playerId).once("value");
+  const account = accountSnapshot.val() || {};
+  const results = Object.values(account.matchResults || {})
+    .filter(item => item && item.matchId && item.tournamentDate)
+    .sort((a, b) => Number(b.completedAt || 0) - Number(a.completedAt || 0));
+
+  for (const item of results) {
+    const matchSnapshot = await db
+      .ref("tournaments/" + item.tournamentDate + "/matches/" + item.matchId)
+      .once("value");
+    const match = matchSnapshot.val();
+    if (!match || !Array.isArray(match.players) ||
+        !match.players.some(player => String(player.telegramId) === playerId)) {
+      continue;
+    }
+
+    const winnerId = match.winner ? String(match.winner.telegramId || "") : "";
+    const winnerPlayer = winnerId
+      ? match.players.find(player => String(player.telegramId) === winnerId)
+      : null;
+    let winnerName = match.winner && match.winner.displayName
+      ? match.winner.displayName
+      : winnerPlayer && (winnerPlayer.displayName ||
+          (winnerPlayer.username ? "@" + String(winnerPlayer.username).replace(/^@/, "") : null) ||
+          winnerPlayer.firstName);
+
+    if (winnerId && !winnerName) {
+      const winnerProfile = await db.ref("players/" + winnerId + "/displayName").once("value");
+      winnerName = winnerProfile.val() || "Winner";
+    }
+
+    const isWinner = winnerId === playerId;
+    return {
+      matchId: match.matchId || item.matchId,
+      tournamentDate: item.tournamentDate,
+      stage: match.roundKey || "preliminary",
+      roundLabel: match.roundLabel ||
+        (match.groupNumber ? "Preliminary Group " + match.groupNumber : "Tournament Match"),
+      groupNumber: match.groupNumber || null,
+      matchNumber: match.matchNumber || match.groupNumber || null,
+      status: "completed",
+      result: isWinner ? "won" : "lost",
+      scheduledAt: match.scheduledAt ? new Date(match.scheduledAt).getTime() : null,
+      boardNumber: null,
+      winner: winnerId ? {
+        displayName: winnerName || "Winner",
+        boardNumber: match.winner.boardNumber || null,
+        isYou: isWinner
+      } : null,
+      drawnNumbers: Array.isArray(match.drawnNumbers) ? match.drawnNumbers : [],
+      countdown: { phase: null, targetAt: null, remainingMs: null }
+    };
+  }
+
+  return null;
+}
+
 // Authenticated My Matches endpoint for the active Render server.
 app.get("/api/matches/my", requireTelegramAuth, async (req, res) => {
   try {
@@ -641,11 +700,12 @@ app.get("/api/matches/my", requireTelegramAuth, async (req, res) => {
     const assignment = assignmentSnapshot.val();
 
     if (!assignment || !assignment.matchId) {
+      const completedMatch = await getLatestCompletedPlayerMatch(playerId);
       return res.json({
         success: true,
         tournamentDate,
         serverNow: Date.now(),
-        matches: []
+        matches: completedMatch ? [completedMatch] : []
       });
     }
 
@@ -656,11 +716,12 @@ app.get("/api/matches/my", requireTelegramAuth, async (req, res) => {
 
     if (!match || !Array.isArray(match.players) ||
         !match.players.some(player => String(player.telegramId) === playerId)) {
+      const completedMatch = await getLatestCompletedPlayerMatch(playerId);
       return res.json({
         success: true,
         tournamentDate,
         serverNow: Date.now(),
-        matches: []
+        matches: completedMatch ? [completedMatch] : []
       });
     }
 
@@ -696,17 +757,18 @@ app.get("/api/matches/my", requireTelegramAuth, async (req, res) => {
           String(player.telegramId) === String(match.winner.telegramId)
         )
       : null;
-    const winnerName = winnerPlayer
-      ? winnerPlayer.displayName ||
-        (winnerPlayer.username ? "@" + String(winnerPlayer.username).replace(/^@/, "") : null) ||
-        winnerPlayer.firstName ||
-        "Player"
+    const winnerName = match.winner
+      ? match.winner.displayName ||
+        (winnerPlayer && winnerPlayer.displayName) ||
+        (winnerPlayer && winnerPlayer.username ? "@" + String(winnerPlayer.username).replace(/^@/, "") : null) ||
+        (winnerPlayer && winnerPlayer.firstName) ||
+        "Winner"
       : null;
     const winnerBoardNumber = match.winner
-      ? Number(match.boardSelection?.playerBoards?.[String(match.winner.telegramId)] || 0)
+      ? Number(match.winner.boardNumber || match.boardSelection?.playerBoards?.[String(match.winner.telegramId)] || 0)
       : 0;
-    let winnerCard = null;
-    if (winnerBoardNumber) {
+    let winnerCard = match.winner && match.winner.card ? match.winner.card : null;
+    if (!winnerCard && winnerBoardNumber) {
       const winnerBoardSnapshot = await db
         .ref("gameConfig/boardCatalog/" + winnerBoardNumber)
         .once("value");
@@ -714,6 +776,7 @@ app.get("/api/matches/my", requireTelegramAuth, async (req, res) => {
     }
 
     const now = Date.now();
+    const isWinner = Boolean(match.winner && String(match.winner.telegramId) === playerId);
     const playerMatch = {
       matchId: match.matchId,
       tournamentDate,
@@ -723,6 +786,7 @@ app.get("/api/matches/my", requireTelegramAuth, async (req, res) => {
       groupNumber: match.groupNumber || null,
       matchNumber: match.matchNumber || null,
       status,
+      result: status === "completed" ? (isWinner ? "won" : "lost") : null,
       scheduledAt: Number.isFinite(scheduledAt) ? scheduledAt : null,
       boardSelectionEndsAt,
       nextDrawAt,
@@ -731,7 +795,7 @@ app.get("/api/matches/my", requireTelegramAuth, async (req, res) => {
         displayName: winnerName,
         boardNumber: winnerBoardNumber || null,
         card: winnerCard,
-        isYou: Boolean(match.winner && String(match.winner.telegramId) === telegramId)
+        isYou: isWinner
       } : null,
       drawnNumbers: Array.isArray(match.drawnNumbers) ? match.drawnNumbers : [],
       countdown: {
