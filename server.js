@@ -5,6 +5,7 @@ const cors = require("cors");
 const path = require("path");
 
 const { db } = require("./firebase");
+const { getPlayerDisplayName } = require("./playerNames");
 const { router: registrationRouter } = require("./registration");
 const { requireTelegramAuth } = require("./telegramAuth");
 
@@ -136,20 +137,7 @@ app.get("/api/tournament/daily-winners", async (req, res) => {
     const results = [];
 
     async function resolveName(player) {
-      if (!player) return "Player";
-      const saved = player.displayName ||
-        (player.username ? "@" + String(player.username).replace(/^@/, "") : null) ||
-        player.firstName || player.first_name;
-      if (saved) return String(saved);
-      const accountPath = player.isSimulator === true
-        ? "simulators/" + String(player.telegramId)
-        : "players/" + String(player.telegramId);
-      if (player.telegramId) {
-        const profile = (await db.ref(accountPath).once("value")).val() || {};
-        return profile.displayName || profile.username && "@" + String(profile.username).replace(/^@/, "") ||
-          profile.firstName || profile.first_name || "Player";
-      }
-      return "Player";
+      return getPlayerDisplayName(player);
     }
 
     for (const date of dates) {
@@ -244,27 +232,10 @@ app.get("/api/tournament/brackets", async (req, res) => {
         "tournaments/" + tournamentDate + "/matches/" + entry.matchId
       ).once("value");
       const match = matchSnapshot.val() || {};
-      const players = await Promise.all((entry.players || []).map(async player => {
-        let savedName = null;
-        if (player.telegramId && !player.isSimulator) {
-          try {
-            const profileSnapshot = await db.ref(
-              "players/" + String(player.telegramId)
-            ).once("value");
-            const profile = profileSnapshot.val() || {};
-            savedName = profile.displayName || profile.username && "@" + String(profile.username).replace(/^@/, "") ||
-              profile.firstName || profile.first_name || null;
-          } catch (profileError) {
-            console.error("Bracket player-name lookup failed:", profileError);
-          }
-        }
-        if (!savedName) savedName = player.displayName || player.username || null;
-
-        return {
-          name: savedName || (player.isSimulator ? "Simulator" : "Player"),
-          isSimulator: player.isSimulator === true
-        };
-      }));
+      const players = await Promise.all((entry.players || []).map(async player => ({
+        name: await getPlayerDisplayName(player),
+        isSimulator: player.isSimulator === true
+      })));
       const winnerId = match.winner
         ? String(match.winner.telegramId)
         : null;
@@ -370,16 +341,8 @@ app.get("/api/tournament/matches/:matchId/live", async (req, res) => {
           card = boardData?.card || null;
         }
 
-        let profileDisplayName = null;
-        if (player.isSimulator !== true && telegramId) {
-          const profileSnapshot = await db.ref("players/" + telegramId + "/displayName").once("value");
-          profileDisplayName = profileSnapshot.val();
-        }
         return {
-          name: profileDisplayName || player.displayName ||
-            (player.username ? "@" + String(player.username).replace(/^@/, "") : null) ||
-            player.firstName ||
-            (player.isSimulator ? "Simulator" : "Player"),
+          name: await getPlayerDisplayName(player),
           isSimulator: player.isSimulator === true,
           boardNumber,
           card,
@@ -392,13 +355,6 @@ app.get("/api/tournament/matches/:matchId/live", async (req, res) => {
           String(player.telegramId) === String(state.winner.telegramId)
         )
       : null;
-    let winnerProfileDisplayName = null;
-    if (winnerPlayer && winnerPlayer.isSimulator !== true) {
-      const winnerProfileSnapshot = await db.ref(
-        "players/" + String(winnerPlayer.telegramId) + "/displayName"
-      ).once("value");
-      winnerProfileDisplayName = winnerProfileSnapshot.val();
-    }
     const winnerBoardNumber = state.winner
       ? Number(playerBoards[String(state.winner.telegramId)] || 0)
       : 0;
@@ -410,12 +366,7 @@ app.get("/api/tournament/matches/:matchId/live", async (req, res) => {
       winnerCard = winnerBoardSnapshot.val()?.card || null;
     }
     const winner = state.winner ? {
-      name: winnerPlayer
-        ? (winnerProfileDisplayName || winnerPlayer.displayName ||
-          (winnerPlayer.username ? "@" + String(winnerPlayer.username).replace(/^@/, "") : null) ||
-          winnerPlayer.firstName ||
-          (winnerPlayer.isSimulator ? "Simulator" : "Player"))
-        : "Winner",
+      name: winnerPlayer ? await getPlayerDisplayName(winnerPlayer) : "Winner",
       boardNumber: winnerBoardNumber || null,
       card: winnerCard
     } : null;
@@ -652,16 +603,9 @@ async function getLatestCompletedPlayerMatch(playerId) {
     const winnerPlayer = winnerId
       ? match.players.find(player => String(player.telegramId) === winnerId)
       : null;
-    let winnerName = match.winner && match.winner.displayName
-      ? match.winner.displayName
-      : winnerPlayer && (winnerPlayer.displayName ||
-          (winnerPlayer.username ? "@" + String(winnerPlayer.username).replace(/^@/, "") : null) ||
-          winnerPlayer.firstName);
-
-    if (winnerId && !winnerName) {
-      const winnerProfile = await db.ref("players/" + winnerId + "/displayName").once("value");
-      winnerName = winnerProfile.val() || "Winner";
-    }
+    const winnerName = winnerPlayer
+      ? await getPlayerDisplayName(winnerPlayer)
+      : (match.winner ? match.winner.displayName || "Winner" : null);
 
     const isWinner = winnerId === playerId;
     return {
@@ -758,11 +702,7 @@ app.get("/api/matches/my", requireTelegramAuth, async (req, res) => {
         )
       : null;
     const winnerName = match.winner
-      ? match.winner.displayName ||
-        (winnerPlayer && winnerPlayer.displayName) ||
-        (winnerPlayer && winnerPlayer.username ? "@" + String(winnerPlayer.username).replace(/^@/, "") : null) ||
-        (winnerPlayer && winnerPlayer.firstName) ||
-        "Winner"
+      ? (winnerPlayer ? await getPlayerDisplayName(winnerPlayer) : "Winner")
       : null;
     const winnerBoardNumber = match.winner
       ? Number(match.winner.boardNumber || match.boardSelection?.playerBoards?.[String(match.winner.telegramId)] || 0)
@@ -862,9 +802,12 @@ app.get("/api/player/match", requireTelegramAuth, async (req, res) => {
     return res.json({
       success: true,
       ready: true,
-      playerName: req.telegramUser.username
-        ? "@" + String(req.telegramUser.username).replace(/^@/, "")
-        : String(req.telegramUser.first_name || "Player"),
+      playerName: await getPlayerDisplayName({
+        telegramId,
+        isSimulator: false,
+        firstName: req.telegramUser.first_name,
+        username: req.telegramUser.username
+      }),
       match: {
         matchId: state.matchId,
         groupNumber: state.groupNumber,
