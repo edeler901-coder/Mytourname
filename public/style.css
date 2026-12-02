@@ -2917,6 +2917,23 @@ body {
 #tabContent .spectator-stats {
   margin-bottom: 8px;
 }
+#tabContent .spectator-stat {
+  box-sizing: border-box;
+  height: 35px;
+  padding: 2px 3px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+#tabContent .spectator-stat span {
+  font-size: 7px;
+  line-height: 8px;
+}
+#tabContent .spectator-stat strong {
+  margin-top: 2px;
+  font-size: clamp(9px, 2.5vw, 11px);
+  line-height: 11px;
+}
 #tabContent .spectator-columns {
   grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
   gap: 6px;
