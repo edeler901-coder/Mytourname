@@ -1,19 +1,47 @@
-const { createApp } = require("./app");
-const { startTournamentLifecycle } = require("./domain/tournament/tournamentLifecycle");
-const { startMatchScheduler } = require("./domain/matches/matchScheduler");
-const { startGameEngineScheduler } = require("./domain/matches/gameEngineScheduler");
+require("dotenv").config();
+
+const app = require("./app");
+require("./bots/telegramBot");
+require("./bots/adminBot");
+
+const { createSimulators } = require("./workers/simulatorSetup");
+const { startSimulatorScheduler } = require("./workers/simulatorWorker");
+const { startGameScheduler } = require("./workers/matchScheduler");
+const { startTournamentSetup } = require("./workers/tournamentWorker");
 
 const PORT = Number(process.env.PORT || 3000);
-
 if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
   throw new Error("PORT must be a valid TCP port.");
 }
 
-const app = createApp();
-
 app.listen(PORT, () => {
-  console.log("Bingo Champions clean server listening on port " + PORT);
-  startTournamentLifecycle();
-  startMatchScheduler();
-  startGameEngineScheduler();
+  console.log("Bingo Champions running on port " + PORT);
+
+  // Tournament assignment remains independent from simulator initialization.
+  try {
+    startTournamentSetup();
+    console.log("Tournament assignment scheduler started.");
+  } catch (error) {
+    console.error("Tournament assignment scheduler failed to start:", error);
+  }
+
+  // Fund simulator accounts before starting their registration worker.
+  (async () => {
+    try {
+      const simulatorSetup = await createSimulators();
+      console.log("Simulator setup result:", simulatorSetup);
+      startSimulatorScheduler();
+      console.log("Simulator registration scheduler started.");
+    } catch (error) {
+      console.error("Simulator initialization failed:", error);
+    }
+  })();
+
+  // Match scheduling remains independent from simulator setup.
+  try {
+    startGameScheduler();
+    console.log("Bingo game scheduler started.");
+  } catch (error) {
+    console.error("Bingo game scheduler failed to start:", error);
+  }
 });
