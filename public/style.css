@@ -1724,16 +1724,24 @@ body {
 }
 #tabContent .group-player-dot {
   display: inline-block;
+  box-sizing: border-box;
   flex: 0 0 7px;
   width: 7px;
   height: 7px;
+  min-width: 7px;
+  padding: 0;
   margin: 0;
+  border: 0;
   border-radius: 50%;
   background: #a99dbd;
 }
 #tabContent .group-player-name {
   display: block;
   min-width: 0;
+  padding: 0;
+  margin: 0;
+  border-radius: 0;
+  background: transparent;
   overflow: hidden;
   color: #f0f2f7;
   font-size: 13px;
