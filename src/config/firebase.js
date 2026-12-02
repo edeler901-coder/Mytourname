@@ -32,7 +32,12 @@ function getDatabase() {
   return admin.database();
 }
 
-// Preserve the production module's { db } import contract for migrated services.
-const db = getDatabase();
+// Lazy facade preserves the production { db } import contract without
+// requiring Firebase credentials merely to import a service in unit tests.
+const db = {
+  ref(...args) {
+    return getDatabase().ref(...args);
+  }
+};
 
 module.exports = { admin, db, initializeFirebase, getDatabase };
