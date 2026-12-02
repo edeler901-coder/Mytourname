@@ -568,7 +568,8 @@ async function showBrackets() {
             const playerNameStyle = isWinner
               ? "color:#55d99b;font-weight:800;"
               : hasGroupWinner ? "" : isMe ? myNameStyle : "";
-            return `<div class="group-player"><span class="group-player-name" style="${playerNameStyle}">${safe(player.name)}</span>${isMe ? '<span style="color:#ffe08a;font-size:11px;font-weight:800;margin-left:6px;">YOU</span>' : ""}</div>`;
+            const dotStyle = isWinner ? "background:#55d99b;" : "";
+            return `<div class="group-player"><span class="group-player-dot" style="${dotStyle}"></span><span class="group-player-name" style="${playerNameStyle}">${safe(player.name)}</span>${isMe ? '<span style="color:#ffe08a;font-size:11px;font-weight:800;margin-left:6px;">YOU</span>' : ""}</div>`;
           }).join("");
           const status = String(group.status || "scheduled").toLowerCase();
           const canPlay = isMyGroup && ["board_selection", "in_progress"].includes(myMatchStatus);
@@ -691,7 +692,8 @@ async function showBrackets() {
           const playerNameStyle = isWinner
             ? "color:#55d99b;font-weight:800;"
             : winnerName ? "" : isMe ? myNameStyle : "";
-          return `<div class="group-player"><span class="group-player-name" style="${playerNameStyle}">${safe(player.name)}</span>${isMe ? '<span style="color:#ffe08a;font-size:11px;font-weight:800;margin-left:6px;">YOU</span>' : ""}</div>`;
+          const dotStyle = isWinner ? "background:#55d99b;" : "";
+            return `<div class="group-player"><span class="group-player-dot" style="${dotStyle}"></span><span class="group-player-name" style="${playerNameStyle}">${safe(player.name)}</span>${isMe ? '<span style="color:#ffe08a;font-size:11px;font-weight:800;margin-left:6px;">YOU</span>' : ""}</div>`;
         }).join("");
         const matchStatus = String(match.status || "scheduled").toLowerCase();
         const canPlay = !isPast && isMyMatch && ["board_selection", "in_progress"].includes(myMatchStatus);
