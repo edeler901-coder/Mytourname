@@ -49,7 +49,9 @@ async function claimNotificationOnce(tournamentDate, matchId, flag, timestamp) {
     return timestamp;
   });
 
-  sentNotificationFlags.add(key);
+  if (result.committed || result.snapshot.exists()) {
+    sentNotificationFlags.add(key);
+  }
   return result.committed && Number(result.snapshot.val()) === timestamp;
 }
 
