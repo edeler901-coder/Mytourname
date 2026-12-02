@@ -498,7 +498,7 @@ async function getPlayerCard(
     markedNumbers: Object.keys(savedMarks)
       .filter(number => savedMarks[number] === true)
       .map(Number)
-  };  };
+  };
 }
 
 // Save only marks that belong to this player's board and have already been called.
