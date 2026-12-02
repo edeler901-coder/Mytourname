@@ -7,16 +7,6 @@ const { getPlayerDisplayName } = require("./services/playerNames");
 const { router: registrationRouter } = require("./routes/registrationRoutes");
 const { requireTelegramAuth } = require("./auth/telegramAuth");
 
-const { createSimulators } = require("./workers/simulatorSetup");
-
-const {
-  startSimulatorScheduler
-} = require("./workers/simulatorWorker");
-
-const {
-  startGameScheduler
-} = require("./workers/matchScheduler");
-
 const {
   getMatchState,
   getBoardSelectionState,
@@ -25,10 +15,6 @@ const {
   setPlayerMark,
   claimWinner
 } = require("./services/matchService");
-
-const {
-  startTournamentSetup
-} = require("./workers/tournamentWorker");
 
 
 const {
