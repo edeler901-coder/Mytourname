@@ -1077,6 +1077,7 @@ let myMatchesServerOffset = 0;
 let myMatchesData = [];
 let spectatorRefreshInterval = null;
 let activeSpectatorMatchId = null;
+let spectatorRefreshInFlight = false;
 
 function escapeMatchText(value) {
   return String(value == null ? "" : value).replace(/[&<>"']/g, char => ({
@@ -1428,11 +1429,16 @@ async function openSpectatorMatch(matchId) {
 
 async function refreshSpectatorMatch() {
   const matchId = activeSpectatorMatchId;
-  if (!matchId) return;
+  if (!matchId || spectatorRefreshInFlight) return;
 
+  spectatorRefreshInFlight = true;
   try {
     const response = await fetch(`${API_URL}/api/tournament/matches/${encodeURIComponent(matchId)}/live`);
     const result = await response.json();
+
+    // Ignore a response from an old match after the viewer has switched screens.
+    if (matchId !== activeSpectatorMatchId) return;
+
     if (!response.ok || !result.success) {
       throw new Error(result.error || "Live match is unavailable.");
     }
@@ -1481,7 +1487,10 @@ async function refreshSpectatorMatch() {
     const playerStructure = JSON.stringify(players.map(player => ({
       name: player.name,
       boardNumber: player.boardNumber,
-      card: player.card || null
+      // Compare only the five fixed board columns, not changing metadata.
+      card: player.card
+        ? letters.map(letter => (player.card[letter] || []).map(Number))
+        : null
     })));
 
     if (boardsElement.dataset.playerStructure !== playerStructure) {
@@ -1544,9 +1553,13 @@ async function refreshSpectatorMatch() {
       stopSpectatorRefresh();
     }
   } catch (error) {
+    // Do not let a late error from a previous match overwrite the current screen.
+    if (matchId !== activeSpectatorMatchId) return;
     console.error("Spectator match refresh error:", error);
     const statusElement = document.getElementById("spectatorStatus");
     if (statusElement) statusElement.textContent = error.message;
+  } finally {
+    spectatorRefreshInFlight = false;
   }
 }
 
