@@ -15,7 +15,7 @@ Work is performed on `refactor/layered-src-architecture`. The `main` branch and 
 
 ## Important compatibility finding
 
-The existing `src/` tree is not a safe replacement for the live backend. Its routes and domain services implement a different API/data model and its tournament configuration currently differs from the production root configuration. It must be reconciled against the root production implementation before it can become the entry point.
+The existing `src/` tree is not a safe replacement for the live backend. Its routes and domain services implement a different API/data model and its Firebase match representation differs from the production root implementation. The headline tournament values (200 entry fee, 32 preliminary groups, 50/30/10/10 prize split) match, but the configuration shape and runtime behavior are not interchangeable. It must be reconciled against the root production implementation before it can become the entry point.
 
 ## Required production behavior to preserve
 
