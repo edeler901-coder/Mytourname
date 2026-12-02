@@ -3925,3 +3925,62 @@ body {
   max-height: 55px;
   box-sizing: border-box;
 }
+
+
+/* HISTORY WINNERS: fit all text in the 55px card */
+.daily-winner-place,
+.daily-winner-place.place-1,
+.daily-winner-place.place-2,
+.daily-winner-place.place-3,
+.daily-winner-place.place-4 {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  padding: 6px 10px;
+  text-align: left;
+  overflow: hidden;
+}
+.daily-winner-place .winner-medal,
+.daily-winner-place.place-1 .winner-medal,
+.daily-winner-place.place-4 .winner-medal {
+  flex: 0 0 auto;
+  margin: 0;
+  font-size: 21px;
+}
+.daily-winner-place .winner-rank,
+.daily-winner-place.place-1 .winner-rank {
+  flex: 0 0 auto;
+  font-size: 8px;
+  letter-spacing: .4px;
+  white-space: nowrap;
+}
+.daily-winner-place .winner-player-name,
+.daily-winner-place.place-1 .winner-player-name,
+.daily-winner-place.place-4 .winner-player-name {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  margin: 0;
+  text-align: left;
+  font-size: 11px;
+  line-height: 1.15;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.daily-winner-place.place-1 .winner-player-name {
+  font-size: 11px;
+}
+.daily-winner-place .winner-prize,
+.daily-winner-place.place-1 .winner-prize,
+.daily-winner-place.place-4 .winner-prize {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 5px 7px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.daily-winner-place.place-1 .winner-prize {
+  font-size: 10px;
+}
