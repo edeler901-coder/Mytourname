@@ -1567,7 +1567,6 @@ body {
 .group-card-details[hidden]{display:none!important}
 .group-player-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}
 .group-player{min-width:0;color:#f0f2f7;font-size:12px;overflow-wrap:anywhere}
-.group-player:before{content:"•";color:#8791aa;margin-right:6px}
 .group-play-button{width:100%;margin-top:14px;padding:12px;border:0;border-radius:9px;background:linear-gradient(135deg,#f5d65f,#dcae28);color:#211a0b;font-size:13px;font-weight:900}
 .group-play-button:disabled{background:#42485b;color:#aeb5c5;opacity:1}
 .group-wait-note{margin:9px 0 0!important;color:#929bb0!important;font-size:10px!important;text-align:center}
