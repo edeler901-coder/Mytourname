@@ -27,11 +27,30 @@ const initializedMatches = new Set();
 // Each active match draws on its own timer so other groups cannot delay it.
 const activeDrawTimers = new Map();
 const activeDrawLocks = new Set();
+const simulatorSelectionTimes = new Map();
+const sentNotificationFlags = new Set();
 
 function stopIndependentDrawing(key) {
   const timer = activeDrawTimers.get(key);
   if (timer) clearInterval(timer);
   activeDrawTimers.delete(key);
+}
+
+async function claimNotificationOnce(tournamentDate, matchId, flag, timestamp) {
+  const key = `${tournamentDate}_${matchId}_${flag}`;
+  if (sentNotificationFlags.has(key)) return false;
+
+  const noticeRef = db.ref(
+    `tournaments/${tournamentDate}/matches/${matchId}/notificationFlags/${flag}`
+  );
+  const result = await noticeRef.transaction(current => {
+    // Abort instead of rewriting an already-set child of the match record.
+    if (current) return;
+    return timestamp;
+  });
+
+  sentNotificationFlags.add(key);
+  return result.committed && Number(result.snapshot.val()) === timestamp;
 }
 
 async function drawForActiveMatch(tournamentDate, matchId, matchLabel) {
@@ -291,14 +310,21 @@ async function processScheduledMatches() {
                 "tournaments/" + tournamentDate + "/matches/" +
                 group.matchId + "/simulatorBoardSelectionAt/" + playerId
               );
-              const scheduledTransaction = await scheduledRef.transaction(current => {
-                if (current) return current;
-                if (!Number.isFinite(selectionStart) || !Number.isFinite(selectionEnd)) return;
-                const randomTime = selectionStart + crypto.randomInt(25000, 70001);
-                if (randomTime >= selectionEnd) return;
-                return randomTime;
-              });
-              const selectAt = Number(scheduledTransaction.snapshot.val());
+              const selectionTimeKey = `${matchKey}_${playerId}`;
+              let selectAt = simulatorSelectionTimes.get(selectionTimeKey);
+              if (!Number.isFinite(selectAt)) {
+                const scheduledTransaction = await scheduledRef.transaction(current => {
+                  if (current) return current;
+                  if (!Number.isFinite(selectionStart) || !Number.isFinite(selectionEnd)) return;
+                  const randomTime = selectionStart + crypto.randomInt(25000, 70001);
+                  if (randomTime >= selectionEnd) return;
+                  return randomTime;
+                });
+                selectAt = Number(scheduledTransaction.snapshot.val());
+                if (Number.isFinite(selectAt)) {
+                  simulatorSelectionTimes.set(selectionTimeKey, selectAt);
+                }
+              }
               if (!Number.isFinite(selectAt) || Date.now() < selectAt) continue;
 
               const selection = await getBoardSelectionState(
@@ -318,10 +344,11 @@ async function processScheduledMatches() {
             }
           }
 
-          const noticeRef = db.ref("tournaments/" + tournamentDate + "/matches/" + group.matchId + "/notificationFlags/selection");
           const notificationTime = Date.now();
-          const notice = await noticeRef.transaction(current => current || notificationTime);
-          if (notice.committed && notice.snapshot.val() === notificationTime) {
+          const shouldNotify = await claimNotificationOnce(
+            tournamentDate, group.matchId, "selection", notificationTime
+          );
+          if (shouldNotify) {
             for (const player of (state.players || [])) {
               if (player && player.telegramId && player.isSimulator !== true) {
                 await bot.notifyPlayer(player.telegramId, "🎮 Your " + matchLabel + " match is open. Choose your Bingo board now. You have 100 seconds.");
@@ -348,10 +375,11 @@ async function processScheduledMatches() {
         }
 
         if (state && state.status === "in_progress") {
-          const noticeRef = db.ref("tournaments/" + tournamentDate + "/matches/" + group.matchId + "/notificationFlags/started");
           const notificationTime = Date.now();
-          const notice = await noticeRef.transaction(current => current || notificationTime);
-          if (notice.committed && notice.snapshot.val() === notificationTime) {
+          const shouldNotify = await claimNotificationOnce(
+            tournamentDate, group.matchId, "started", notificationTime
+          );
+          if (shouldNotify) {
             for (const player of (state.players || [])) {
               if (player && player.telegramId && player.isSimulator !== true) {
                 await bot.notifyPlayer(player.telegramId, "🔔 Your " + matchLabel + " Bingo match has started. Good luck!");
