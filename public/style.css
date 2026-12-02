@@ -3910,12 +3910,18 @@ body {
 
 
 
-/* HISTORY WINNERS: stack four place cards vertically */
+/* HISTORY WINNERS: four vertical cards, all 55px high */
 .daily-winner-podium {
   grid-template-columns: minmax(0, 1fr);
 }
 .daily-winner-place,
 .daily-winner-place.place-1,
+.daily-winner-place.place-2,
+.daily-winner-place.place-3,
 .daily-winner-place.place-4 {
   grid-column: 1 / -1;
+  height: 55px;
+  min-height: 55px;
+  max-height: 55px;
+  box-sizing: border-box;
 }
