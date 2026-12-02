@@ -1716,7 +1716,7 @@ body {
   display: flex;
   align-items: center;
   min-width: 0;
-  gap: 6px;
+  gap: 0;
   color: #f0f2f7;
   font-size: 13px;
   line-height: 1.35;
