@@ -1474,46 +1474,84 @@ async function refreshSpectatorMatch() {
     const boardsElement = document.getElementById("spectatorBoards");
     const letters = ["B", "I", "N", "G", "O"];
     const players = match.players || [];
-    // Keep player cards (especially names and permanent four-digit IDs) in
-    // the DOM between polls. Rebuild only when the actual player/board data changes.
-    const playerStructure = JSON.stringify(players.map(player => ({
-      name: player.name,
-      boardNumber: player.boardNumber,
-      // Compare only the five fixed board columns, not changing metadata.
-      card: player.card
-        ? letters.map(letter => (player.card[letter] || []).map(Number))
-        : null
-    })));
+    const existingCards = Array.from(boardsElement.querySelectorAll(".spectator-player-card"));
 
-    if (boardsElement.dataset.playerStructure !== playerStructure) {
-      boardsElement.innerHTML = players.map(player => {
-        const card = player.card;
-        if (!card) {
-          return `<section class="spectator-player-card">
-            <strong>${escapeMatchText(player.name)}</strong>
-            <p>${player.boardNumber ? "Loading board..." : "Board not selected yet"}</p>
-          </section>`;
-        }
+    // Keep each player's name/4-digit ID mounted. Rebuild only that player's
+    // card when their board is first assigned, never on routine live refreshes.
+    players.forEach((player, index) => {
+      let playerCard = existingCards[index];
+      const boardKey = JSON.stringify({
+        boardNumber: player.boardNumber || null,
+        hasCard: Boolean(player.card)
+      });
 
-        const cells = [];
-        for (let row = 0; row < 5; row++) {
-          for (const letter of letters) {
-            const number = Number(card[letter]?.[row] ?? 0);
-            cells.push(`<div class="spectator-bingo-cell" data-spectator-number="${number}">${number === 0 ? "FREE" : number}</div>`);
+      if (!playerCard || playerCard.dataset.boardKey !== boardKey) {
+        const nextCard = document.createElement("section");
+        nextCard.className = "spectator-player-card";
+        nextCard.dataset.boardKey = boardKey;
+
+        if (!player.card) {
+          const name = document.createElement("strong");
+          name.textContent = player.name || "Player";
+          nextCard.appendChild(name);
+          const note = document.createElement("p");
+          note.textContent = player.boardNumber ? "Loading board..." : "Board not selected yet";
+          nextCard.appendChild(note);
+        } else {
+          const heading = document.createElement("div");
+          heading.className = "spectator-player-card-heading";
+          const name = document.createElement("strong");
+          name.textContent = player.name || "Player";
+          const board = document.createElement("small");
+          board.textContent = "BOARD #" + player.boardNumber;
+          heading.append(name, board);
+          nextCard.appendChild(heading);
+
+          const letterRow = document.createElement("div");
+          letterRow.className = "spectator-bingo-letters";
+          letters.forEach(letter => {
+            const cell = document.createElement("div");
+            cell.textContent = letter;
+            letterRow.appendChild(cell);
+          });
+          nextCard.appendChild(letterRow);
+
+          const grid = document.createElement("div");
+          grid.className = "spectator-bingo-grid";
+          for (let row = 0; row < 5; row++) {
+            for (const letter of letters) {
+              const number = Number(player.card[letter]?.[row] ?? 0);
+              const cell = document.createElement("div");
+              cell.className = "spectator-bingo-cell";
+              cell.dataset.spectatorNumber = String(number);
+              cell.textContent = number === 0 ? "FREE" : String(number);
+              grid.appendChild(cell);
+            }
           }
+          nextCard.appendChild(grid);
         }
 
-        return `<section class="spectator-player-card">
-          <div class="spectator-player-card-heading">
-            <strong>${escapeMatchText(player.name)}</strong>
-            <small>BOARD #${player.boardNumber}</small>
-          </div>
-          <div class="spectator-bingo-letters">${letters.map(letter => `<div>${letter}</div>`).join("")}</div>
-          <div class="spectator-bingo-grid">${cells.join("")}</div>
-        </section>`;
-      }).join("");
-      boardsElement.dataset.playerStructure = playerStructure;
-    }
+        if (playerCard) {
+          playerCard.replaceWith(nextCard);
+        } else {
+          boardsElement.appendChild(nextCard);
+        }
+        existingCards[index] = nextCard;
+        playerCard = nextCard;
+      } else {
+        // Update a name only if its visible text actually changed.
+        const nameElement = playerCard.querySelector(
+          ".spectator-player-card-heading strong"
+        ) || playerCard.querySelector(":scope > strong");
+        if (nameElement && nameElement.textContent !== String(player.name || "Player")) {
+          nameElement.textContent = player.name || "Player";
+        }
+      }
+    });
+
+    // Remove stale cards only if the participant count has changed.
+    existingCards.slice(players.length).forEach(card => card.remove());
+
 
     // Update only the called/marked state; do not recreate player cards each second.
     boardsElement.querySelectorAll("[data-spectator-number]").forEach(cell => {
