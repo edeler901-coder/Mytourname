@@ -1,36 +1,30 @@
 const admin = require("firebase-admin");
 
-let app;
-
 function getServiceAccount() {
-  const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
+  const raw = String(process.env.FIREBASE_SERVICE_ACCOUNT || "").trim();
   if (!raw) {
-    throw new Error("Missing FIREBASE_SERVICE_ACCOUNT environment variable.");
+    throw new Error("Missing FIREBASE_SERVICE_ACCOUNT. Add the Firebase service-account JSON to the Render environment.");
   }
-
+  let account;
   try {
-    return typeof raw === "string" ? JSON.parse(raw) : raw;
+    account = JSON.parse(raw);
   } catch {
-    throw new Error("FIREBASE_SERVICE_ACCOUNT must contain valid JSON.");
+    throw new Error("FIREBASE_SERVICE_ACCOUNT is not valid JSON.");
   }
+  if (!account || !account.project_id || !account.client_email || !account.private_key) {
+    throw new Error("FIREBASE_SERVICE_ACCOUNT is missing project_id, client_email, or private_key.");
+  }
+  return account;
 }
 
 function initializeFirebase() {
-  if (app) return app;
-
-  const databaseURL = process.env.FIREBASE_DATABASE_URL;
-  if (!databaseURL) {
-    throw new Error("Missing FIREBASE_DATABASE_URL environment variable.");
-  }
-
-  app = admin.apps.length
-    ? admin.app()
-    : admin.initializeApp({
-        credential: admin.credential.cert(getServiceAccount()),
-        databaseURL
-      });
-
-  return app;
+  if (admin.apps.length) return admin.app();
+  const databaseURL = String(process.env.FIREBASE_DATABASE_URL || "").trim();
+  if (!databaseURL) throw new Error("Missing FIREBASE_DATABASE_URL.");
+  return admin.initializeApp({
+    credential: admin.credential.cert(getServiceAccount()),
+    databaseURL
+  });
 }
 
 function getDatabase() {
@@ -38,4 +32,7 @@ function getDatabase() {
   return admin.database();
 }
 
-module.exports = { initializeFirebase, getDatabase };
+// Preserve the production module's { db } import contract for migrated services.
+const db = getDatabase();
+
+module.exports = { admin, db, initializeFirebase, getDatabase };
