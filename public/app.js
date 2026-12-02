@@ -1474,33 +1474,52 @@ async function refreshSpectatorMatch() {
 
     const boardsElement = document.getElementById("spectatorBoards");
     const letters = ["B", "I", "N", "G", "O"];
-    boardsElement.innerHTML = (match.players || []).map(player => {
-      const card = player.card;
-      if (!card) {
-        return `<section class="spectator-player-card">
-          <strong>${escapeMatchText(player.name)}</strong>
-          <p>${player.boardNumber ? "Loading board..." : "Board not selected yet"}</p>
-        </section>`;
-      }
+    const players = match.players || [];
+    // Keep player cards (especially names and permanent four-digit IDs) in
+    // the DOM between polls. Rebuild only when the actual player/board data changes.
+    const playerStructure = JSON.stringify(players.map(player => ({
+      name: player.name,
+      boardNumber: player.boardNumber,
+      card: player.card || null
+    })));
 
-      const cells = [];
-      for (let row = 0; row < 5; row++) {
-        for (const letter of letters) {
-          const number = Number(card[letter]?.[row] ?? 0);
-          const isCalled = number === 0 || called.has(number);
-          cells.push(`<div class="spectator-bingo-cell${isCalled ? " is-marked is-called" : ""}">${number === 0 ? "FREE" : number}</div>`);
+    if (boardsElement.dataset.playerStructure !== playerStructure) {
+      boardsElement.innerHTML = players.map(player => {
+        const card = player.card;
+        if (!card) {
+          return `<section class="spectator-player-card">
+            <strong>${escapeMatchText(player.name)}</strong>
+            <p>${player.boardNumber ? "Loading board..." : "Board not selected yet"}</p>
+          </section>`;
         }
-      }
 
-      return `<section class="spectator-player-card">
-        <div class="spectator-player-card-heading">
-          <strong>${escapeMatchText(player.name)}</strong>
-          <small>BOARD #${player.boardNumber}</small>
-        </div>
-        <div class="spectator-bingo-letters">${letters.map(letter => `<div>${letter}</div>`).join("")}</div>
-        <div class="spectator-bingo-grid">${cells.join("")}</div>
-      </section>`;
-    }).join("");
+        const cells = [];
+        for (let row = 0; row < 5; row++) {
+          for (const letter of letters) {
+            const number = Number(card[letter]?.[row] ?? 0);
+            cells.push(`<div class="spectator-bingo-cell" data-spectator-number="${number}">${number === 0 ? "FREE" : number}</div>`);
+          }
+        }
+
+        return `<section class="spectator-player-card">
+          <div class="spectator-player-card-heading">
+            <strong>${escapeMatchText(player.name)}</strong>
+            <small>BOARD #${player.boardNumber}</small>
+          </div>
+          <div class="spectator-bingo-letters">${letters.map(letter => `<div>${letter}</div>`).join("")}</div>
+          <div class="spectator-bingo-grid">${cells.join("")}</div>
+        </section>`;
+      }).join("");
+      boardsElement.dataset.playerStructure = playerStructure;
+    }
+
+    // Update only the called/marked state; do not recreate player cards each second.
+    boardsElement.querySelectorAll("[data-spectator-number]").forEach(cell => {
+      const number = Number(cell.dataset.spectatorNumber);
+      const isCalled = number === 0 || called.has(number);
+      cell.classList.toggle("is-marked", isCalled);
+      cell.classList.toggle("is-called", isCalled);
+    });
 
     const numbersElement = document.getElementById("spectatorCalledNumbers");
     numbersElement.innerHTML = "";
