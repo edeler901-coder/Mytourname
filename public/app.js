@@ -565,13 +565,10 @@ async function showBrackets() {
           const players = groupPlayers.map(player => {
             const isMe = isMyPlayerName(player.name);
             const isWinner = Boolean(hasGroupWinner && String(player.name || "").trim().toLowerCase() === groupWinnerName);
-            const isLoser = Boolean(hasGroupWinner && groupPlayers.length === 2 && !isWinner);
             const playerNameStyle = isWinner
               ? "color:#55d99b;font-weight:800;"
-              : isLoser
-                ? "color:#ff6575;font-weight:800;"
-                : isMe ? myNameStyle : "";
-            const dotStyle = isWinner ? "background:#55d99b;" : isLoser ? "background:#ff6575;" : "";
+              : hasGroupWinner ? "" : isMe ? myNameStyle : "";
+            const dotStyle = isWinner ? "background:#55d99b;" : "";
             return `<div class="group-player"><span class="group-player-dot" style="${dotStyle}"></span><span class="group-player-name" style="${playerNameStyle}">${safe(player.name)}</span>${isMe ? '<span style="color:#ffe08a;font-size:11px;font-weight:800;margin-left:6px;">YOU</span>' : ""}</div>`;
           }).join("");
           const status = String(group.status || "scheduled").toLowerCase();
@@ -692,13 +689,10 @@ async function showBrackets() {
         const players = matchPlayers.map(player => {
           const isMe = isMyPlayerName(player.name);
           const isWinner = Boolean(winnerName && String(player.name || "").trim().toLowerCase() === winnerName);
-          const isLoser = Boolean(winnerName && matchPlayers.length === 2 && !isWinner);
           const playerNameStyle = isWinner
             ? "color:#55d99b;font-weight:800;"
-            : isLoser
-              ? "color:#ff6575;font-weight:800;"
-              : isMe ? myNameStyle : "";
-          return `<div class="group-player"><span class="group-player-dot" style="${isWinner ? "background:#55d99b;" : isLoser ? "background:#ff6575;" : ""}"></span><span class="group-player-name" style="${playerNameStyle}">${safe(player.name)}</span>${isMe ? '<span style="color:#ffe08a;font-size:11px;font-weight:800;margin-left:6px;">YOU</span>' : ""}</div>`;
+            : winnerName ? "" : isMe ? myNameStyle : "";
+          return `<div class="group-player"><span class="group-player-dot" style="${isWinner ? "background:#55d99b;" : ""}"></span><span class="group-player-name" style="${playerNameStyle}">${safe(player.name)}</span>${isMe ? '<span style="color:#ffe08a;font-size:11px;font-weight:800;margin-left:6px;">YOU</span>' : ""}</div>`;
         }).join("");
         const matchStatus = String(match.status || "scheduled").toLowerCase();
         const canPlay = !isPast && isMyMatch && ["board_selection", "in_progress"].includes(myMatchStatus);
@@ -757,13 +751,10 @@ async function showBrackets() {
           const players = groupPlayers.map(player => {
             const isMe = isMyPlayerName(player.name);
             const isWinner = Boolean(hasGroupWinner && String(player.name || "").trim().toLowerCase() === groupWinnerName);
-            const isLoser = Boolean(hasGroupWinner && groupPlayers.length === 2 && !isWinner);
             const playerNameStyle = isWinner
               ? "color:#55d99b;font-weight:800;"
-              : isLoser
-                ? "color:#ff6575;font-weight:800;"
-                : isMe ? myNameStyle : "";
-            const dotStyle = isWinner ? "background:#55d99b;" : isLoser ? "background:#ff6575;" : "";
+              : hasGroupWinner ? "" : isMe ? myNameStyle : "";
+            const dotStyle = isWinner ? "background:#55d99b;" : "";
             return `<div class="group-player"><span class="group-player-dot" style="${dotStyle}"></span><span class="group-player-name" style="${playerNameStyle}">${safe(player.name)}</span>${isMe ? '<span style="color:#ffe08a;font-size:11px;font-weight:800;margin-left:6px;">YOU</span>' : ""}</div>`;
           }).join("");
           const scheduledDate = group.scheduledAt
