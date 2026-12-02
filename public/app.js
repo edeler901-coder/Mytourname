@@ -1385,13 +1385,6 @@ async function openSpectatorMatch(matchId) {
   tabContent.innerHTML = `
     <section class="spectator-screen">
       <div class="spectator-screen-top">
-        <div class="spectator-heading-row">
-          <div>
-            <h2>WATCH LIVE</h2>
-            <p class="spectator-match-id">MATCH ${escapeMatchText(matchId)}</p>
-          </div>
-          <button type="button" id="backToMatchesBtn" class="spectator-back-button">BACK</button>
-        </div>
         <div class="spectator-stats">
           <div class="spectator-stat"><span>STATUS</span><strong id="spectatorStatus">CONNECTING...</strong></div>
           <div class="spectator-stat"><span>PLAYERS</span><strong id="spectatorPlayerCount">—</strong></div>
@@ -1420,7 +1413,6 @@ async function openSpectatorMatch(matchId) {
     </section>
   `;
 
-  document.getElementById("backToMatchesBtn").addEventListener("click", loadMyMatch);
   await refreshSpectatorMatch();
   if (activeSpectatorMatchId) {
     spectatorRefreshInterval = setInterval(refreshSpectatorMatch, 1000);
