@@ -69,9 +69,12 @@ router.post("/api/player/profile/name", requireTelegramAuth, async (req, res) =>
     const now = Date.now();
     const result = await accountRef.transaction(account => {
       rejection = null;
+      // Firebase Admin transactions may first invoke the updater with a
+      // null local value even when the account exists remotely. Return null
+      // to let RTDB retry with the current server value; undefined aborts.
       if (!account) {
         rejection = "Player account not found.";
-        return;
+        return null;
       }
       const previousName = String(account.displayName || "").trim();
       if (previousName.replace(/\s+\d{4}$/, "") === displayName) return account;
