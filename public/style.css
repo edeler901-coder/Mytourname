@@ -3908,3 +3908,14 @@ body {
   }
 }
 
+
+
+/* HISTORY WINNERS: stack four place cards vertically */
+.daily-winner-podium {
+  grid-template-columns: minmax(0, 1fr);
+}
+.daily-winner-place,
+.daily-winner-place.place-1,
+.daily-winner-place.place-4 {
+  grid-column: 1 / -1;
+}
