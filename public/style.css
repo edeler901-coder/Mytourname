@@ -3984,3 +3984,9 @@ body {
 .daily-winner-place.place-1 .winner-prize {
   font-size: 10px;
 }
+
+
+/* HISTORY: enlarge only the tournament date text by 1.5x */
+.daily-winner-date strong {
+  font-size: 13.5px;
+}
