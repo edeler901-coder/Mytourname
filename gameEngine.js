@@ -484,13 +484,21 @@ async function getPlayerCard(
 
   const permanentBoard = await getPermanentBoard(boardNumber);
 
+  const marksSnapshot = await db.ref(
+    `tournaments/${tournamentDate}/playerMarks/${matchId}/${telegramId}`
+  ).once("value");
+  const savedMarks = {
+    ...(match.playerMarks?.[telegramId] || {}),
+    ...(marksSnapshot.val() || {})
+  };
+
   return {
     boardNumber: permanentBoard.boardNumber,
     card: permanentBoard.card,
-    markedNumbers: Object.keys(match.playerMarks?.[telegramId] || {})
-      .filter(number => match.playerMarks[telegramId][number] === true)
+    markedNumbers: Object.keys(savedMarks)
+      .filter(number => savedMarks[number] === true)
       .map(Number)
-  };
+  };  };
 }
 
 // Save only marks that belong to this player's board and have already been called.
@@ -518,28 +526,22 @@ async function setPlayerMark(tournamentDate, matchId, telegramId, number, marked
   );
   if (!belongsToBoard) throw new Error("That number is not on your board.");
 
-  let rejectionReason = null;
-  const result = await matchRef.transaction(current => {
-    rejectionReason = null;
-    const currentMatch = current || match;
-    if (!currentMatch || currentMatch.status !== "in_progress") {
-      rejectionReason = "The match is not active.";
-      return;
-    }
-    if (!isAssignedPlayer(currentMatch, telegramId) ||
-        Number(currentMatch.boardSelection?.playerBoards?.[telegramId]) !== Number(boardNumber)) {
-      rejectionReason = "Your board assignment has changed.";
-      return;
-    }
-    currentMatch.playerMarks = currentMatch.playerMarks || {};
-    currentMatch.playerMarks[telegramId] = currentMatch.playerMarks[telegramId] || {};
-    if (marked) currentMatch.playerMarks[telegramId][number] = true;
-    else delete currentMatch.playerMarks[telegramId][number];
-    return currentMatch;
+  // Keep frequent player-mark writes outside the shared match record.
+  // This prevents them from contending with the atomic number-draw transaction.
+  const marksRef = db.ref(
+    `tournaments/${tournamentDate}/playerMarks/${matchId}/${telegramId}`
+  );
+  const result = await marksRef.transaction(currentMarks => {
+    const playerMarks = currentMarks || {};
+    if (marked) playerMarks[number] = true;
+    else delete playerMarks[number];
+    return playerMarks;
   });
-  if (!result.committed) throw new Error(rejectionReason || "Could not save your mark.");
-  return Object.keys(result.snapshot.val()?.playerMarks?.[telegramId] || {})
-    .filter(key => result.snapshot.val().playerMarks[telegramId][key] === true)
+
+  if (!result.committed) throw new Error("Could not save your mark.");
+  const savedMarks = result.snapshot.val() || {};
+  return Object.keys(savedMarks)
+    .filter(key => savedMarks[key] === true)
     .map(Number);
 }
 
