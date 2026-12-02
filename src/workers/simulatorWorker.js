@@ -181,11 +181,40 @@ async function setEntryState(registrationDate, playerId, updates) {
   const entryRef = db.ref(
     "simulatorBatches/" + registrationDate + "/entries/" + playerId
   );
-  await entryRef.transaction(current => {
-    if (!current) return;
+
+  const transaction = await entryRef.transaction(current => {
+    // A null local value can be Firebase's initial transaction state.
+    // Return null so the transaction can retry against the server value;
+    // undefined would abort it immediately.
+    if (!current) return null;
+    // Never downgrade a completed registration during a retry.
     if (current.status === "registered") return current;
     return { ...current, ...updates, updatedAt: Date.now() };
   });
+
+  // Do not report success based only on the registration/payment result.
+  // Confirm the batch state was actually persisted in Firebase.
+  let savedEntry = transaction.snapshot && transaction.snapshot.val();
+  if (!savedEntry || (
+    updates.status &&
+    savedEntry.status !== updates.status &&
+    savedEntry.status !== "registered"
+  )) {
+    savedEntry = (await entryRef.once("value")).val();
+  }
+
+  if (!savedEntry || (
+    updates.status &&
+    savedEntry.status !== updates.status &&
+    savedEntry.status !== "registered"
+  )) {
+    throw new Error(
+      "Simulator batch state was not saved: " + playerId +
+      " (expected " + String(updates.status || "updated") + ")."
+    );
+  }
+
+  return savedEntry;
 }
 
 async function registerSimulator(playerId, tournamentDate, entryFee) {
