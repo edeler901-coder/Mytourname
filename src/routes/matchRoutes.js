@@ -318,43 +318,6 @@ router.post("/api/player/claim-bingo", requireTelegramAuth, async (req, res) => 
 
 // Secure SMS forwarder endpoint. The phone app must send JSON with { "message": "full SMS text" }
 // and the header x-forwarder-secret matching SMS_FORWARDER_SECRET in Render.
-function parseIncomingPaymentSms(message) {
-  const text = String(message || "").trim();
-  if (!text || text.length > 5000) return null;
-
-  const idMatches = [...text.matchAll(/\b(?:[A-Z0-9]{8,24})\b/gi)].filter(match => {
-    const token = match[0];
-    return /[A-Z]/i.test(token) && /\d/.test(token) || /^\d{10,24}$/.test(token);
-  });
-  if (!idMatches.length) return null;
-  const transactionId = idMatches[idMatches.length - 1][0].toUpperCase();
-
-  // Prefer the final monetary-looking number before the transaction date.
-  // This avoids interpreting the later account-balance figure as the payment amount.
-  const dateMatch = text.match(/(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?/);
-  const beforeDate = dateMatch ? text.slice(0, dateMatch.index) : text;
-  const numberMatches = [...beforeDate.matchAll(/(?:^|[^\d*])([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)(?![\d*])/g)];
-  if (!numberMatches.length) return null;
-  const amount = Number(numberMatches[numberMatches.length - 1][1].replace(/,/g, ""));
-  if (!Number.isFinite(amount) || amount <= 0 || amount > 1000000) return null;
-
-  let transactionTime = null;
-  if (dateMatch) {
-    const day = Number(dateMatch[1]);
-    const month = Number(dateMatch[2]);
-    const year = Number(dateMatch[3]);
-    const hour = Number(dateMatch[4]);
-    const minute = Number(dateMatch[5]);
-    const second = Number(dateMatch[6] || 0);
-    if (day >= 1 && day <= 31 && month >= 1 && month <= 12 &&
-        hour <= 23 && minute <= 59 && second <= 59) {
-      // SMS timestamps are local Ethiopia time (UTC+3).
-      transactionTime = Date.UTC(year, month - 1, day, hour - 3, minute, second);
-    }
-  }
-  return { transactionId, amount, transactionTime };
-}
-
   return router;
 }
 
