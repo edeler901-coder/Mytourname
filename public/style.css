@@ -2704,13 +2704,13 @@ body {
 }
 #tabContent .bracket-round-content[hidden] { display: none !important; }
 #tabContent .bracket-round-content .group-card {
-  margin-bottom: 9px;
+  margin-bottom: 0;
   overflow: hidden;
   border: 1px solid rgba(151, 112, 190, .26);
   border-radius: 10px;
   background: rgba(35, 22, 54, .78);
 }
-#tabContent .bracket-round-content .group-card:last-child { margin-bottom: 9px; }
+#tabContent .bracket-round-content .group-card:last-child { margin-bottom: 0; }
 @media (max-width: 380px) {
   #tabContent .bracket-round-toggle { min-height: 70px; padding: 12px 12px 12px 16px; }
   #tabContent .bracket-round-title { font-size: 13px; }
@@ -2767,7 +2767,7 @@ body {
 /* ACTIVE MATCHES — polished individual cards with live-only glow */
 #tabContent .match-screen-round-matches {
   display: grid;
-  gap: 12px;
+  gap: 0;
   padding: 12px;
   background: linear-gradient(145deg, #211735, #191329);
 }
