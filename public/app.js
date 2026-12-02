@@ -565,7 +565,7 @@ async function showBrackets() {
           const players = groupPlayers.map(player => {
             const isMe = isMyPlayerName(player.name);
             const isWinner = Boolean(hasGroupWinner && String(player.name || "").trim().toLowerCase() === groupWinnerName);
-            const isLoser = Boolean(hasGroupWinner && !isWinner);
+            const isLoser = Boolean(hasGroupWinner && groupPlayers.length === 2 && !isWinner);
             const playerNameStyle = isWinner
               ? "color:#55d99b;font-weight:800;"
               : isLoser
