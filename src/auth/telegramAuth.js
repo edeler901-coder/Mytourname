@@ -89,6 +89,7 @@ async function requireTelegramAuth(req, res, next) {
     }
 
     req.telegramUser = user;
+    req.playerAccount = player;
     next();
   } catch (error) {
     console.error("Phone verification lookup failed:", error);
