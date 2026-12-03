@@ -2179,14 +2179,12 @@ async function claimBingo() {
 
     const winnerId = String(result.winner?.telegramId || "");
     const currentPlayerId = String(tg.initDataUnsafe?.user?.id || "");
-    if (winnerId && winnerId === currentPlayerId) {
-      button.textContent = "BINGO CONFIRMED ✓";
-      alert("BINGO CONFIRMED! You are the winner of this match.");
-    } else {
-      button.textContent = "MATCH COMPLETED";
-      alert("The server resolved the tie-break. Another player was selected as the winner.");
-    }
+    button.textContent = winnerId && winnerId === currentPlayerId
+      ? "BINGO CONFIRMED ✓"
+      : "MATCH COMPLETED";
 
+    // Load the completed match immediately; refreshGameRoom displays
+    // the winner popup with the server-confirmed name and winning cartela.
     await refreshGameRoom();
 
   } catch (error) {
