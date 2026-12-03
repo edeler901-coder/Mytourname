@@ -184,16 +184,13 @@ function renderDailyWinners(container, winners) {
     maximumFractionDigits: 2
   }) + " BR";
 
-  const formatDate = value => {
-    const date = new Date(String(value) + "T12:00:00+03:00");
-    return new Intl.DateTimeFormat("en-US", {
-      timeZone: "Africa/Addis_Ababa",
-      weekday: "long",
-      month: "long",
-      day: "numeric",
-      year: "numeric"
-    }).format(date).toUpperCase();
-  };
+  const getDate = value => new Date(String(value) + "T12:00:00+03:00");
+  const formatHeadingDate = value => new Intl.DateTimeFormat("en-US", {
+    timeZone: "Africa/Addis_Ababa", weekday: "long", month: "long", day: "2-digit"
+  }).format(getDate(value));
+  const formatShortDate = value => new Intl.DateTimeFormat("en-US", {
+    timeZone: "Africa/Addis_Ababa", month: "short", day: "numeric", year: "numeric"
+  }).format(getDate(value));
 
   if (!Array.isArray(winners) || winners.length === 0) {
     container.innerHTML = `
@@ -205,22 +202,22 @@ function renderDailyWinners(container, winners) {
     return;
   }
 
-  const medals = { 1: "🥇", 2: "🥈", 3: "🥉", 4: "🏅" };
   container.innerHTML = winners.map(day => `
     <article class="daily-winner-day">
-      <div class="daily-winner-date">
-        <span class="date-crown">✦</span>
-        <div>
-          <strong>${safeText(formatDate(day.tournamentDate))}</strong>
-          <small>OFFICIAL DAILY RESULTS</small>
+      <div class="daily-winner-heading">
+        <div class="daily-winner-title">
+          <strong>Daily Tournament — ${safeText(formatHeadingDate(day.tournamentDate))}</strong>
+          <span class="daily-winner-date-text">▢ ${safeText(formatShortDate(day.tournamentDate))}</span>
         </div>
-        <span class="date-check">✓ VERIFIED</span>
+        <span class="daily-winner-status">Completed</span>
       </div>
-      <div class="daily-winner-podium">
+      <div class="daily-winner-pool">🏆 Total Prize Pool: ${formatAmount(day.prizePool)}</div>
+      <div class="daily-winner-divider"></div>
+      <div class="daily-winner-section-label">TOP WINNERS</div>
+      <div class="daily-winner-places">
         ${(day.places || []).map(player => `
           <div class="daily-winner-place place-${Number(player.place)}">
-            <span class="winner-medal">${medals[player.place] || "🏅"}</span>
-            <span class="winner-rank">${Number(player.place) === 1 ? "1ST" : Number(player.place) === 2 ? "2ND" : Number(player.place) === 3 ? "3RD" : "4TH"}</span>
+            <span class="winner-rank">#${Number(player.place)}</span>
             <strong class="winner-player-name">${safeText(player.name)}</strong>
             <span class="winner-prize">${formatAmount(player.amount)}</span>
           </div>`).join("")}
