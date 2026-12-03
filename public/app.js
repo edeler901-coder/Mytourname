@@ -519,7 +519,7 @@ async function loadProfile(forceRefresh = false) {
   }
 }
 
-function showTab(tab) {
+function showTab(tab, options = {}) {
   if (tab !== "matches") {
     stopMyMatchesRefresh();
     stopSpectatorRefresh();
@@ -549,7 +549,7 @@ function showTab(tab) {
   if (tab === "brackets") {
     showBrackets();
   } else if (tab === "matches") {
-    loadMyMatch();
+    if (!options.skipLoad) loadMyMatch();
   } else if (tab === "history") {
     if (!historyTab.querySelector(".history-brand")) {
       historyTab.insertAdjacentHTML("afterbegin", `
@@ -1507,6 +1507,7 @@ function showWinnerPopup(winner, drawnNumbers, isWinner) {
 }
 
 async function openSpectatorMatch(matchId) {
+  showTab("matches", { skipLoad: true });
   stopMyMatchesRefresh();
   stopSpectatorRefresh();
   activeSpectatorMatchId = String(matchId);
