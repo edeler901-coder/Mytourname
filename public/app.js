@@ -544,6 +544,13 @@ function updateGroupCountdowns() {
   });
 }
 
+// Reuse bracket and assignment responses briefly when players switch tabs.
+let bracketResponseCache = null;
+let bracketResponseCacheAt = 0;
+let bracketAssignmentCache = null;
+let bracketAssignmentCacheAt = 0;
+const BRACKET_CACHE_TTL = 15000;
+
 async function showBrackets() {
   if (bracketCountdownInterval) clearInterval(bracketCountdownInterval);
   tabContent.innerHTML = "<h2>TOURNAMENT BRACKETS</h2><p>Loading live bracket...</p>";
@@ -556,21 +563,42 @@ async function showBrackets() {
 
   try {
     const headers = tg && tg.initData ? { "X-Telegram-Init-Data": tg.initData } : {};
-    const [bracketResponse, assignmentResponse] = await Promise.all([
-      fetch(`${API_URL}/api/tournament/brackets`),
-      tg && tg.initData ? fetch(`${API_URL}/api/player/assignment`, { headers }) : Promise.resolve(null)
-    ]);
-    const data = await bracketResponse.json();
-    if (!bracketResponse.ok) throw new Error(data.error || "Bracket unavailable.");
+    const now = Date.now();
+    const bracketCacheValid = bracketResponseCache &&
+      now - bracketResponseCacheAt < BRACKET_CACHE_TTL;
+    const assignmentCacheValid = !tg || !tg.initData ||
+      (bracketAssignmentCache && now - bracketAssignmentCacheAt < BRACKET_CACHE_TTL);
+
+    let data;
+    if (bracketCacheValid) {
+      data = bracketResponseCache;
+    } else {
+      const bracketResponse = await fetch(`${API_URL}/api/tournament/brackets`);
+      const bracketData = await bracketResponse.json();
+      if (!bracketResponse.ok) throw new Error(bracketData.error || "Bracket unavailable.");
+      data = bracketData;
+      bracketResponseCache = data;
+      bracketResponseCacheAt = now;
+    }
+
+    let assignmentData = null;
+    if (tg && tg.initData) {
+      if (assignmentCacheValid) {
+        assignmentData = bracketAssignmentCache;
+      } else {
+        const assignmentResponse = await fetch(`${API_URL}/api/player/assignment`, { headers });
+        assignmentData = await assignmentResponse.json();
+        if (!assignmentResponse.ok) throw new Error(assignmentData.error || "Assignment unavailable.");
+        bracketAssignmentCache = assignmentData;
+        bracketAssignmentCacheAt = now;
+      }
+    }
 
     let myMatchId = null;
     let myMatchStatus = "scheduled";
-    if (assignmentResponse) {
-      const assignmentData = await assignmentResponse.json();
-      if (assignmentResponse.ok && assignmentData.assigned) {
-        myMatchId = assignmentData.assignment.matchId || null;
-        myMatchStatus = assignmentData.matchStatus || "scheduled";
-      }
+    if (assignmentData && assignmentData.assigned) {
+      myMatchId = assignmentData.assignment.matchId || null;
+      myMatchStatus = assignmentData.matchStatus || "scheduled";
     }
 
     const telegramUser = tg && tg.initDataUnsafe ? tg.initDataUnsafe.user : null;
