@@ -169,12 +169,12 @@ async function loadTournamentStats() {
 
 
  
-// Public daily winners archive; refresh at most once every five minutes.
-let lastDailyWinnersLoad = 0;
-async function loadDailyWinners() {
-  const container = document.getElementById("dailyWinnersList");
-  if (!container || Date.now() - lastDailyWinnersLoad < 300000) return;
+// Public daily winners archive; persist results locally and refresh every five minutes.
+const DAILY_WINNERS_CACHE_KEY = "bingo_daily_winners_v1";
+const DAILY_WINNERS_CACHE_TTL = 5 * 60 * 1000;
+let dailyWinnersRequest = null;
 
+function renderDailyWinners(container, winners) {
   const safeText = value => String(value == null ? "" : value).replace(/[&<>"']/g, char => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
   })[char]);
@@ -195,49 +195,89 @@ async function loadDailyWinners() {
     }).format(date).toUpperCase();
   };
 
-  try {
-    const response = await fetch(`${API_URL}/api/tournament/daily-winners`);
-    const data = await response.json();
-    if (!response.ok || !data.success) {
-      throw new Error(data.error || "Daily winners unavailable.");
-    }
-    lastDailyWinnersLoad = Date.now();
-
-    if (!Array.isArray(data.winners) || data.winners.length === 0) {
-      container.innerHTML = `
-        <div class="winners-empty">
-          <div class="winners-empty-icon">👑</div>
-          <strong>THE FIRST CHAMPIONS ARE COMING</strong>
-          <span>Completed tournament winners will appear here every day.</span>
-        </div>`;
-      return;
-    }
-
-    const medals = { 1: "🥇", 2: "🥈", 3: "🥉", 4: "🏅" };
-    container.innerHTML = data.winners.map(day => `
-      <article class="daily-winner-day">
-        <div class="daily-winner-date">
-          <span class="date-crown">✦</span>
-          <div>
-            <strong>${safeText(formatDate(day.tournamentDate))}</strong>
-            <small>OFFICIAL DAILY RESULTS</small>
-          </div>
-          <span class="date-check">✓ VERIFIED</span>
-        </div>
-        <div class="daily-winner-podium">
-          ${(day.places || []).map(player => `
-            <div class="daily-winner-place place-${Number(player.place)}">
-              <span class="winner-medal">${medals[player.place] || "🏅"}</span>
-              <span class="winner-rank">${Number(player.place) === 1 ? "1ST PLACE" : Number(player.place) === 2 ? "2ND PLACE" : Number(player.place) === 3 ? "3RD PLACE" : "4TH PLACE"}</span>
-              <strong class="winner-player-name">${safeText(player.name)}</strong>
-              <span class="winner-prize">${formatAmount(player.amount)}</span>
-            </div>`).join("")}
-        </div>
-      </article>`).join("");
-  } catch (error) {
-    console.error("Daily winners error:", error);
-    container.innerHTML = '<div class="winners-empty"><strong>WINNERS COULD NOT LOAD</strong><span>Please try again shortly.</span></div>';
+  if (!Array.isArray(winners) || winners.length === 0) {
+    container.innerHTML = `
+      <div class="winners-empty">
+        <div class="winners-empty-icon">👑</div>
+        <strong>THE FIRST CHAMPIONS ARE COMING</strong>
+        <span>Completed tournament winners will appear here every day.</span>
+      </div>`;
+    return;
   }
+
+  const medals = { 1: "🥇", 2: "🥈", 3: "🥉", 4: "🏅" };
+  container.innerHTML = winners.map(day => `
+    <article class="daily-winner-day">
+      <div class="daily-winner-date">
+        <span class="date-crown">✦</span>
+        <div>
+          <strong>${safeText(formatDate(day.tournamentDate))}</strong>
+          <small>OFFICIAL DAILY RESULTS</small>
+        </div>
+        <span class="date-check">✓ VERIFIED</span>
+      </div>
+      <div class="daily-winner-podium">
+        ${(day.places || []).map(player => `
+          <div class="daily-winner-place place-${Number(player.place)}">
+            <span class="winner-medal">${medals[player.place] || "🏅"}</span>
+            <span class="winner-rank">${Number(player.place) === 1 ? "1ST PLACE" : Number(player.place) === 2 ? "2ND PLACE" : Number(player.place) === 3 ? "3RD PLACE" : "4TH PLACE"}</span>
+            <strong class="winner-player-name">${safeText(player.name)}</strong>
+            <span class="winner-prize">${formatAmount(player.amount)}</span>
+          </div>`).join("")}
+      </div>
+    </article>`).join("");
+}
+
+async function loadDailyWinners() {
+  const container = document.getElementById("dailyWinnersList");
+  if (!container) return;
+
+  let cached = null;
+  try {
+    const saved = localStorage.getItem(DAILY_WINNERS_CACHE_KEY);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (parsed && Array.isArray(parsed.winners) && Number.isFinite(parsed.savedAt)) {
+        cached = parsed;
+        // Render saved winners immediately, including when the device is offline.
+        renderDailyWinners(container, cached.winners);
+      }
+    }
+  } catch (error) {
+    console.warn("Daily winners local cache could not be read:", error);
+  }
+
+  const cacheIsFresh = cached && Date.now() - cached.savedAt < DAILY_WINNERS_CACHE_TTL;
+  if (cacheIsFresh) return;
+  if (dailyWinnersRequest) return dailyWinnersRequest;
+
+  dailyWinnersRequest = (async () => {
+    try {
+      const response = await fetch(`${API_URL}/api/tournament/daily-winners`);
+      const data = await response.json();
+      if (!response.ok || !data.success || !Array.isArray(data.winners)) {
+        throw new Error(data.error || "Daily winners unavailable.");
+      }
+
+      const updatedCache = { savedAt: Date.now(), winners: data.winners };
+      try {
+        localStorage.setItem(DAILY_WINNERS_CACHE_KEY, JSON.stringify(updatedCache));
+      } catch (error) {
+        console.warn("Daily winners could not be saved locally:", error);
+      }
+      renderDailyWinners(container, updatedCache.winners);
+    } catch (error) {
+      console.error("Daily winners error:", error);
+      // Keep previously saved winners visible if the network refresh fails.
+      if (!cached) {
+        container.innerHTML = '<div class="winners-empty"><strong>WINNERS COULD NOT LOAD</strong><span>Please try again shortly.</span></div>';
+      }
+    } finally {
+      dailyWinnersRequest = null;
+    }
+  })();
+
+  return dailyWinnersRequest;
 }
 
 // Load the authenticated player's live wallet balance
