@@ -220,7 +220,7 @@ function renderDailyWinners(container, winners) {
         ${(day.places || []).map(player => `
           <div class="daily-winner-place place-${Number(player.place)}">
             <span class="winner-medal">${medals[player.place] || "🏅"}</span>
-            <span class="winner-rank">${Number(player.place) === 1 ? "1ST PLACE" : Number(player.place) === 2 ? "2ND PLACE" : Number(player.place) === 3 ? "3RD PLACE" : "4TH PLACE"}</span>
+            <span class="winner-rank">${Number(player.place) === 1 ? "1ST" : Number(player.place) === 2 ? "2ND" : Number(player.place) === 3 ? "3RD" : "4TH"}</span>
             <strong class="winner-player-name">${safeText(player.name)}</strong>
             <span class="winner-prize">${formatAmount(player.amount)}</span>
           </div>`).join("")}
