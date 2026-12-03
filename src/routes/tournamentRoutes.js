@@ -19,7 +19,7 @@ function ensureTournamentStatsWatcher(db, tournamentDate) {
   const ref = db.ref("tournaments/" + tournamentDate + "/registrations");
   tournamentStatsWatcher = () => {
     for (const client of tournamentStatsClients) {
-      if (!client.writableEnded) client.write("event: registrations-changed\\ndata: {}\\n\\n");
+      if (!client.writableEnded) client.write("event: registrations-changed\ndata: {}\n\n");
     }
   };
   ref.on("value", tournamentStatsWatcher, error => {
@@ -66,7 +66,7 @@ router.get("/api/tournament/stats/stream", (req, res) => {
     "X-Accel-Buffering": "no"
   });
   res.flushHeaders();
-  res.write(": connected\\n\\n");
+  res.write(": connected\n\n");
   tournamentStatsClients.add(res);
   ensureTournamentStatsWatcher(db, tournamentDate);
 
