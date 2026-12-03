@@ -282,7 +282,7 @@ async function registerTournament() {
     setRegisteredButton();
     await loadTournamentStats();
 
-    alert("Congratulations! You are registered.");
+    // Registration success is shown by the registered button state.
 
   } catch (error) {
     console.error("Registration error:", error);
