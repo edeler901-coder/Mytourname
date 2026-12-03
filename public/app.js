@@ -621,14 +621,24 @@ function updateGroupCountdowns() {
   });
 }
 
-// Reuse bracket and assignment responses briefly when players switch tabs.
+// Keep the Brackets screen mounted when players switch tabs.
 let bracketResponseCache = null;
 let bracketResponseCacheAt = 0;
 let bracketAssignmentCache = null;
 let bracketAssignmentCacheAt = 0;
-const BRACKET_CACHE_TTL = 15000;
+let bracketsRendered = false;
+const BRACKET_CACHE_TTL = 60000;
 
 async function showBrackets() {
+  if (bracketsRendered &&
+      bracketResponseCache &&
+      Date.now() - bracketResponseCacheAt < BRACKET_CACHE_TTL) {
+    if (!bracketCountdownInterval) {
+      updateGroupCountdowns();
+      bracketCountdownInterval = setInterval(updateGroupCountdowns, 1000);
+    }
+    return;
+  }
   if (bracketCountdownInterval) clearInterval(bracketCountdownInterval);
   bracketsTab.innerHTML = "<h2>TOURNAMENT BRACKETS</h2><p>Loading live bracket...</p>";
 
@@ -980,6 +990,7 @@ async function showBrackets() {
       <div data-bracket-panel="active">${activeContent}</div>
       <div data-bracket-panel="past" hidden>${pastContent}</div>
     `;
+    bracketsRendered = true;
 
     bracketsTab.querySelectorAll("[data-bracket-view]").forEach(button => {
       button.addEventListener("click", () => {
