@@ -1840,8 +1840,22 @@ async function refreshGameRoom() {
       renderRecentCalls(match.drawnNumbers || []);
 
       const lastCall = match.lastCalledNumber;
+      const lastCallNumber = Number(
+        lastCall && typeof lastCall === "object"
+          ? lastCall.number
+          : lastCall || (match.drawnNumbers || []).slice(-1)[0]
+      );
+      const lastCallLetter = lastCall && typeof lastCall === "object" && lastCall.letter
+        ? lastCall.letter
+        : lastCallNumber >= 1 && lastCallNumber <= 15 ? "B"
+        : lastCallNumber <= 30 && lastCallNumber >= 16 ? "I"
+        : lastCallNumber <= 45 && lastCallNumber >= 31 ? "N"
+        : lastCallNumber <= 60 && lastCallNumber >= 46 ? "G"
+        : lastCallNumber <= 75 && lastCallNumber >= 61 ? "O" : "";
       document.getElementById("latestCall").textContent =
-        lastCall ? `${lastCall.letter}-${lastCall.number}` : "—";
+        lastCallNumber >= 1 && lastCallNumber <= 75
+          ? `${lastCallLetter}-${lastCallNumber}`
+          : "—";
       document.getElementById("gameCountdown").textContent =
         match.status === "completed" ? "Finished" : "Started";
       document.getElementById("gameCountdownLabel").textContent =
