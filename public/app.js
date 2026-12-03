@@ -8,8 +8,10 @@ const playersElement = document.getElementById("players");
 const prizePoolElement = document.getElementById("prizePool");
 const registerButton = document.getElementById("registerBtn");
 
-// Board confirmed by this player during the current app session.
+// Board browsing stays local until JOIN NOW is pressed.
 let confirmedBoardNumber = null;
+let pendingBoardNumber = null;
+let pendingBoardMatchId = null;
 
 // Manual marks stay private in this browser session; they are never sent to the server.
 let locallyMarkedNumbers = new Set();
@@ -1821,11 +1823,17 @@ function renderBoardChoices(selection, match, playerCard) {
   const container = document.getElementById("boardChoices");
   if (!selection || !Array.isArray(selection.availableBoards)) return;
 
-  const selectedNumber = Number(selection.selectedBoardNumber) || null;
-  const card = playerCard && playerCard.card ? playerCard.card : null;
+  const serverSelectedNumber = Number(selection.selectedBoardNumber) || null;
+  const matchId = match && match.matchId;
+  if (pendingBoardMatchId !== matchId) {
+    pendingBoardMatchId = matchId;
+    pendingBoardNumber = serverSelectedNumber;
+  } else if (!pendingBoardNumber && serverSelectedNumber) {
+    pendingBoardNumber = serverSelectedNumber;
+  }
 
-  const displayMatchNumber =
-    match && (match.matchNumber || match.groupNumber);
+  const selectedNumber = Number(pendingBoardNumber) || null;
+  const displayMatchNumber = match && (match.matchNumber || match.groupNumber);
   document.getElementById("selectionMatchId").textContent =
     displayMatchNumber ? "#" + String(displayMatchNumber) : "—";
   document.getElementById("selectionBoardNumber").textContent =
@@ -1834,19 +1842,17 @@ function renderBoardChoices(selection, match, playerCard) {
     selection.availableBoards.filter(board => board.available).length;
 
   container.innerHTML = "";
-
   selection.availableBoards.forEach(board => {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "board-choice";
     button.textContent = board.boardNumber;
 
-    if (!board.available) {
+    if (!board.available && Number(board.boardNumber) !== selectedNumber) {
       button.classList.add("unavailable");
       button.disabled = true;
       button.setAttribute("aria-label", "Board " + board.boardNumber + " unavailable");
     }
-
     if (selectedNumber === Number(board.boardNumber)) {
       button.classList.add("selected");
       button.setAttribute("aria-pressed", "true");
@@ -1854,44 +1860,72 @@ function renderBoardChoices(selection, match, playerCard) {
       button.setAttribute("aria-pressed", "false");
     }
 
-    button.addEventListener("click", async () => {
+    button.addEventListener("click", () => {
       if (!board.available || button.disabled) return;
-      button.disabled = true;
+      pendingBoardNumber = Number(board.boardNumber);
+      document.getElementById("selectionBoardNumber").textContent = "#" + pendingBoardNumber;
       document.getElementById("selectionMessage").textContent =
-        "Saving board #" + board.boardNumber + "...";
-
-      try {
-        const response = await fetch(`${API_URL}/api/player/select-board`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-Telegram-Init-Data": tg.initData
-          },
-          body: JSON.stringify({ boardNumber: board.boardNumber })
-        });
-        const result = await response.json();
-
-        if (!response.ok || !result.success) {
-          throw new Error(result.error || "Board selection failed.");
-        }
-
-        await refreshGameRoom();
-      } catch (error) {
-        document.getElementById("selectionMessage").textContent = error.message;
-        await refreshGameRoom();
-      }
+        "Board #" + pendingBoardNumber + " previewed. Tap JOIN NOW to confirm.";
+      container.querySelectorAll(".board-choice").forEach(choice => {
+        const active = Number(choice.textContent) === pendingBoardNumber;
+        choice.classList.toggle("selected", active);
+        choice.setAttribute("aria-pressed", active ? "true" : "false");
+      });
+      renderSelectionBoardPreview(generateLocalSelectionBoard(pendingBoardNumber));
+      const joinButton = document.getElementById("joinSelectedBoard");
+      joinButton.disabled = false;
+      joinButton.dataset.selectedBoard = String(pendingBoardNumber);
     });
-
     container.appendChild(button);
   });
 
-  renderSelectionBoardPreview(card);
+  renderSelectionBoardPreview(selectedNumber ? generateLocalSelectionBoard(selectedNumber) : null);
   const joinButton = document.getElementById("joinSelectedBoard");
   joinButton.disabled = !selectedNumber;
   joinButton.dataset.selectedBoard = selectedNumber ? String(selectedNumber) : "";
   document.getElementById("selectionMessage").textContent = selectedNumber
-    ? "Selected Board: #" + selectedNumber + " — tap to preview"
-    : "Choose one available board. Each board can be selected by only one player.";
+    ? "Board #" + selectedNumber + " previewed. Tap JOIN NOW to confirm."
+    : "Choose an available board to preview it. JOIN NOW confirms your choice.";
+}
+
+// Reproduce the permanent board catalog algorithm in the browser for instant local previews.
+function generateLocalSelectionBoard(boardNumber) {
+  const ranges = { B: [1, 15], I: [16, 30], N: [31, 45], G: [46, 60], O: [61, 75] };
+  function randomFromSeed(seed) {
+    let state = seed >>> 0;
+    return function () {
+      state += 0x6D2B79F5;
+      let value = state;
+      value = Math.imul(value ^ (value >>> 15), value | 1);
+      value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+      return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function hashSeed(value) {
+    let hash = 2166136261;
+    for (let i = 0; i < value.length; i++) {
+      hash ^= value.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    return hash >>> 0;
+  }
+  function shuffle(items, random) {
+    const result = [...items];
+    for (let i = result.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [result[i], result[j]] = [result[j], result[i]];
+    }
+    return result;
+  }
+  const random = randomFromSeed(hashSeed("BINGO-CHAMPIONS-BOARD-V1-" + Number(boardNumber) + "-0"));
+  const card = {};
+  for (const [letter, range] of Object.entries(ranges)) {
+    const numbers = [];
+    for (let n = range[0]; n <= range[1]; n++) numbers.push(n);
+    card[letter] = shuffle(numbers, random).slice(0, 5);
+  }
+  card.N[2] = 0;
+  return card;
 }
 
 function renderSelectionBoardPreview(card) {
@@ -1919,22 +1953,28 @@ async function confirmSelectedBoard() {
   if (!selectedNumber) return;
 
   button.disabled = true;
-  button.textContent = "Checking...";
+  button.textContent = "Confirming...";
   try {
-    const response = await fetch(`${API_URL}/api/player/match`, {
-      headers: { "X-Telegram-Init-Data": tg.initData }
+    const response = await fetch(`${API_URL}/api/player/select-board`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Telegram-Init-Data": tg.initData
+      },
+      body: JSON.stringify({ boardNumber: selectedNumber })
     });
     const result = await response.json();
-    if (!response.ok || !result.ready) {
-      throw new Error(result.error || "Could not verify your board.");
+    if (!response.ok || !result.success) {
+      throw new Error(result.error || "Board confirmation failed.");
     }
 
     const savedNumber = Number(result.selection && result.selection.selectedBoardNumber);
     if (savedNumber !== selectedNumber) {
-      throw new Error("Your selected board could not be verified. Please select it again.");
+      throw new Error("The server could not confirm your chosen board. Please try again.");
     }
 
     confirmedBoardNumber = savedNumber;
+    pendingBoardNumber = savedNumber;
     button.textContent = "Board Confirmed ✓";
     document.getElementById("selectionMessage").textContent =
       "Board #" + savedNumber + " confirmed. Entering the game room...";
