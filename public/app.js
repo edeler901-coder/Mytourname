@@ -388,17 +388,38 @@ const homeSections = document.querySelectorAll(
   ".welcome-wallet-row, .tournament-card, .stats"
 );
 
+const appRoot = document.querySelector(".app");
 const sharedHeader = document.querySelector(".header");
 const homeHeaderWallet = document.querySelector(".header > .wallet");
 if (homeHeaderWallet) homeHeaderWallet.style.display = "none";
 
 const navButtons = document.querySelectorAll(".bottom-nav button");
 
-const tabContent = document.createElement("section");
-tabContent.id = "tabContent";
-tabContent.style.display = "none";
+// Each tab keeps its own permanent content area.
+const homeTabPane = document.createElement("section");
+homeTabPane.id = "homeTabContent";
+const firstHomeSection = homeSections[0];
+if (firstHomeSection) appRoot.insertBefore(homeTabPane, firstHomeSection);
+homeSections.forEach(section => homeTabPane.appendChild(section));
 
-document.querySelector(".app").appendChild(tabContent);
+const tabPanes = {};
+["matches", "brackets", "history", "info", "profile"].forEach(tab => {
+  const pane = document.createElement("section");
+  pane.id = tab + "TabContent";
+  pane.className = "tab-content";
+  pane.hidden = true;
+  tabPanes[tab] = pane;
+  appRoot.appendChild(pane);
+});
+
+const matchesTab = tabPanes.matches;
+const bracketsTab = tabPanes.brackets;
+const historyTab = tabPanes.history;
+const infoTab = tabPanes.info;
+const profileTab = tabPanes.profile;
+
+const dailyWinnersSection = document.getElementById("dailyWinnersSection");
+if (dailyWinnersSection) historyTab.appendChild(dailyWinnersSection);
 
 
 let profileCache = null;
@@ -407,7 +428,7 @@ const PROFILE_CACHE_TTL = 30 * 1000;
 
 async function loadProfile(forceRefresh = false) {
   if (!tg || !tg.initData) {
-    tabContent.innerHTML = '<h2>MY PROFILE</h2><p class="profile-message">Open Bingo Champions through Telegram to view your profile.</p>';
+    profileTab.innerHTML = '<h2>MY PROFILE</h2><p class="profile-message">Open Bingo Champions through Telegram to view your profile.</p>';
     return;
   }
 
@@ -417,7 +438,7 @@ async function loadProfile(forceRefresh = false) {
     if (!forceRefresh && cacheIsFresh) {
       data = profileCache;
     } else {
-      tabContent.innerHTML = '<h2>MY PROFILE</h2><p class="profile-message">Loading your profile...</p>';
+      profileTab.innerHTML = '<h2>MY PROFILE</h2><p class="profile-message">Loading your profile...</p>';
       const response = await fetch(`${API_URL}/api/player/profile`, {
         headers: { "X-Telegram-Init-Data": tg.initData }
       });
@@ -435,7 +456,7 @@ async function loadProfile(forceRefresh = false) {
     const won = Number(data.gamesWon || 0);
     const canEdit = Number(data.canChangeNameAt || 0) <= Date.now();
     const nextChange = canEdit ? "" : new Date(data.canChangeNameAt).toLocaleString();
-    tabContent.innerHTML = `
+    profileTab.innerHTML = `
       <div class="profile-page">
         <div class="profile-heading"><h2>MY PROFILE</h2><p>Your Bingo Champions account</p></div>
         <section class="profile-identity">
@@ -494,18 +515,11 @@ async function loadProfile(forceRefresh = false) {
     });
   } catch (error) {
     console.error("Profile loading error:", error);
-    tabContent.innerHTML = `<h2>MY PROFILE</h2><p class="profile-message">${String(error.message).replace(/[&<>"]/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[ch]))}</p><button type="button" class="profile-edit-button" onclick="loadProfile(true)">TRY AGAIN</button>`;
+    profileTab.innerHTML = `<h2>MY PROFILE</h2><p class="profile-message">${String(error.message).replace(/[&<>"]/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[ch]))}</p><button type="button" class="profile-edit-button" onclick="loadProfile(true)">TRY AGAIN</button>`;
   }
 }
 
 function showTab(tab) {
-  // Keep the History archive alive when another tab replaces tabContent.
-  const dailyWinnersSection = document.getElementById("dailyWinnersSection");
-  if (dailyWinnersSection && dailyWinnersSection.parentElement === tabContent) {
-    const appRoot = document.querySelector(".app");
-    if (appRoot) appRoot.appendChild(dailyWinnersSection);
-    dailyWinnersSection.style.display = "none";
-  }
   if (tab !== "matches") {
     stopMyMatchesRefresh();
     stopSpectatorRefresh();
@@ -516,52 +530,41 @@ function showTab(tab) {
   }
 
   navButtons.forEach(button => {
-    button.classList.toggle(
-      "active",
-      button.dataset.tab === tab
-    );
+    button.classList.toggle("active", button.dataset.tab === tab);
   });
 
-  homeSections.forEach(section => {
-    section.style.display = tab === "home" ? "" : "none";
+  // Only the selected tab is visible; all other tab contents remain untouched.
+  homeTabPane.style.display = tab === "home" ? "block" : "none";
+  Object.entries(tabPanes).forEach(([name, pane]) => {
+    pane.hidden = name !== tab;
   });
-
-  if (dailyWinnersSection) {
-    dailyWinnersSection.style.display = tab === "history" ? "block" : "none";
-  }
 
   if (sharedHeader) {
-    sharedHeader.style.display =
-      tab === "home" || tab === "info" ? "" : "none";
+    sharedHeader.style.display = tab === "home" || tab === "info" ? "" : "none";
   }
-
   if (homeHeaderWallet) {
     homeHeaderWallet.style.display = tab === "home" ? "none" : "";
   }
 
-  tabContent.style.display = tab === "home" ? "none" : "block";
-
   if (tab === "brackets") {
     showBrackets();
   } else if (tab === "matches") {
-  loadMyMatch();
-} else if (tab === "history") {
-    const winnersSection = document.getElementById("dailyWinnersSection");
-    tabContent.innerHTML = `
-      <div class="history-brand">
-        <div class="logo">🏆</div>
-        <div class="header-brand">
-          <h1><span class="brand-bingo">BINGO</span><span class="brand-champions">CHAMPIONS</span></h1>
+    loadMyMatch();
+  } else if (tab === "history") {
+    if (!historyTab.querySelector(".history-brand")) {
+      historyTab.insertAdjacentHTML("afterbegin", `
+        <div class="history-brand">
+          <div class="logo">🏆</div>
+          <div class="header-brand">
+            <h1><span class="brand-bingo">BINGO</span><span class="brand-champions">CHAMPIONS</span></h1>
+          </div>
         </div>
-      </div>
-    `;
-    if (winnersSection) {
-      tabContent.appendChild(winnersSection);
-      winnersSection.style.display = "block";
+      `);
     }
+    if (dailyWinnersSection) dailyWinnersSection.style.display = "block";
     loadDailyWinners();
   } else if (tab === "info") {
-    tabContent.innerHTML = `
+    infoTab.innerHTML = `
       <h2>TOURNAMENT INFO</h2>
       <p>Entry fee: 200 BR</p>
       <p>Groups: 32</p>
@@ -570,9 +573,7 @@ function showTab(tab) {
   } else if (tab === "profile") {
     loadProfile();
   }
-}
-
-let bracketCountdownInterval = null;
+}let bracketCountdownInterval = null;
 
 function parseBracketTimestamp(value) {
   if (value === null || value === undefined || value === "") return null;
@@ -629,7 +630,7 @@ const BRACKET_CACHE_TTL = 15000;
 
 async function showBrackets() {
   if (bracketCountdownInterval) clearInterval(bracketCountdownInterval);
-  tabContent.innerHTML = "<h2>TOURNAMENT BRACKETS</h2><p>Loading live bracket...</p>";
+  bracketsTab.innerHTML = "<h2>TOURNAMENT BRACKETS</h2><p>Loading live bracket...</p>";
 
   function safe(value) {
     return String(value == null ? "" : value).replace(/[&<>"']/g, char => ({
@@ -969,7 +970,7 @@ async function showBrackets() {
       ...pastStageSections
     ].filter(Boolean).join("") || '<p class="group-empty">Completed rounds will appear here.</p>';
 
-    tabContent.innerHTML = `
+    bracketsTab.innerHTML = `
       <h2>TOURNAMENT BRACKETS</h2>
       <p>${safe(data.tournamentDate)} · 32 groups · 32 qualifying places</p>
       <div class="match-screen-tabs" role="tablist">
@@ -980,22 +981,22 @@ async function showBrackets() {
       <div data-bracket-panel="past" hidden>${pastContent}</div>
     `;
 
-    tabContent.querySelectorAll("[data-bracket-view]").forEach(button => {
+    bracketsTab.querySelectorAll("[data-bracket-view]").forEach(button => {
       button.addEventListener("click", () => {
         const view = button.dataset.bracketView;
-        tabContent.querySelectorAll("[data-bracket-view]").forEach(item =>
+        bracketsTab.querySelectorAll("[data-bracket-view]").forEach(item =>
           item.classList.toggle("active", item === button)
         );
-        tabContent.querySelectorAll("[data-bracket-panel]").forEach(panel =>
+        bracketsTab.querySelectorAll("[data-bracket-panel]").forEach(panel =>
           panel.hidden = panel.dataset.bracketPanel !== view
         );
       });
     });
 
-    tabContent.querySelectorAll("[data-round-toggle]").forEach(button => {
+    bracketsTab.querySelectorAll("[data-round-toggle]").forEach(button => {
       button.addEventListener("click", () => {
         const id = button.dataset.roundToggle;
-        const panel = tabContent.querySelector(`[data-round-content="${id}"]`);
+        const panel = bracketsTab.querySelector(`[data-round-content="${id}"]`);
         const expanded = button.getAttribute("aria-expanded") === "true";
         button.setAttribute("aria-expanded", String(!expanded));
         panel.hidden = expanded;
@@ -1127,7 +1128,7 @@ async function showBrackets() {
     }, 1000);
   } catch(error) {
     console.error("Bracket loading error:",error);
-    tabContent.innerHTML = `<h2>TOURNAMENT BRACKETS</h2><p>${safe(error.message)}</p>`;
+    bracketsTab.innerHTML = `<h2>TOURNAMENT BRACKETS</h2><p>${safe(error.message)}</p>`;
   }
 }
 
@@ -1237,15 +1238,11 @@ function stopSpectatorRefresh() {
 }
 
 async function loadPlayerHistory() {
-  const dailyWinnersSection = document.getElementById("dailyWinnersSection");
-  if (dailyWinnersSection && dailyWinnersSection.parentElement === tabContent) {
-    document.querySelector(".app").appendChild(dailyWinnersSection);
-  }
   if (!tg || !tg.initData) {
-    tabContent.innerHTML = "<h2>MATCH HISTORY</h2><p>Open Bingo Champions through Telegram to view your results.</p>";
+    historyTab.innerHTML = "<h2>MATCH HISTORY</h2><p>Open Bingo Champions through Telegram to view your results.</p>";
     return;
   }
-  tabContent.innerHTML = "<h2>MATCH HISTORY</h2><p>Loading your results...</p>";
+  historyTab.innerHTML = "<h2>MATCH HISTORY</h2><p>Loading your results...</p>";
   try {
     const response = await fetch(`${API_URL}/api/player/history`, {
       headers: { "X-Telegram-Init-Data": tg.initData }
@@ -1262,7 +1259,7 @@ async function loadPlayerHistory() {
         <p style="font-weight:800;color:${item.isWinner ? "#20b26b" : "inherit"};">${item.isWinner ? "WIN" : "PLAYED"}</p>
       </article>`;
     }).join("");
-    tabContent.innerHTML = `
+    historyTab.innerHTML = `
       <h2>MATCH HISTORY</h2>
       <div class="tournament-card">
         <p>Matches played: <strong>${Number(result.gamesPlayed || 0)}</strong></p>
@@ -1273,7 +1270,7 @@ async function loadPlayerHistory() {
     `;
   } catch (error) {
     console.error("Match history error:", error);
-    tabContent.innerHTML = `<h2>MATCH HISTORY</h2><p>${escapeMatchText(error.message)}</p>`;
+    historyTab.innerHTML = `<h2>MATCH HISTORY</h2><p>${escapeMatchText(error.message)}</p>`;
   }
 }
 
@@ -1345,7 +1342,7 @@ function renderMyMatches() {
     return "NEXT ROUND";
   })();
 
-  tabContent.innerHTML = `
+  matchesTab.innerHTML = `
     <section class="my-matches-simple">
       <div class="my-matches-simple-heading">
         <h2>MY MATCHES</h2>
@@ -1383,7 +1380,7 @@ function renderMyMatches() {
 
   const refreshButton = document.getElementById("refreshMyMatches");
   if (refreshButton) refreshButton.addEventListener("click", () => loadMyMatch());
-  tabContent.querySelectorAll("[data-play-assigned-match]").forEach(button => {
+  matchesTab.querySelectorAll("[data-play-assigned-match]").forEach(button => {
     button.addEventListener("click", () => {
       gameReturnTab = "matches";
       openGameRoom();
@@ -1396,7 +1393,7 @@ async function loadMyMatch() {
   stopSpectatorRefresh();
 
   if (!tg || !tg.initData) {
-    tabContent.innerHTML = `
+    matchesTab.innerHTML = `
       <h2>MY MATCHES</h2>
       <p>Open Bingo Champions through Telegram to view your assigned matches.</p>
     `;
@@ -1404,7 +1401,7 @@ async function loadMyMatch() {
   }
 
   if (!myMatchesData.length) {
-    tabContent.innerHTML = "<h2>MY MATCHES</h2><p>Loading your assigned matches...</p>";
+    matchesTab.innerHTML = "<h2>MY MATCHES</h2><p>Loading your assigned matches...</p>";
   }
 
   try {
@@ -1428,7 +1425,7 @@ async function loadMyMatch() {
   } catch (error) {
     console.error("My matches error:", error);
     if (!myMatchesData.length) {
-      tabContent.innerHTML = `<h2>MY MATCHES</h2><p>${escapeMatchText(error.message)}</p>`;
+      matchesTab.innerHTML = `<h2>MY MATCHES</h2><p>${escapeMatchText(error.message)}</p>`;
     }
   }
 
@@ -1514,7 +1511,7 @@ async function openSpectatorMatch(matchId) {
   stopSpectatorRefresh();
   activeSpectatorMatchId = String(matchId);
 
-  tabContent.innerHTML = `
+  matchesTab.innerHTML = `
     <section class="spectator-screen">
       <div class="spectator-screen-top">
         <div class="spectator-stats">
@@ -1740,11 +1737,10 @@ async function openGameRoom() {
     clearInterval(gameRoomPoll);
   }
 
-  homeSections.forEach(section => {
-    section.style.display = "none";
+  homeTabPane.style.display = "none";
+  Object.values(tabPanes).forEach(pane => {
+    pane.hidden = true;
   });
-
-  tabContent.style.display = "none";
 
   const room = document.getElementById("gameRoom");
   room.hidden = false;
