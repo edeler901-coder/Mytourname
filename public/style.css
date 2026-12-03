@@ -3761,19 +3761,41 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 11px;
   margin: 8px 0 18px;
   text-align: left;
 }
 .history-brand .logo {
-  font-size: 34px;
+  flex: 0 0 46px;
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  font-size: 25px;
   line-height: 1;
+  background: linear-gradient(145deg, #f8dc91, #bd873b);
+  box-shadow: 0 4px 15px #e7b95a35;
+}
+.history-brand .header-brand {
+  flex: 0 1 auto;
+  min-width: 0;
 }
 .history-brand .header-brand h1 {
   display: flex;
   flex-direction: column;
+  gap: 1px;
   margin: 0;
-  line-height: .95;
+  font-size: 17px;
+  line-height: 1.02;
+  letter-spacing: 1px;
+  font-weight: 900;
+}
+.history-brand .header-brand h1 .brand-bingo {
+  color: #f3d58a;
+}
+.history-brand .header-brand h1 .brand-champions {
+  color: #ffffff;
 }
 .history-page-title {
   margin: 0 0 12px;
