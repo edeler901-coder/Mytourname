@@ -431,7 +431,7 @@ router.get("/api/tournament/matches/:matchId/live", async (req, res) => {
             const baseName = String(
               account.displayName || account.username ||
               player.displayName || player.username || "Simulator"
-            ).trim();
+            ).trim().replace(/\s+\d{4}$/, "");
             return Number.isInteger(number) && number >= 1000 && number <= 9999
               ? baseName + " " + String(number).padStart(4, "0")
               : baseName;
