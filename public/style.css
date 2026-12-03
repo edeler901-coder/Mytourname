@@ -3365,11 +3365,15 @@ body {
   font-weight:900;
 }
 .app.game-active .current-call-panel strong {
-  min-width:34px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  min-width:48px;
   min-height:34px;
-  width:34px;
-  padding:2px;
-  border-radius:50%;
+  width:auto;
+  padding:2px 9px;
+  border-radius:18px;
+  white-space:nowrap;
   background:#20b26b;
   color:#fff;
   font-size:clamp(19px,5.2vw,29px);
