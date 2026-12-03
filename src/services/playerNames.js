@@ -1,4 +1,3 @@
-const crypto = require("crypto");
 const { db } = require("../config/firebase");
 
 async function getPlayerDisplayName(player) {
@@ -6,27 +5,15 @@ async function getPlayerDisplayName(player) {
   const playerId = String(player.telegramId || player.playerId || player.id || "");
 
   if (player.isSimulator === true) {
-    if (!playerId) return player.displayName || "Simulator";
-    const accountRef = db.ref("simulators/" + playerId);
-    await accountRef.transaction(account => {
-      if (!account || account.isSimulator !== true || account.accountType !== "simulator") {
-        return account;
-      }
-      const number = Number(account.simulatorNumber);
-      if (Number.isInteger(number) && number >= 1000 && number <= 9999) return account;
-      account.simulatorNumber = crypto.randomInt(1000, 10000);
-      return account;
-    });
-    const accountSnapshot = await accountRef.once("value");
+    if (!playerId) {
+      return String(player.displayName || player.username || "Simulator").trim();
+    }
+    const accountSnapshot = await db.ref("simulators/" + playerId).once("value");
     const account = accountSnapshot.val() || {};
-    const number = Number(account.simulatorNumber);
-    const baseName = String(
+    return String(
       account.displayName || account.username ||
       player.displayName || player.username || "Simulator"
-    ).trim().replace(/\s+\d{4}$/, "");
-    return Number.isInteger(number) && number >= 1000 && number <= 9999
-      ? baseName + " " + String(number).padStart(4, "0")
-      : baseName;
+    ).trim();
   }
 
   if (playerId) {
