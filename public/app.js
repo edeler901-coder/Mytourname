@@ -1854,7 +1854,7 @@ async function refreshGameRoom() {
         : lastCallNumber <= 75 && lastCallNumber >= 61 ? "O" : "";
       document.getElementById("latestCall").textContent =
         lastCallNumber >= 1 && lastCallNumber <= 75
-          ? `${lastCallLetter}-${lastCallNumber}`
+          ? `${lastCallLetter}${lastCallNumber}`
           : "—";
       document.getElementById("gameCountdown").textContent =
         match.status === "completed" ? "Finished" : "Started";
