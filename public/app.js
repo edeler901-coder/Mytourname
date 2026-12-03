@@ -1975,42 +1975,68 @@ function renderBoardChoices(selection, match, playerCard) {
     : "Choose an available board to preview it. JOIN NOW confirms your choice.";
 }
 
-// Fetch the exact board from the server permanent catalog.
+// Keep board previews cached and update the existing preview in place.
+// This prevents the preview from flashing "Loading" on every game-room poll.
+const selectionBoardPreviewCache = new Map();
+const selectionBoardPreviewRequests = new Map();
+let renderedSelectionPreviewBoardNumber = null;
 let selectionPreviewRequest = 0;
-async function loadSelectionBoardPreview(boardNumber) {
-  const previewRequest = ++selectionPreviewRequest;
-  const preview = document.getElementById("selectionBoardPreview");
-  if (preview) preview.innerHTML = '<div class="selection-preview-empty">Loading board #' + boardNumber + '…</div>';
-  try {
-    const response = await fetch(API_URL + "/api/player/board/" + encodeURIComponent(boardNumber), {
-      headers: tg?.initData ? { "X-Telegram-Init-Data": tg.initData } : {}
-    });
-    const data = await response.json();
-    if (!response.ok || !data.success || !data.board) throw new Error(data.error || "Unable to load this board preview.");
-    if (previewRequest !== selectionPreviewRequest || Number(pendingBoardNumber) !== Number(boardNumber)) return;
-    renderSelectionBoardPreview(data.board);
-  } catch (error) {
-    if (previewRequest !== selectionPreviewRequest) return;
-    console.error("Board preview error:", error);
-    if (preview) preview.innerHTML = '<div class="selection-preview-empty">Board preview unavailable. Please tap again.</div>';
-  }
-}
-function renderSelectionBoardPreview(card) {
-  const preview = document.getElementById("selectionBoardPreview");
-  if (!preview) return;
 
-  if (!card || !Array.isArray(card.rows) || card.rows.length !== 5) {
-    preview.innerHTML = '<div class="selection-preview-empty">Select a board to preview it</div>';
+async function loadSelectionBoardPreview(boardNumber) {
+  const number = Number(boardNumber);
+  const preview = document.getElementById("selectionBoardPreview");
+  if (!preview || !number) return;
+  if (renderedSelectionPreviewBoardNumber === number) return;
+
+  if (selectionBoardPreviewCache.has(number)) {
+    renderSelectionBoardPreview(selectionBoardPreviewCache.get(number), number);
     return;
   }
+  if (selectionBoardPreviewRequests.has(number)) return;
 
-  preview.innerHTML = card.rows.map((row, rowIndex) =>
-    row.map((value, colIndex) => {
+  const previewRequest = ++selectionPreviewRequest;
+  const request = (async () => {
+    try {
+      const response = await fetch(API_URL + "/api/player/board/" + encodeURIComponent(number), {
+        headers: tg?.initData ? { "X-Telegram-Init-Data": tg.initData } : {}
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success || !data.board) {
+        throw new Error(data.error || "Unable to load this board preview.");
+      }
+      selectionBoardPreviewCache.set(number, data.board);
+      if (previewRequest === selectionPreviewRequest && Number(pendingBoardNumber) === number) {
+        renderSelectionBoardPreview(data.board, number);
+      }
+    } catch (error) {
+      console.error("Board preview error:", error);
+      if (previewRequest === selectionPreviewRequest && Number(pendingBoardNumber) === number) {
+        document.getElementById("selectionMessage").textContent =
+          "Could not load board #" + number + ". Please tap it again.";
+      }
+    } finally {
+      selectionBoardPreviewRequests.delete(number);
+    }
+  })();
+  selectionBoardPreviewRequests.set(number, request);
+}
+
+function renderSelectionBoardPreview(card, boardNumber = null) {
+  const preview = document.getElementById("selectionBoardPreview");
+  if (!preview || !card || !Array.isArray(card.rows) || card.rows.length !== 5) return;
+
+  const fragment = document.createDocumentFragment();
+  card.rows.forEach((row, rowIndex) => {
+    row.forEach((value, colIndex) => {
       const isFree = rowIndex === 2 && colIndex === 2;
-      return '<span class="selection-preview-cell' + (isFree ? ' free' : '') + '">' +
-        (isFree ? '★' : String(value)) + '</span>';
-    }).join("")
-  ).join("");
+      const cell = document.createElement("span");
+      cell.className = "selection-preview-cell" + (isFree ? " free" : "");
+      cell.textContent = isFree ? "★" : String(value);
+      fragment.appendChild(cell);
+    });
+  });
+  preview.replaceChildren(fragment);
+  renderedSelectionPreviewBoardNumber = Number(boardNumber) || null;
 }
 
 async function confirmSelectedBoard() {
