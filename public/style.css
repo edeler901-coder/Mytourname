@@ -1124,6 +1124,15 @@ body {
   margin-bottom: 9px;
 }
 
+.live-stat-amharic {
+  display: block;
+  color: #ffffff;
+  font-size: 11px;
+  line-height: 1.3;
+  font-weight: 800;
+  margin-bottom: 3px;
+}
+
 .live-stat-label {
   color: #e5eaff;
   font-size: 8px;
