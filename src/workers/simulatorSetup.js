@@ -54,26 +54,30 @@ async function createSimulators() {
     balancePreservedAfterCheckCount = 0;
     skippedCount = 0;
 
-    const usedSimulatorNumbers = new Set(
+    const usedNameSuffixes = new Set(
       Object.values(existing)
         .filter(account => account && account.isSimulator === true && account.accountType === "simulator")
-        .map(account => Number(account.simulatorNumber))
-        .filter(number => Number.isInteger(number) && number >= 1000 && number <= 9999)
+        .map(account => String(account.displayName || "").match(/(\d{4})$/)?.[1])
+        .filter(Boolean)
     );
-    function assignSimulatorNumber() {
-      let number;
+    function assignNameSuffix() {
+      let suffix;
       do {
-        number = crypto.randomInt(1000, 10000);
-      } while (usedSimulatorNumbers.has(number));
-      usedSimulatorNumbers.add(number);
-      return number;
+        suffix = String(crypto.randomInt(1000, 10000));
+      } while (usedNameSuffixes.has(suffix));
+      usedNameSuffixes.add(suffix);
+      return suffix;
     }
 
     for (const [id, newAccount] of Object.entries(updates)) {
       const current = existing[id];
 
       if (!current) {
-        existing[id] = { ...newAccount, simulatorNumber: assignSimulatorNumber() };
+        const suffix = assignNameSuffix();
+        existing[id] = {
+          ...newAccount,
+          displayName: String(newAccount.displayName || newAccount.username || "Simulator") + " " + suffix
+        };
         createdCount++;
         continue;
       }
@@ -87,11 +91,15 @@ async function createSimulators() {
         continue;
       }
 
-      const existingSimulatorNumber = Number(current.simulatorNumber);
-      if (!Number.isInteger(existingSimulatorNumber) ||
-          existingSimulatorNumber < 1000 || existingSimulatorNumber > 9999) {
-        current.simulatorNumber = assignSimulatorNumber();
+      // The four-digit identifier lives in displayName; no separate number field.
+      const currentName = String(current.displayName || current.username || "Simulator").trim();
+      if (!/\d{4}$/.test(currentName)) {
+        current.displayName = currentName + " " + assignNameSuffix();
+      } else {
+        current.displayName = currentName;
+        usedNameSuffixes.add(currentName.match(/(\d{4})$/)[1]);
       }
+      delete current.simulatorNumber;
 
       const currentBalance =
         current.balance === undefined || current.balance === null
