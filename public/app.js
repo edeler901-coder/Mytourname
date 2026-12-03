@@ -310,6 +310,8 @@ const homeSections = document.querySelectorAll(
 );
 
 const sharedHeader = document.querySelector(".header");
+const homeHeaderWallet = document.querySelector(".header > .wallet");
+if (homeHeaderWallet) homeHeaderWallet.style.display = "none";
 
 const navButtons = document.querySelectorAll(".bottom-nav button");
 
@@ -432,6 +434,10 @@ function showTab(tab) {
   if (sharedHeader) {
     sharedHeader.style.display =
       tab === "home" || tab === "info" ? "" : "none";
+  }
+
+  if (homeHeaderWallet) {
+    homeHeaderWallet.style.display = tab === "home" ? "none" : "";
   }
 
   tabContent.style.display = tab === "home" ? "none" : "block";
