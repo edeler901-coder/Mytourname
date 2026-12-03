@@ -1,5 +1,32 @@
 const express = require("express");
 
+// One shared Firebase registration listener per server process, regardless of
+// how many app clients are connected. Clients receive a lightweight event only.
+const tournamentStatsClients = new Set();
+let tournamentStatsWatcher = null;
+let tournamentStatsWatcherDate = null;
+let tournamentStatsWatcherDb = null;
+
+function ensureTournamentStatsWatcher(db, tournamentDate) {
+  if (tournamentStatsWatcher && tournamentStatsWatcherDate === tournamentDate &&
+      tournamentStatsWatcherDb === db) return;
+  if (tournamentStatsWatcher && tournamentStatsWatcherDb) {
+    tournamentStatsWatcherDb.ref("tournaments/" + tournamentStatsWatcherDate + "/registrations")
+      .off("value", tournamentStatsWatcher);
+  }
+  tournamentStatsWatcherDate = tournamentDate;
+  tournamentStatsWatcherDb = db;
+  const ref = db.ref("tournaments/" + tournamentDate + "/registrations");
+  tournamentStatsWatcher = () => {
+    for (const client of tournamentStatsClients) {
+      if (!client.writableEnded) client.write("event: registrations-changed\\ndata: {}\\n\\n");
+    }
+  };
+  ref.on("value", tournamentStatsWatcher, error => {
+    console.error("Tournament statistics listener error:", error);
+  });
+}
+
 function createRoutes(dependencies) {
   const {
     db,
@@ -20,6 +47,40 @@ function createRoutes(dependencies) {
     parseIncomingPaymentSms
   } = dependencies;
   const router = express.Router();
+
+router.get("/api/tournament/stats/stream", (req, res) => {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Addis_Ababa", year: "numeric", month: "2-digit", day: "2-digit"
+  }).formatToParts(new Date());
+  const date = {};
+  parts.forEach(part => { date[part.type] = part.value; });
+  const today = `${date.year}-${date.month}-${date.day}`;
+  const [year, month, day] = today.split("-").map(Number);
+  const tournamentDate = new Date(Date.UTC(year, month - 1, day + 1))
+    .toISOString().slice(0, 10);
+
+  res.set({
+    "Content-Type": "text/event-stream",
+    "Cache-Control": "no-cache, no-transform",
+    "Connection": "keep-alive",
+    "X-Accel-Buffering": "no"
+  });
+  res.flushHeaders();
+  res.write(": connected\\n\\n");
+  tournamentStatsClients.add(res);
+  ensureTournamentStatsWatcher(db, tournamentDate);
+
+  req.on("close", () => {
+    tournamentStatsClients.delete(res);
+    if (tournamentStatsClients.size === 0 && tournamentStatsWatcher) {
+      db.ref("tournaments/" + tournamentStatsWatcherDate + "/registrations")
+        .off("value", tournamentStatsWatcher);
+      tournamentStatsWatcher = null;
+      tournamentStatsWatcherDate = null;
+      tournamentStatsWatcherDb = null;
+    }
+  });
+});
 
 router.get("/api/tournament/settings", async (req, res) => {
   try {
