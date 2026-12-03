@@ -4032,3 +4032,14 @@ body {
 .header {
   margin-bottom: 10px;
 }
+
+/* HISTORY: enlarge 1st-place rank, name, and prize by 1.5x */
+.daily-winner-place.place-1 .winner-rank {
+  font-size: 12px;
+}
+.daily-winner-place.place-1 .winner-player-name {
+  font-size: 16.5px;
+}
+.daily-winner-place.place-1 .winner-prize {
+  font-size: 15px;
+}
