@@ -1,4 +1,5 @@
 const express = require("express");
+const { getBoard } = require("../domain/bingo/boardCatalog");
 
 function createRoutes(dependencies) {
   const {
@@ -149,6 +150,13 @@ router.get("/api/matches/my", requireTelegramAuth, async (req, res) => {
   }
 });
 
+// Return the permanent server-catalog board for an exact preview.
+router.get("/api/player/board/:boardNumber", requireTelegramAuth, async (req, res) => {
+  const boardNumber = Number(req.params.boardNumber);
+  const board = getBoard(boardNumber);
+  if (!board) return res.status(400).json({ success: false, error: "Board number must be between 1 and 100." });
+  return res.json({ success: true, board });
+});
 // Load player's game room
 
 router.get("/api/player/match", requireTelegramAuth, async (req, res) => {
