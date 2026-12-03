@@ -57,6 +57,7 @@ async function loadTournament() {
 
 
 // Restore registration immediately from a date-scoped local cache when available.
+let activeRegistrationCacheKey = null;
 function registrationCacheKey(tournamentDate) {
   const userId = tg?.initDataUnsafe?.user?.id;
   if (!userId) return null;
@@ -68,6 +69,7 @@ function registrationCacheKey(tournamentDate) {
 
 async function loadRegistrationStatus(entryFee, tournamentDate) {
   const cacheKey = registrationCacheKey(tournamentDate);
+  activeRegistrationCacheKey = cacheKey;
   if (cacheKey && localStorage.getItem(cacheKey) === "1") {
     setRegisteredButton();
     return;
@@ -297,7 +299,7 @@ async function registerTournament() {
 
     balanceElement.textContent = result.balance;
 
-    const cacheKey = registrationCacheKey();
+    const cacheKey = activeRegistrationCacheKey || registrationCacheKey();
     if (cacheKey) localStorage.setItem(cacheKey, "1");
     setRegisteredButton();
     await loadTournamentStats();
@@ -1947,7 +1949,7 @@ function renderPlayerCard(playerCard, drawnNumbers, markedNumbers, canMark) {
   document.getElementById("lockedBoardNumber").textContent = "Board #" + playerCard.boardNumber;
 
   const manuallyMarked = locallyMarkedNumbers;
-  const cardKey = String(playerCard.boardNumber) + ":" + JSON.stringify(card);
+  const cardKey = String(localMarkMatchId || "") + ":" + String(playerCard.boardNumber) + ":" + JSON.stringify(card);
   if (grid.dataset.cardKey === cardKey) {
     grid.querySelectorAll(".player-cell[data-number]").forEach(cell => {
       cell.disabled = !canMark;
