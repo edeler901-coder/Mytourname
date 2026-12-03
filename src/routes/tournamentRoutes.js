@@ -276,14 +276,10 @@ router.get("/api/tournament/brackets", async (req, res) => {
               "simulators/" + playerId
             ).once("value");
             const account = accountSnapshot.val() || {};
-            const number = Number(account.simulatorNumber);
-            const baseName = String(
+            return String(
               account.displayName || account.username ||
               player.displayName || player.username || "Simulator"
-            ).trim().replace(/\s+\d{4}$/, "");
-            return Number.isInteger(number) && number >= 1000 && number <= 9999
-              ? baseName + " " + String(number).padStart(4, "0")
-              : baseName;
+            ).trim();
           }
 
           const profileSnapshot = await db.ref(
