@@ -526,7 +526,6 @@ function showTab(tab) {
     section.style.display = tab === "home" ? "" : "none";
   });
 
-  const dailyWinnersSection = document.getElementById("dailyWinnersSection");
   if (dailyWinnersSection) {
     dailyWinnersSection.style.display = tab === "history" ? "block" : "none";
   }
