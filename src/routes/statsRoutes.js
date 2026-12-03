@@ -24,8 +24,7 @@ function createRoutes(dependencies) {
 router.get("/api/player/profile", requireTelegramAuth, async (req, res) => {
   try {
     const telegramId = String(req.telegramUser.id);
-    const snapshot = await db.ref("players/" + telegramId).once("value");
-    const account = snapshot.val();
+    const account = req.playerAccount;
     if (!account) return res.status(404).json({ success:false, error:"Player account not found." });
 
     const displayName = await getPlayerDisplayName({
