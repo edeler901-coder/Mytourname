@@ -499,6 +499,13 @@ async function loadProfile(forceRefresh = false) {
 }
 
 function showTab(tab) {
+  // Keep the History archive alive when another tab replaces tabContent.
+  const dailyWinnersSection = document.getElementById("dailyWinnersSection");
+  if (dailyWinnersSection && dailyWinnersSection.parentElement === tabContent) {
+    const appRoot = document.querySelector(".app");
+    if (appRoot) appRoot.appendChild(dailyWinnersSection);
+    dailyWinnersSection.style.display = "none";
+  }
   if (tab !== "matches") {
     stopMyMatchesRefresh();
     stopSpectatorRefresh();
