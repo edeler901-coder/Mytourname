@@ -361,19 +361,31 @@ tabContent.style.display = "none";
 document.querySelector(".app").appendChild(tabContent);
 
 
-async function loadProfile() {
+let profileCache = null;
+let profileCacheAt = 0;
+const PROFILE_CACHE_TTL = 30 * 1000;
+
+async function loadProfile(forceRefresh = false) {
   if (!tg || !tg.initData) {
     tabContent.innerHTML = '<h2>MY PROFILE</h2><p class="profile-message">Open Bingo Champions through Telegram to view your profile.</p>';
     return;
   }
 
-  tabContent.innerHTML = '<h2>MY PROFILE</h2><p class="profile-message">Loading your profile...</p>';
   try {
-    const response = await fetch(`${API_URL}/api/player/profile`, {
-      headers: { "X-Telegram-Init-Data": tg.initData }
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Unable to load profile.");
+    let data;
+    const cacheIsFresh = profileCache && Date.now() - profileCacheAt < PROFILE_CACHE_TTL;
+    if (!forceRefresh && cacheIsFresh) {
+      data = profileCache;
+    } else {
+      tabContent.innerHTML = '<h2>MY PROFILE</h2><p class="profile-message">Loading your profile...</p>';
+      const response = await fetch(`${API_URL}/api/player/profile`, {
+        headers: { "X-Telegram-Init-Data": tg.initData }
+      });
+      data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Unable to load profile.");
+      profileCache = data;
+      profileCacheAt = Date.now();
+    }
 
     const esc = value => String(value == null ? "" : value).replace(/[&<>"']/g, ch => ({
       "&":"&amp;", "<":"&lt;", ">":"&gt;", "\"":"&quot;", "'":"&#39;"
@@ -432,7 +444,9 @@ async function loadProfile() {
         });
         const updateData = await updateResponse.json();
         if (!updateResponse.ok) throw new Error(updateData.error || "Unable to update display name.");
-        await loadProfile();
+        profileCache = null;
+        profileCacheAt = 0;
+        await loadProfile(true);
       } catch (error) {
         alert(error.message);
         editButton.disabled = false;
@@ -440,7 +454,7 @@ async function loadProfile() {
     });
   } catch (error) {
     console.error("Profile loading error:", error);
-    tabContent.innerHTML = `<h2>MY PROFILE</h2><p class="profile-message">${String(error.message).replace(/[&<>"]/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[ch]))}</p><button type="button" class="profile-edit-button" onclick="loadProfile()">TRY AGAIN</button>`;
+    tabContent.innerHTML = `<h2>MY PROFILE</h2><p class="profile-message">${String(error.message).replace(/[&<>"]/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[ch]))}</p><button type="button" class="profile-edit-button" onclick="loadProfile(true)">TRY AGAIN</button>`;
   }
 }
 
