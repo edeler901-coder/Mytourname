@@ -711,7 +711,9 @@ async function showBrackets() {
             const dotStyle = isWinner ? "background:#55d99b;" : "";
             return `<div class="group-player"><span class="group-player-dot" style="${dotStyle}"></span><span class="group-player-name" style="${playerNameStyle}">${safe(player.name)}</span>${isMe ? '<span style="color:#ffe08a;font-size:11px;font-weight:800;margin-left:6px;">YOU</span>' : ""}</div>`;
           }).join("");
-          const status = String(group.status || "scheduled").toLowerCase();
+          const status = group.winner
+            ? "completed"
+            : String(group.status || "scheduled").toLowerCase();
           const canPlay = isMyGroup && ["board_selection", "in_progress"].includes(myMatchStatus);
           const scheduledDate = group.scheduledAt
             ? new Date(group.scheduledAt).toLocaleString("en-US", {
@@ -835,7 +837,9 @@ async function showBrackets() {
           const dotStyle = isWinner ? "background:#55d99b;" : "";
             return `<div class="group-player"><span class="group-player-dot" style="${dotStyle}"></span><span class="group-player-name" style="${playerNameStyle}">${safe(player.name)}</span>${isMe ? '<span style="color:#ffe08a;font-size:11px;font-weight:800;margin-left:6px;">YOU</span>' : ""}</div>`;
         }).join("");
-        const matchStatus = String(match.status || "scheduled").toLowerCase();
+        const matchStatus = match.winner
+          ? "completed"
+          : String(match.status || "scheduled").toLowerCase();
         const canPlay = !isPast && isMyMatch && ["board_selection", "in_progress"].includes(myMatchStatus);
         const scheduledDate = match.scheduledAt
           ? new Date(match.scheduledAt).toLocaleString("en-US", {
@@ -1723,6 +1727,10 @@ async function refreshSpectatorMatch() {
 
     if (status === "completed") {
       statusElement.textContent = "COMPLETED";
+      // The bracket must fetch fresh match statuses when the viewer returns.
+      bracketResponseCache = null;
+      bracketResponseCacheAt = 0;
+      bracketsRendered = false;
       if (match.winner) showWinnerPopup(match.winner, match.drawnNumbers || [], false);
       stopSpectatorRefresh();
     }
