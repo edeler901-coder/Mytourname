@@ -424,7 +424,7 @@ if (dailyWinnersSection) historyTab.appendChild(dailyWinnersSection);
 
 let profileCache = null;
 let profileCacheAt = 0;
-const PROFILE_CACHE_TTL = 30 * 1000;
+const PROFILE_CACHE_TTL = 60 * 1000;
 
 async function loadProfile(forceRefresh = false) {
   if (!tg || !tg.initData) {
