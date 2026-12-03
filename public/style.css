@@ -3060,162 +3060,114 @@ body {
   line-height: 1.5;
 }
 .daily-winner-day {
-  padding: 11px;
-  border: 1px solid #594078;
-  border-radius: 17px;
-  background: linear-gradient(150deg, #302047, #211532 75%);
-  box-shadow: 0 8px 18px #0000002e;
+  padding: 16px;
+  border: 1px solid #303650;
+  border-radius: 22px;
+  background: #1a2038;
+  box-shadow: none;
 }
-.daily-winner-date {
+.daily-winner-heading {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 2px 2px 11px;
-  margin-bottom: 10px;
-  border-bottom: 1px solid #ffffff14;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
 }
-.date-crown {
-  width: 28px;
-  height: 28px;
-  flex-shrink: 0;
-  display: grid;
-  place-items: center;
-  border-radius: 9px;
-  color: #ffe08a;
-  background: linear-gradient(145deg, #80602d, #49321f);
-  font-size: 16px;
-}
-.daily-winner-date > div {
+.daily-winner-title {
   min-width: 0;
   flex: 1;
 }
-.daily-winner-date strong {
+.daily-winner-title > strong {
   display: block;
-  color: #fff0c5;
-  font-size: 9px;
-  font-weight: 900;
-  line-height: 1.3;
-  letter-spacing: .35px;
-}
-.daily-winner-date small {
-  display: block;
-  color: #a99dbd;
-  font-size: 7px;
+  color: #f5f6fc;
+  font-size: 18px;
   font-weight: 800;
-  letter-spacing: 1px;
-  margin-top: 4px;
+  line-height: 1.25;
 }
-.date-check {
+.daily-winner-date-text {
+  display: block;
+  margin-top: 10px;
+  color: #929bb2;
+  font-size: 13px;
+}
+.daily-winner-status {
   flex-shrink: 0;
-  color: #72e2ae;
-  font-size: 7px;
-  font-weight: 900;
-  letter-spacing: .4px;
+  padding: 6px 12px;
+  border-radius: 22px;
+  background: #13b98a;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
 }
-.daily-winner-podium {
+.daily-winner-pool {
+  margin-top: 16px;
+  color: #f2ca32;
+  font-size: 15px;
+  font-weight: 800;
+}
+.daily-winner-divider {
+  height: 1px;
+  margin: 17px 0 14px;
+  background: #ffffff18;
+}
+.daily-winner-section-label {
+  margin-bottom: 10px;
+  color: #929bb2;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 1.4px;
+}
+.daily-winner-places {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  gap: 9px;
 }
 .daily-winner-place {
   min-width: 0;
-  min-height: 105px;
-  padding: 10px 7px;
+  min-height: 53px;
+  padding: 10px 13px;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  text-align: center;
-  border: 1px solid #ffffff16;
-  border-radius: 12px;
-  background: #ffffff08;
+  gap: 10px;
+  border: 1px solid transparent;
+  border-radius: 13px;
+  background: #11172e;
 }
 .daily-winner-place.place-1 {
-  grid-column: 1 / -1;
-  min-height: 130px;
-  border-color: #e9c36c99;
-  background:
-    radial-gradient(circle at 50% 0%, #ffe08a35, transparent 70%),
-    linear-gradient(145deg, #64471f, #38251e);
-  box-shadow: inset 0 1px 0 #fff1bd33, 0 5px 18px #d99d2a1c;
-}
-.winner-medal {
-  font-size: 21px;
-  line-height: 1;
-  margin-bottom: 5px;
-}
-.place-1 .winner-medal {
-  font-size: 29px;
+  border-color: #8b653c;
+  background: #302a35;
 }
 .winner-rank {
-  color: #c9b8dd;
-  font-size: 7px;
+  flex-shrink: 0;
+  color: #9ca7bd;
+  font-size: 15px;
   font-weight: 900;
-  letter-spacing: 1px;
 }
 .place-1 .winner-rank {
-  color: #ffe4a0;
+  color: #f4ce35;
 }
 .winner-player-name {
-  display: block;
-  width: 100%;
-  margin-top: 6px;
-  color: #ffffff;
-  font-size: 11px;
+  min-width: 0;
+  flex: 1;
+  color: #f4f5fb;
+  font-size: 15px;
   line-height: 1.25;
-  font-weight: 900;
+  font-weight: 700;
   overflow-wrap: anywhere;
 }
-.place-1 .winner-player-name {
-  color: #fff0c5;
-  font-size: 15px;
-}
 .winner-prize {
-  display: inline-block;
-  margin-top: 7px;
-  padding: 5px 8px;
-  border-radius: 20px;
-  background: #ffffff12;
-  color: #ffe08a;
-  font-size: 10px;
-  line-height: 1;
+  flex-shrink: 0;
+  color: #16c99b;
+  font-size: 15px;
+  line-height: 1.2;
   font-weight: 900;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-.place-1 .winner-prize {
-  color: #251633;
-  background: linear-gradient(100deg, #ffe6a1, #d8a94f);
-  font-size: 12px;
-  padding: 7px 12px;
-}
-.daily-winner-place.place-4 {
-  grid-column: 1 / -1;
-  min-height: 57px;
-  flex-direction: row;
-  justify-content: flex-start;
-  gap: 9px;
-  padding: 9px 11px;
-  text-align: left;
-  background: #ffffff05;
-}
-.place-4 .winner-medal {
-  margin: 0;
-  font-size: 18px;
-}
-.place-4 .winner-rank {
-  min-width: 52px;
-}
-.place-4 .winner-player-name {
-  flex: 1;
-  width: auto;
-  margin: 0;
-  text-align: left;
-  font-size: 10px;
-}
-.place-4 .winner-prize {
-  margin: 0;
-  color: #c4b5d5;
-  font-size: 9px;
+@media (max-width: 360px) {
+  .daily-winner-day { padding: 13px; }
+  .daily-winner-title > strong { font-size: 16px; }
+  .daily-winner-pool { font-size: 13px; }
+  .daily-winner-place { padding: 9px; gap: 7px; }
+  .winner-player-name, .winner-prize { font-size: 12px; }
 }
 @media (max-width: 360px) {
   .daily-winners-section { padding: 15px 10px 12px; }
