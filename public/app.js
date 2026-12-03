@@ -321,8 +321,23 @@ async function registerTournament() {
 loadTournament();
 loadPlayerBalance();
 loadDailyWinners();
-// Public statistics change slowly; avoid frequent repeat requests.
-setInterval(loadTournamentStats, 60000);
+// Statistics are refreshed only when a registration-change event arrives.
+let tournamentStatsEvents = null;
+function startTournamentStatsEvents() {
+  if (tournamentStatsEvents || !window.EventSource) return;
+  tournamentStatsEvents = new EventSource(`${API_URL}/api/tournament/stats/stream`);
+  tournamentStatsEvents.addEventListener("registrations-changed", () => {
+    loadTournamentStats();
+  });
+  tournamentStatsEvents.onerror = () => {
+    // EventSource automatically reconnects; no polling fallback is started.
+  };
+}
+startTournamentStatsEvents();
+window.addEventListener("pagehide", () => {
+  if (tournamentStatsEvents) tournamentStatsEvents.close();
+  tournamentStatsEvents = null;
+});
 // ===================================
 // BINGO CHAMPIONS - BOTTOM NAVIGATION
 // ===================================
