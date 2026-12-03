@@ -2599,6 +2599,10 @@ body {
 .tab-content .spectator-bingo-cell {
   display:flex;align-items:center;justify-content:center;min-width:0;aspect-ratio:1;border-radius:4px;background:#343b55;color:#fff;font-size:clamp(9px,2.5vw,12px);font-weight:800;
 }
+/* WATCH LIVE — enlarge cartela numbers only; leave FREE unchanged */
+.tab-content .spectator-bingo-cell:not([data-spectator-number="0"]) {
+  font-size:clamp(10.8px,3vw,14.4px);
+}
 .tab-content .spectator-bingo-cell.is-marked { background:#20b26b; }
 .tab-content .spectator-player-card p { margin:6px 0 0;color:#aab3c8;font-size:10px; }
 @media(max-width:360px) {
