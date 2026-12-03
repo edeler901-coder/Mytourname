@@ -204,6 +204,7 @@ router.get("/api/tournament/daily-winners", async (req, res) => {
       ]);
       results.push({
         tournamentDate: date,
+        prizePool: grossPot,
         places: [
           { place: 1, name: firstName, amount: amounts.first },
           { place: 2, name: secondName, amount: amounts.second },
