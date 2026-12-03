@@ -45,7 +45,7 @@ async function loadTournament() {
     console.log("Tournament settings:", settings);
 
     updateTournamentStats(settings);
-    await loadRegistrationStatus(settings.entryFee);
+    await loadRegistrationStatus(settings.entryFee, settings.tournamentDate);
 
   } catch (error) {
     console.error(error);
@@ -56,8 +56,23 @@ async function loadTournament() {
 }
 
 
-// Restore the player's registration state when the Mini App opens.
-async function loadRegistrationStatus(entryFee) {
+// Restore registration immediately from a date-scoped local cache when available.
+function registrationCacheKey(tournamentDate) {
+  const userId = tg?.initDataUnsafe?.user?.id;
+  if (!userId) return null;
+  const date = tournamentDate || new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Addis_Ababa"
+  }).format(new Date());
+  return `bingo_registered_${userId}_${date}`;
+}
+
+async function loadRegistrationStatus(entryFee, tournamentDate) {
+  const cacheKey = registrationCacheKey(tournamentDate);
+  if (cacheKey && localStorage.getItem(cacheKey) === "1") {
+    setRegisteredButton();
+    return;
+  }
+
   if (!tg || !tg.initData) {
     registerButton.disabled = false;
     registerButton.classList.remove("registered");
@@ -77,6 +92,7 @@ async function loadRegistrationStatus(entryFee) {
     const status = await response.json();
 
     if (status.registered) {
+      if (cacheKey) localStorage.setItem(cacheKey, "1");
       setRegisteredButton();
     } else {
       registerButton.disabled = false;
@@ -149,10 +165,11 @@ async function loadTournamentStats() {
 
 
  
-// Public daily winners archive shown on the Home page.
+// Public daily winners archive; refresh at most once every five minutes.
+let lastDailyWinnersLoad = 0;
 async function loadDailyWinners() {
   const container = document.getElementById("dailyWinnersList");
-  if (!container) return;
+  if (!container || Date.now() - lastDailyWinnersLoad < 300000) return;
 
   const safeText = value => String(value == null ? "" : value).replace(/[&<>"']/g, char => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
@@ -180,6 +197,7 @@ async function loadDailyWinners() {
     if (!response.ok || !data.success) {
       throw new Error(data.error || "Daily winners unavailable.");
     }
+    lastDailyWinnersLoad = Date.now();
 
     if (!Array.isArray(data.winners) || data.winners.length === 0) {
       container.innerHTML = `
@@ -279,6 +297,8 @@ async function registerTournament() {
 
     balanceElement.textContent = result.balance;
 
+    const cacheKey = registrationCacheKey();
+    if (cacheKey) localStorage.setItem(cacheKey, "1");
     setRegisteredButton();
     await loadTournamentStats();
 
@@ -299,8 +319,8 @@ async function registerTournament() {
 loadTournament();
 loadPlayerBalance();
 loadDailyWinners();
-setInterval(loadTournamentStats, 15000);
-setInterval(loadDailyWinners, 60000);
+// Public statistics change slowly; avoid frequent repeat requests.
+setInterval(loadTournamentStats, 60000);
 // ===================================
 // BINGO CHAMPIONS - BOTTOM NAVIGATION
 // ===================================
@@ -1421,7 +1441,7 @@ async function openSpectatorMatch(matchId) {
 
   await refreshSpectatorMatch();
   if (activeSpectatorMatchId) {
-    spectatorRefreshInterval = setInterval(refreshSpectatorMatch, 1000);
+    spectatorRefreshInterval = setInterval(refreshSpectatorMatch, 2000);
   }
 }
 
@@ -1468,7 +1488,9 @@ async function refreshSpectatorMatch() {
 
     const called = new Set(match.drawnNumbers || []);
     const recentCallsElement = document.getElementById("spectatorRecentCalls");
-    if (recentCallsElement) {
+    const spectatorCallsKey = (match.drawnNumbers || []).join(",");
+    if (recentCallsElement && recentCallsElement.dataset.callsKey !== spectatorCallsKey) {
+      recentCallsElement.dataset.callsKey = spectatorCallsKey;
       const recentCalls = (match.drawnNumbers || []).slice(-5).reverse();
       recentCallsElement.innerHTML = recentCalls.map(number => {
         const value = Number(number);
@@ -1568,15 +1590,19 @@ async function refreshSpectatorMatch() {
     });
 
     const numbersElement = document.getElementById("spectatorCalledNumbers");
-    numbersElement.innerHTML = "";
-    // Render by B-I-N-G-O columns: B 1–15, I 16–30, N 31–45, G 46–60, O 61–75.
-    for (let row = 0; row < 15; row++) {
-      for (let column = 0; column < 5; column++) {
-        const number = column * 15 + row + 1;
-        const cell = document.createElement("div");
-        cell.className = "spectator-called-number" + (called.has(number) ? " is-called" : "");
-        cell.textContent = number;
-        numbersElement.appendChild(cell);
+    const spectatorGridKey = (match.drawnNumbers || []).join(",");
+    if (numbersElement.dataset.callsKey !== spectatorGridKey) {
+      numbersElement.dataset.callsKey = spectatorGridKey;
+      numbersElement.innerHTML = "";
+      // Render by B-I-N-G-O columns: B 1–15, I 16–30, N 31–45, G 46–60, O 61–75.
+      for (let row = 0; row < 15; row++) {
+        for (let column = 0; column < 5; column++) {
+          const number = column * 15 + row + 1;
+          const cell = document.createElement("div");
+          cell.className = "spectator-called-number" + (called.has(number) ? " is-called" : "");
+          cell.textContent = number;
+          numbersElement.appendChild(cell);
+        }
       }
     }
 
@@ -1921,7 +1947,14 @@ function renderPlayerCard(playerCard, drawnNumbers, markedNumbers, canMark) {
   document.getElementById("lockedBoardNumber").textContent = "Board #" + playerCard.boardNumber;
 
   const manuallyMarked = locallyMarkedNumbers;
-  const called = new Set((drawnNumbers || []).map(Number));
+  const cardKey = String(playerCard.boardNumber) + ":" + JSON.stringify(card);
+  if (grid.dataset.cardKey === cardKey) {
+    grid.querySelectorAll(".player-cell[data-number]").forEach(cell => {
+      cell.disabled = !canMark;
+    });
+    return;
+  }
+  grid.dataset.cardKey = cardKey;
   grid.innerHTML = "";
 
   // The real player's card reflects only the numbers they manually marked.
@@ -2050,6 +2083,9 @@ document.getElementById("leaveGameBtn")
 
 function renderCalledNumbers(drawnNumbers) {
   const board = document.getElementById("calledNumbersBoard");
+  const callsKey = (drawnNumbers || []).join(",");
+  if (board.dataset.callsKey === callsKey) return;
+  board.dataset.callsKey = callsKey;
   const called = new Set((drawnNumbers || []).map(Number));
   board.innerHTML = "";
 
@@ -2069,6 +2105,9 @@ function renderCalledNumbers(drawnNumbers) {
 function renderRecentCalls(drawnNumbers) {
   const container = document.getElementById("recentCalls");
   if (!container) return;
+  const callsKey = (drawnNumbers || []).join(",");
+  if (container.dataset.callsKey === callsKey) return;
+  container.dataset.callsKey = callsKey;
   const recent = (drawnNumbers || []).slice(-5).reverse();
   container.innerHTML = recent.map(number => {
     const value = Number(number);
