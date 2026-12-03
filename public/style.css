@@ -4015,3 +4015,21 @@ body {
 
 /* Independent bottom-navigation panes */
 .tab-content[hidden] { display: none !important; }
+
+/* Ensure individual Brackets match status colors override base status styling. */
+.tab-content .group-card-meta .group-status.status-scheduled {
+  background: #ffffff !important;
+  color: #252238 !important;
+}
+.tab-content .group-card-meta .group-status.status-board_selection {
+  background: #2878e5 !important;
+  color: #ffffff !important;
+}
+.tab-content .group-card-meta .group-status.status-in_progress {
+  background: #d9364f !important;
+  color: #ffffff !important;
+}
+.tab-content .group-card-meta .group-status.status-completed {
+  background: #159b68 !important;
+  color: #ffffff !important;
+}
