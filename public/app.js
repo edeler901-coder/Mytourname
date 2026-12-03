@@ -548,7 +548,6 @@ function showTab(tab) {
           <h1><span class="brand-bingo">BINGO</span><span class="brand-champions">CHAMPIONS</span></h1>
         </div>
       </div>
-      <h2 class="history-page-title">DAILY WINNERS</h2>
     `;
     if (winnersSection) {
       tabContent.appendChild(winnersSection);
