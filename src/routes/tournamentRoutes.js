@@ -280,7 +280,7 @@ router.get("/api/tournament/brackets", async (req, res) => {
             const baseName = String(
               account.displayName || account.username ||
               player.displayName || player.username || "Simulator"
-            ).trim().replace(/\\s+\\d{4}$/, "");
+            ).trim().replace(/\s+\d{4}$/, "");
             return Number.isInteger(number) && number >= 1000 && number <= 9999
               ? baseName + " " + String(number).padStart(4, "0")
               : baseName;
