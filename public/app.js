@@ -909,7 +909,7 @@ async function showBrackets() {
             <article class="group-card" data-group-card data-match-id="${safe(group.matchId || "")}">
               <button type="button" class="group-card-toggle" aria-expanded="false">
                 <span class="group-card-top"><strong>Match #${safe(group.matchNumber || group.groupNumber || "")}</strong><span class="group-card-time"><span class="group-scheduled-date">${safe(scheduledDate)}</span><b class="group-countdown" data-group-countdown data-start-at="${safe(group.scheduledAt || "")}" data-status="completed">COMPLETED</b></span></span>
-                <span class="group-card-meta"><span class="group-status">Completed</span><span class="group-player-count">${safe(group.playerCount || (group.players || []).length)}P</span><span class="group-chevron" aria-hidden="true">⌄</span></span>
+                <span class="group-card-meta"><span class="group-status status-completed">Completed</span><span class="group-player-count">${safe(group.playerCount || (group.players || []).length)}P</span><span class="group-chevron" aria-hidden="true">⌄</span></span>
               </button>
               <div class="group-card-details" hidden><div class="group-player-list">${players || '<span class="group-empty">No player details available.</span>'}</div></div>
             </article>
