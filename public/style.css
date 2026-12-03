@@ -3999,3 +3999,9 @@ body {
 .daily-winner-date strong {
   font-size: 13.5px;
 }
+
+
+/* HOME HEADER — bottom outside spacing */
+.header {
+  margin-bottom: 10px;
+}
