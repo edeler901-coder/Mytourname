@@ -1935,7 +1935,7 @@ function renderBoardChoices(selection, match, playerCard) {
         choice.classList.toggle("selected", active);
         choice.setAttribute("aria-pressed", active ? "true" : "false");
       });
-      renderSelectionBoardPreview(generateLocalSelectionBoard(pendingBoardNumber));
+      loadSelectionBoardPreview(pendingBoardNumber);
       const joinButton = document.getElementById("joinSelectedBoard");
       joinButton.disabled = false;
       joinButton.dataset.selectedBoard = String(pendingBoardNumber);
@@ -1943,7 +1943,8 @@ function renderBoardChoices(selection, match, playerCard) {
     container.appendChild(button);
   });
 
-  renderSelectionBoardPreview(selectedNumber ? generateLocalSelectionBoard(selectedNumber) : null);
+  if (selectedNumber) loadSelectionBoardPreview(selectedNumber);
+  else renderSelectionBoardPreview(null);
   const joinButton = document.getElementById("joinSelectedBoard");
   joinButton.disabled = !selectedNumber;
   joinButton.dataset.selectedBoard = selectedNumber ? String(selectedNumber) : "";
@@ -1952,59 +1953,38 @@ function renderBoardChoices(selection, match, playerCard) {
     : "Choose an available board to preview it. JOIN NOW confirms your choice.";
 }
 
-// Reproduce the permanent board catalog algorithm in the browser for instant local previews.
-function generateLocalSelectionBoard(boardNumber) {
-  const ranges = { B: [1, 15], I: [16, 30], N: [31, 45], G: [46, 60], O: [61, 75] };
-  function randomFromSeed(seed) {
-    let state = seed >>> 0;
-    return function () {
-      state += 0x6D2B79F5;
-      let value = state;
-      value = Math.imul(value ^ (value >>> 15), value | 1);
-      value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
-      return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
-    };
+// Fetch the exact board from the server permanent catalog.
+let selectionPreviewRequest = 0;
+async function loadSelectionBoardPreview(boardNumber) {
+  const previewRequest = ++selectionPreviewRequest;
+  const preview = document.getElementById("selectionBoardPreview");
+  if (preview) preview.innerHTML = '<div class="selection-preview-empty">Loading board #' + boardNumber + '…</div>';
+  try {
+    const response = await fetch(API_URL + "/api/player/board/" + encodeURIComponent(boardNumber), {
+      headers: tg?.initData ? { "X-Telegram-Init-Data": tg.initData } : {}
+    });
+    const data = await response.json();
+    if (!response.ok || !data.success || !data.board) throw new Error(data.error || "Unable to load this board preview.");
+    if (previewRequest !== selectionPreviewRequest || Number(pendingBoardNumber) !== Number(boardNumber)) return;
+    renderSelectionBoardPreview(data.board);
+  } catch (error) {
+    if (previewRequest !== selectionPreviewRequest) return;
+    console.error("Board preview error:", error);
+    if (preview) preview.innerHTML = '<div class="selection-preview-empty">Board preview unavailable. Please tap again.</div>';
   }
-  function hashSeed(value) {
-    let hash = 2166136261;
-    for (let i = 0; i < value.length; i++) {
-      hash ^= value.charCodeAt(i);
-      hash = Math.imul(hash, 16777619);
-    }
-    return hash >>> 0;
-  }
-  function shuffle(items, random) {
-    const result = [...items];
-    for (let i = result.length - 1; i > 0; i--) {
-      const j = Math.floor(random() * (i + 1));
-      [result[i], result[j]] = [result[j], result[i]];
-    }
-    return result;
-  }
-  const random = randomFromSeed(hashSeed("BINGO-CHAMPIONS-BOARD-V1-" + Number(boardNumber) + "-0"));
-  const card = {};
-  for (const [letter, range] of Object.entries(ranges)) {
-    const numbers = [];
-    for (let n = range[0]; n <= range[1]; n++) numbers.push(n);
-    card[letter] = shuffle(numbers, random).slice(0, 5);
-  }
-  card.N[2] = 0;
-  return card;
 }
-
 function renderSelectionBoardPreview(card) {
   const preview = document.getElementById("selectionBoardPreview");
   if (!preview) return;
 
-  if (!card || !card.B || !card.I || !card.N || !card.G || !card.O) {
+  if (!card || !Array.isArray(card.rows) || card.rows.length !== 5) {
     preview.innerHTML = '<div class="selection-preview-empty">Select a board to preview it</div>';
     return;
   }
 
-  const columns = [card.B, card.I, card.N, card.G, card.O];
-  preview.innerHTML = columns.map((column, row) =>
-    column.map((value, col) => {
-      const isFree = row === 2 && col === 2;
+  preview.innerHTML = card.rows.map((row, rowIndex) =>
+    row.map((value, colIndex) => {
+      const isFree = rowIndex === 2 && colIndex === 2;
       return '<span class="selection-preview-cell' + (isFree ? ' free' : '') + '">' +
         (isFree ? '★' : String(value)) + '</span>';
     }).join("")
