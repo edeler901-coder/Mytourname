@@ -5220,3 +5220,26 @@ body {
 #historyTabContent .daily-winner-place.place-4 .winner-player-name {
   font-size: 12px;
 }
+
+/* HISTORY ONLY — match rank, winner name, and prize sizes by podium place. */
+#historyTabContent .daily-winner-place.place-1 .winner-rank,
+#historyTabContent .daily-winner-place.place-1 .winner-player-name,
+#historyTabContent .daily-winner-place.place-1 .winner-prize {
+  font-size: 16.5px;
+}
+#historyTabContent .daily-winner-place.place-2 .winner-rank,
+#historyTabContent .daily-winner-place.place-2 .winner-player-name,
+#historyTabContent .daily-winner-place.place-2 .winner-prize {
+  font-size: 15px;
+}
+#historyTabContent .daily-winner-place.place-3 .winner-rank,
+#historyTabContent .daily-winner-place.place-3 .winner-player-name,
+#historyTabContent .daily-winner-place.place-3 .winner-prize {
+  font-size: 13.5px;
+}
+#historyTabContent .daily-winner-place.place-4 .winner-rank,
+#historyTabContent .daily-winner-place.place-4 .winner-player-name,
+#historyTabContent .daily-winner-place.place-4 .winner-prize {
+  font-size: 12px;
+}
+
