@@ -549,7 +549,7 @@ function showTab(tab, options = {}) {
     sharedHeader.style.display = tab === "home" || tab === "info" ? "" : "none";
   }
   if (homeHeaderWallet) {
-    homeHeaderWallet.style.display = tab === "home" ? "none" : "";
+    homeHeaderWallet.style.display = "none";
   }
 
   if (tab === "brackets") {
