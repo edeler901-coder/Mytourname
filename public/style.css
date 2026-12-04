@@ -4725,6 +4725,11 @@ body {
 
 /* ADMIN BOT PREVIEW ONLY — enlarge cartela numbers by 1.5x; leave FREE and cells unchanged */
 
+/* ADMIN BOT PREVIEW ONLY — leave 10px between Cartela and BINGO button */
+.app.game-active.admin-game-room-preview .player-card-area {
+  padding-bottom:0;
+}
+
 /* ADMIN BOT PREVIEW ONLY — reduce space below Board number */
 .app.game-active.admin-game-room-preview #bingoBtn {
   margin-top:5px;
