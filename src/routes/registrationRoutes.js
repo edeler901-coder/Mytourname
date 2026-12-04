@@ -27,22 +27,30 @@ function getAddisDate() {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
-// Get tomorrow's date
-function getTomorrowDate() {
-  const [year, month, day] = getAddisDate()
-    .split("-")
-    .map(Number);
-
-  return new Date(
-    Date.UTC(year, month - 1, day + 1)
-  ).toISOString().slice(0, 10);
+// Registration for today's tournament is open until 4:20 PM.
+// From 4:30 PM onward, the next day's tournament is the registration target.
+function getTomorrowDate(date = getAddisDate()) {
+  const [year, month, day] = date.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
 }
 
-// Registration closes at midnight Addis Ababa time
+function getAddisHourMinute() {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+  }).formatToParts(new Date());
+  const values = {};
+  for (const part of parts) if (part.type !== "literal") values[part.type] = Number(part.value);
+  return values.hour * 60 + values.minute;
+}
+
+function getRegistrationTournamentDate() {
+  const today = getAddisDate();
+  return getAddisHourMinute() >= 16 * 60 + 30 ? getTomorrowDate(today) : today;
+}
+
 function getRegistrationDeadline(date) {
   const [year, month, day] = date.split("-").map(Number);
-
-  return Date.UTC(year, month - 1, day + 1, -3, 0, 0);
+  return Date.UTC(year, month - 1, day, 16 - 3, 20, 0);
 }
 
 // Shared registration function for human and simulator players.
@@ -60,9 +68,9 @@ async function registerPlayerForTournament(playerId, tournament, options = {}) {
       tournament.tournamentDate !== tournamentId) {
     throw new Error("Tournament registration is closed.");
   }
-  const today = getAddisDate();
-  if (tournamentId !== getTomorrowDate()) throw new Error("This is not the next tournament.");
-  if (Date.now() >= getRegistrationDeadline(today)) throw new Error("Registration deadline has passed.");
+  const expectedTournamentDate = getRegistrationTournamentDate();
+  if (tournamentId !== expectedTournamentDate) throw new Error("This is not the active registration tournament.");
+  if (Date.now() >= getRegistrationDeadline(tournamentId)) throw new Error("Registration deadline has passed.");
 
   const accountRef = db.ref((simulator ? "simulators/" : "players/") + id);
   const listRef = db.ref("tournaments/" + tournamentId + "/registrations/" + id);
@@ -256,10 +264,10 @@ async function registerPlayerForTournament(playerId, tournament, options = {}) {
   return { success:true, balance:player.balance, alreadyRegistered };
 }
 
-// Check whether the authenticated player is already registered for tomorrow.
+// Check whether the authenticated player is registered for the active registration tournament.
 router.get("/status", requireTelegramAuth, async (req, res) => {
   try {
-    const tournamentDate = getTomorrowDate();
+    const tournamentDate = getRegistrationTournamentDate();
     const playerSnapshot = await db
       .ref("players/" + String(req.telegramUser.id) + "/tournamentRegistrations/" + tournamentDate)
       .once("value");
@@ -279,7 +287,7 @@ router.get("/status", requireTelegramAuth, async (req, res) => {
 // Human registration endpoint
 router.post("/register", requireTelegramAuth, async (req, res) => {
   try {
-    const tournamentDate = getTomorrowDate();
+    const tournamentDate = getRegistrationTournamentDate();
 
     const tournamentSnapshot = await db
       .ref(`tournaments/${tournamentDate}`)
