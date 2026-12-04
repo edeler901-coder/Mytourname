@@ -4808,3 +4808,11 @@ body {
 .app.game-active.admin-game-room-preview .game-info-bar > button strong {
   font-size: 16px;
 }
+
+
+/* ADMIN BOT PREVIEW ONLY — final compact label override */
+.app.game-active.admin-game-room-preview .countdown-box {
+  font-size: 8px;
+  line-height: 1;
+  letter-spacing: .5px;
+}
