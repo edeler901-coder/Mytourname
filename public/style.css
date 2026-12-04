@@ -2593,6 +2593,14 @@ body {
 .tab-content .spectator-cartelas-panel {
   display:flex;flex-direction:column;min-width:0;min-height:0;padding:8px;border:1px solid #343b57;border-radius:12px;background:#1b2038;overflow:hidden;
 }
+/* Match only the outer Watch Live Called Numbers panel to the main game room. */
+.tab-content .spectator-called-panel {
+  padding:8px 5px;
+  border:1px solid #49345f;
+  border-radius:10px;
+  background:#211438;
+}
+
 .tab-content .spectator-panel-heading {
   flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:5px;margin-bottom:8px;
 }
