@@ -1494,6 +1494,9 @@ async function openSpectatorMatch(matchId) {
           
         </div>
       </div>
+      <div class="current-call-panel spectator-current-call-panel">
+        <strong id="spectatorLatestCall">—</strong>
+      </div>
       <div class="spectator-columns">
         <div class="spectator-left-column">
           <section class="spectator-called-panel">
@@ -1508,10 +1511,6 @@ async function openSpectatorMatch(matchId) {
           <button type="button" class="spectator-back-brackets-button">BACK TO BRACKETS</button>
         </div>
         <section class="spectator-cartelas-panel">
-          <div class="current-call-panel spectator-current-call-panel">
-            <span>Current Call</span>
-            <strong id="spectatorLatestCall">—</strong>
-          </div>
           <div class="recent-calls-panel spectator-recent-calls-panel">
             <div id="spectatorRecentCalls" class="recent-calls"></div>
           </div>
