@@ -4816,3 +4816,13 @@ body {
   line-height: 1;
   letter-spacing: .5px;
 }
+
+
+/* ADMIN BOT PREVIEW ONLY — premium outer-card styling for called history and player Cartela */
+.app.game-active.admin-game-room-preview .recent-calls-panel,
+.app.game-active.admin-game-room-preview .player-card-area {
+  border: 1px solid #4b426d;
+  border-radius: 9px;
+  background: linear-gradient(160deg, #292447, #171d35);
+  box-shadow: inset 0 1px 0 #ffffff12, 0 3px 8px #00000025;
+}
