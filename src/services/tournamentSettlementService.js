@@ -99,7 +99,8 @@ async function settleTournament(tournamentDate) {
   const second = (finalEntry.players || []).find(p => String(p.telegramId) !== firstId);
   const thirdId = String(thirdMatch.winner.telegramId);
   const third = (thirdEntry.players || []).find(p => String(p.telegramId) === thirdId);
-  if (!first || !second || !third) {
+  const fourth = (thirdEntry.players || []).find(p => String(p.telegramId) !== thirdId);
+  if (!first || !second || !third || !fourth) {
     throw new Error("Tournament placement records do not match their match participants.");
   }
 
@@ -111,27 +112,40 @@ async function settleTournament(tournamentDate) {
     throw new Error("Tournament prize pool is invalid.");
   }
 
+  // Return fourth place's entry stake first; the existing split applies to
+  // the remaining prize pool, so the four allocations still total 100%.
+  const fourthRefund = money(Number(tournament.entryFee || 200));
+  const distributablePot = money(grossPot - fourthRefund);
+  if (!Number.isFinite(fourthRefund) || fourthRefund <= 0 || distributablePot < 0) {
+    throw new Error("Tournament prize pool cannot cover the fourth-place stake refund.");
+  }
+
   const amounts = {
-    first: money(grossPot * PRIZE_SPLIT.first / 100),
-    second: money(grossPot * PRIZE_SPLIT.second / 100),
-    third: money(grossPot * PRIZE_SPLIT.third / 100),
-    house: money(grossPot * PRIZE_SPLIT.house / 100)
+    first: money(distributablePot * PRIZE_SPLIT.first / 100),
+    second: money(distributablePot * PRIZE_SPLIT.second / 100),
+    third: money(distributablePot * PRIZE_SPLIT.third / 100),
+    fourth: fourthRefund,
+    house: money(distributablePot * PRIZE_SPLIT.house / 100)
   };
   const paid = [];
   paid.push(await creditTournamentPrize(tournamentDate, first, "first", amounts.first));
   paid.push(await creditTournamentPrize(tournamentDate, second, "second", amounts.second));
   paid.push(await creditTournamentPrize(tournamentDate, third, "third", amounts.third));
+  paid.push(await creditTournamentPrize(tournamentDate, fourth, "fourth", amounts.fourth));
 
   const settlement = {
     tournamentDate,
     status: "paid",
     grossPot,
+    distributablePot,
+    fourthRefund: amounts.fourth,
     prizeSplit: PRIZE_SPLIT,
     amounts,
     placements: {
       first: { telegramId: String(first.telegramId), displayName: first.displayName || first.username || null },
       second: { telegramId: String(second.telegramId), displayName: second.displayName || second.username || null },
-      third: { telegramId: String(third.telegramId), displayName: third.displayName || third.username || null }
+      third: { telegramId: String(third.telegramId), displayName: third.displayName || third.username || null },
+      fourth: { telegramId: String(fourth.telegramId), displayName: fourth.displayName || fourth.username || null }
     },
     paid,
     settledAt: Date.now()
