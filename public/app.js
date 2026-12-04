@@ -12,6 +12,7 @@ const registerButton = document.getElementById("registerBtn");
 let confirmedBoardNumber = null;
 let pendingBoardNumber = null;
 let pendingBoardMatchId = null;
+let returningToBoardSelection = false;
 
 // Manual marks stay private in this browser session; they are never sent to the server.
 let locallyMarkedNumbers = new Set();
@@ -1730,6 +1731,7 @@ async function refreshGameRoom() {
 
     if (
       match.status === "board_selection" &&
+      !returningToBoardSelection &&
       confirmedBoardNumber &&
       Number(selection && selection.selectedBoardNumber) === confirmedBoardNumber
     ) {
@@ -1990,6 +1992,7 @@ async function confirmSelectedBoard() {
 
     confirmedBoardNumber = savedNumber;
     pendingBoardNumber = savedNumber;
+    returningToBoardSelection = false;
     button.textContent = "Board Confirmed ✓";
     document.getElementById("selectionMessage").textContent =
       "Board #" + savedNumber + " confirmed. Entering the game room...";
@@ -2167,16 +2170,10 @@ function leaveGameRoom() {
     return;
   }
 
-  if (gameRoomPoll) {
-    clearInterval(gameRoomPoll);
-    gameRoomPoll = null;
-  }
-
-  const room = document.getElementById("gameRoom");
-  room.hidden = true;
-  document.querySelector(".app").classList.remove("game-active");
-
-  showTab(gameReturnTab);
+  // During board selection, Back returns to the cartela picker
+  // without leaving the match room or stopping its countdown refresh.
+  returningToBoardSelection = true;
+  refreshGameRoom();
 }
 
 document.getElementById("refreshBoardSelection")
