@@ -933,7 +933,7 @@ async function showBrackets() {
               <strong class="bracket-round-title">${title}</strong>
               <span class="bracket-round-meta">${meta}</span>
             </span>
-            <span class="bracket-round-right">\${status === "in_progress" ? '<span class="bracket-round-live"><span class="bracket-live-dot"></span>LIVE NOW</span>' : ""}<span class="bracket-round-chevron" aria-hidden="true">⌄</span></span>
+            <span class="bracket-round-right">${status === "in_progress" ? '<span class="bracket-round-live"><span class="bracket-live-dot"></span>LIVE NOW</span>' : ""}<span class="bracket-round-chevron" aria-hidden="true">⌄</span></span>
           </button>
           <div class="bracket-round-content" data-round-content="${id}"${expanded ? "" : " hidden"}>${body}</div>
         </section>
