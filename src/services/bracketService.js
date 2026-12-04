@@ -11,7 +11,7 @@ const MIN_PLAYERS = 32;
 const MAX_PLAYERS = 320;
 const TIME_ZONE_OFFSET_HOURS = 3;
 
-// Registration closes at 12:00 AM Addis Ababa time on the tournament date.
+// Registration closes at 4:20 PM Addis Ababa time on the tournament date.
 // Calculate it from the date itself instead of trusting a possibly missing
 // or malformed Firebase registrationClosesAt field.
 function getRegistrationDeadline(tournamentDate) {
@@ -30,7 +30,7 @@ function getRegistrationDeadline(tournamentDate) {
     return null;
   }
 
-  return Date.UTC(year, month - 1, day, -TIME_ZONE_OFFSET_HOURS, 0, 0);
+  return Date.UTC(year, month - 1, day, 16 - TIME_ZONE_OFFSET_HOURS, 20, 0);
 }
 
 // The preliminary matches start at 4:30 PM Addis Ababa time.
@@ -124,7 +124,7 @@ async function assignTournamentPlayers(tournamentDate) {
       return source;
     }
 
-    // Always use the canonical midnight Addis Ababa deadline.
+    // Always use the canonical 4:20 PM Addis Ababa deadline.
     if (Date.now() < deadline) {
       return source;
     }
@@ -249,7 +249,7 @@ async function assignTournamentPlayers(tournamentDate) {
     console.error(`Assignment issue for ${tournamentDate}: ${tournament.assignmentError}`);
   } else if (tournament && Date.now() < deadline) {
     console.log(
-      `Assignment for ${tournamentDate} is waiting until the midnight Addis Ababa registration deadline.`
+      `Assignment for ${tournamentDate} is waiting until the 4:20 PM Addis Ababa registration deadline.`
     );
   }
 
