@@ -3,6 +3,8 @@ const { db } = require("../config/firebase");
 const { createMatch } = require("./matchService");
 
 const {
+  ENTRY_FEE,
+  PRIZE_SPLIT,
   createGroups,
   createGroupSchedule
 } = require("./tournamentConfig");
@@ -150,6 +152,29 @@ async function assignTournamentPlayers(tournamentDate) {
       }));
 
     const updated = JSON.parse(JSON.stringify(source));
+    const money = value => Math.round((Number(value) + Number.EPSILON) * 100) / 100;
+    const grossPot = money(players.reduce(
+      (total, player) => total + Number(
+        (registrations[player.telegramId] && registrations[player.telegramId].entryFee) ||
+        source.entryFee || ENTRY_FEE
+      ), 0
+    ));
+    const fourthRefund = grossPot > 0 ? Number(source.entryFee || ENTRY_FEE) : 0;
+    const distributablePot = Math.max(0, money(grossPot - fourthRefund));
+    updated.prizePoolSnapshot = {
+      tournamentDate,
+      registeredPlayers: players.length,
+      grossPot,
+      distributablePot,
+      amounts: {
+        first: money(distributablePot * PRIZE_SPLIT.first / 100),
+        second: money(distributablePot * PRIZE_SPLIT.second / 100),
+        third: money(distributablePot * PRIZE_SPLIT.third / 100),
+        fourth: fourthRefund,
+        house: money(distributablePot * PRIZE_SPLIT.house / 100)
+      },
+      lockedAt: Date.now()
+    };
     updated.registrationClosesAt = deadline;
     updated.registrationOpen = false;
     updated.registrationClosedAt = updated.registrationClosedAt || Date.now();
