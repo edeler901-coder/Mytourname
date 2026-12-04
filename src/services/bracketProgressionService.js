@@ -2,8 +2,8 @@ const crypto = require("crypto");
 const { db } = require("../config/firebase");
 const { settleTournament } = require("./tournamentSettlementService");
 
-const GAME_SLOT_INTERVAL_MS = 10 * 60 * 1000;
-const GAMES_PER_SLOT = 2;
+const GAME_SLOT_INTERVAL_MS = 5 * 60 * 1000;
+const GAMES_PER_SLOT = 1;
 
 function shuffle(items) {
   const result = [...items];
@@ -116,7 +116,7 @@ async function saveNextStage(tournamentDate, roundKey, roundLabel, players, firs
   console.log(
     roundLabel + " created for " + tournamentDate + ": " +
     Object.keys(stage.matches).length + " matches, " +
-    GAMES_PER_SLOT + " games per 10-minute slot."
+    GAMES_PER_SLOT + " game(s) per 5-minute slot."
   );
 
   return stage;
