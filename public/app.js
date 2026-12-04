@@ -416,6 +416,16 @@ const historyTab = tabPanes.history;
 const infoTab = tabPanes.info;
 const profileTab = tabPanes.profile;
 
+// Shared company footer, shown beneath every main app page.
+const companyFooter = document.createElement("footer");
+companyFooter.className = "company-footer";
+companyFooter.innerHTML = `
+  <div>© 2026 Bingo Champions. All rights reserved.</div>
+  <div>Powered by Bingo Champions</div>
+`;
+appRoot.appendChild(companyFooter);
+
+
 const dailyWinnersSection = document.getElementById("dailyWinnersSection");
 if (dailyWinnersSection) historyTab.appendChild(dailyWinnersSection);
 
