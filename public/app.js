@@ -120,6 +120,9 @@ function setRegisteredButton() {
 
 // Update the public tournament player count and prize pool
 function updateTournamentStats(settings) {
+  const registrationLabel = document.getElementById("registrationCountLabel");
+  if (registrationLabel) registrationLabel.textContent = settings.tournamentDate === settings.prizeTournamentDate
+    ? "TODAY REGISTRATIONS" : "NEXT TOURNAMENT REGISTRATIONS";
   if (playersElement) {
     playersElement.textContent = Number(settings.registeredPlayers || 0).toLocaleString("en-US");
   }
@@ -2365,6 +2368,11 @@ function updateRegistrationCountdown() {
   }
   const notice = document.querySelector(".tournament-card .notice");
   if (notice) notice.textContent = noticeText;
+  if (minutesToday >= 16 * 60 + 20 && minutesToday < 16 * 60 + 30) {
+    registerButton.disabled = true;
+    registerButton.classList.remove("registered");
+    registerButton.textContent = "PREPARING NEXT TOURNAMENT";
+  }
   const targetDate = minutesToday >= 16 * 60 + 30
     ? new Date(todayStartUtc + 86400000).toISOString().slice(0, 10)
     : `${values.year}-${String(values.month).padStart(2, "0")}-${String(values.day).padStart(2, "0")}`;
