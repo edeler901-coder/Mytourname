@@ -572,10 +572,42 @@ function showTab(tab, options = {}) {
     loadDailyWinners();
   } else if (tab === "info") {
     infoTab.innerHTML = `
-      <h2>TOURNAMENT INFO</h2>
-      <p>Entry fee: 200 BR</p>
-      <p>Groups: 32</p>
-      <p>Tournament starts: 4:30 PM Addis Ababa time.</p>
+      <div class="info-guide">
+        <h2>የBINGO CHAMPIONS መመሪያ</h2>
+        <section class="info-guide-card">
+          <h3>1. ምዝገባ</h3>
+          <p>200 ብር በመክፈል ለቀጣዩ ቀን ውድድር ይመዝገቡ። ምዝገባ ከቀኑ 10:20 (4:20 PM) ይዘጋል።</p>
+        </section>
+        <section class="info-guide-card">
+          <h3>2. ምደባና የጨዋታ ሰዓት</h3>
+          <p>ከቀኑ 10:20 ሰዓት ተጫዋቾች በ32 ቡድኖች ይመደባሉ። የመጀመሪያው ጨዋታ ከቀኑ 10:30 (4:30 PM) ይጀምራል። ጨዋታዎች በየ5 ደቂቃው ይጀምራሉ። የእርስዎ የጨዋታ ሰዓት በተመደቡበት ቡድን ይወሰናል።</p>
+        </section>
+        <section class="info-guide-card">
+          <h3>3. ቦርድ መምረጥ</h3>
+          <p>ከ1–100 ያለ ነፃ ቦርድ ይምረጡ፣ ቅድመ እይታውን ይመልከቱና JOIN NOW ይጫኑ። በ100 ሰከንድ ውስጥ ካልመረጡ ስርዓቱ ቦርድ በራስ-ሰር ይመድባል።</p>
+        </section>
+        <section class="info-guide-card">
+          <h3>4. እንዴት መጫወት እንደሚቻል</h3>
+          <p>ቁጥሮች ከ1–75 ይጠራሉ። B: 1–15፣ I: 16–30፣ N: 31–45፣ G: 46–60፣ O: 61–75። የተጠሩትን ቁጥሮች በቦርድዎ ላይ ይምረጡ። መሃሉ FREE ነው።</p>
+        </section>
+        <section class="info-guide-card">
+          <h3>5. BINGO ማለት</h3>
+          <p>የማሸነፊያ ቅርጽ ሲሞላ BINGO! ይጫኑ። አሸናፊነትዎ በሰርቨሩ ይረጋገጣል። እኩል አሸናፊዎች ካሉ የተጨማሪ መስመር ህግ ይተገበራል።</p>
+        </section>
+        <section class="info-guide-card">
+          <h3>6. የውድድር ዙሮች</h3>
+          <p>ከቅድመ ውድድሩ በኋላ የማጣሪያ ዙሮች ይካሄዳሉ። አንድ ዙር ሁሉም ጨዋታዎች ሲጠናቀቁ ብቻ ቀጣዩ ይጀምራል። ከታላቁ ፍጻሜ በፊት የ3ኛ ደረጃ ጨዋታ ይካሄዳል።</p>
+        </section>
+        <section class="info-guide-card">
+          <h3>7. ሽልማት</h3>
+          <p>4ኛ ደረጃ 200 ብር ይመለስለታል። ከዚያ በኋላ ቀሪው ገንዘብ፦ 1ኛ 50%፣ 2ኛ 30%፣ 3ኛ 10%፣ ቤቱ 10% ይከፈላል። ክፍያው የመጨረሻው ጨዋታ ሲጠናቀቅ ይፈጸማል።</p>
+        </section>
+        <section class="info-guide-card">
+          <h3>8. WATCH LIVE</h3>
+          <p>ሌሎች ጨዋታዎችን በWATCH LIVE በመግባት የተጠሩ ቁጥሮችንና የተጫዋቾችን ቦርዶች መከታተል ይችላሉ።</p>
+        </section>
+        <p class="info-guide-note">ማስታወሻ፦ የሚከፍሉት 200 ብር ለተመዘገቡበት የውድድር ቀን የሽልማት ገንዘብ ይቆጠራል።</p>
+      </div>
     `;
   } else if (tab === "profile") {
     loadProfile();
