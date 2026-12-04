@@ -4713,3 +4713,11 @@ body {
 .app.game-active.admin-game-room-preview .countdown-box b {
   font-size: clamp(13.33px, 3.67vw, 20.83px);
 }
+
+/* ADMIN BOT PREVIEW ONLY — compact player cartela cells by 1.1x without changing number text */
+.app.game-active.admin-game-room-preview .player-card-grid {
+  gap: 4.5px;
+}
+.app.game-active.admin-game-room-preview .player-cell {
+  aspect-ratio: 1 / 1.02;
+}
