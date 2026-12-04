@@ -4732,7 +4732,7 @@ body {
 
 /* ADMIN BOT PREVIEW ONLY — reduce space below Board number */
 .app.game-active.admin-game-room-preview #bingoBtn {
-  margin-top:5px;
+  margin-top:2px;
 }
 /* ADMIN BOT PREVIEW ONLY — Board number caption spacing */
 .app.game-active.admin-game-room-preview .player-board-caption {
