@@ -121,40 +121,29 @@ function setRegisteredButton() {
 // Update the public tournament player count and prize pool
 function updateTournamentStats(settings) {
   if (playersElement) {
-    playersElement.textContent =
-      Number(settings.registeredPlayers || 0).toLocaleString("en-US");
+    playersElement.textContent = Number(settings.registeredPlayers || 0).toLocaleString("en-US");
   }
-
   const totalPrizePool = Number(settings.prizePool || 0);
-
   if (prizePoolElement) {
-    prizePoolElement.innerHTML =
-      `${totalPrizePool.toLocaleString("en-US")} <small>BR</small>`;
+    prizePoolElement.innerHTML = `${totalPrizePool.toLocaleString("en-US")} <small>BR</small>`;
   }
-
-  const formatPrizeAmount = (amount) =>
-    `${amount.toLocaleString("en-US", {
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 2
-    })} BR`;
-
-  const firstPrizeElement = document.getElementById("firstPrizeAmount");
-  const secondPrizeElement = document.getElementById("secondPrizeAmount");
-  const thirdPrizeElement = document.getElementById("thirdPrizeAmount");
-  const housePrizeElement = document.getElementById("housePrizeAmount");
-
-  if (firstPrizeElement) {
-    firstPrizeElement.textContent = formatPrizeAmount(totalPrizePool * 0.50);
+  const prizeMetaElement = document.getElementById("prizePoolMeta");
+  if (prizeMetaElement) {
+    const count = Number(settings.prizeRegisteredPlayers || 0);
+    prizeMetaElement.textContent = `${count.toLocaleString("en-US")} PLAYERS · COLLECTED YESTERDAY`;
   }
-  if (secondPrizeElement) {
-    secondPrizeElement.textContent = formatPrizeAmount(totalPrizePool * 0.30);
-  }
-  if (thirdPrizeElement) {
-    thirdPrizeElement.textContent = formatPrizeAmount(totalPrizePool * 0.10);
-  }
-  if (housePrizeElement) {
-    housePrizeElement.textContent = formatPrizeAmount(totalPrizePool * 0.10);
-  }
+  const formatPrizeAmount = amount => `${Number(amount || 0).toLocaleString("en-US", {
+    minimumFractionDigits: 0, maximumFractionDigits: 2
+  })} BR`;
+  const prizes = settings.prizes || {};
+  const amountElements = {
+    first: "firstPrizeAmount", second: "secondPrizeAmount", third: "thirdPrizeAmount",
+    fourth: "fourthPrizeAmount", house: "housePrizeAmount"
+  };
+  Object.entries(amountElements).forEach(([place, elementId]) => {
+    const element = document.getElementById(elementId);
+    if (element) element.textContent = formatPrizeAmount(prizes[place]);
+  });
 }
 
 // Refresh statistics without changing the registration button state

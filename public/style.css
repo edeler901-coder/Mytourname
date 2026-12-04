@@ -5265,3 +5265,20 @@ body {
 .app.game-active .company-footer {
   display: none;
 }
+
+
+/* HOME — distinguish today's fixed prize pool from tomorrow's open registration. */
+.tournament-live-stats .live-stat-players .live-stat-label { line-height: 1.25; }
+#prizePoolMeta { text-align: left; line-height: 1.35; }
+.prizes .prize-fourth {
+  background: radial-gradient(circle at 100% 0%, #75e0a044, transparent 48%), linear-gradient(120deg, #185c4b, #17483f 65%, #243b4c);
+  border: 1px solid #70d8a188;
+  box-shadow: 0 7px 22px #43c88b20, inset 0 1px 0 #ffffff25;
+}
+.prizes .prize-house {
+  background: radial-gradient(circle at 100% 0%, #ffffff24, transparent 48%), linear-gradient(120deg, #34394d, #242b40 65%, #29213d);
+  border: 1px solid #8c91ad88;
+  box-shadow: 0 7px 22px #64708c20, inset 0 1px 0 #ffffff25;
+}
+.prizes .prize-fourth .prize-details strong,
+.prizes .prize-house .prize-details strong { font-size: 13px; }
