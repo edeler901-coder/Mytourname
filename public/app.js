@@ -2301,7 +2301,7 @@ function renderAdminGameRoomPreview() {
   document.getElementById("callsCount").textContent = String(calls.length);
   document.getElementById("gameWatching").textContent = "6";
   document.getElementById("gameCountdownLabel").textContent = "LIVE MATCH";
-  document.getElementById("latestCall").textContent = "O62";
+  document.getElementById("latestCall").textContent = "G58";
   document.getElementById("bingoBtn").disabled = true;
   document.getElementById("bingoBtn").textContent = "PREVIEW ONLY";
 }
