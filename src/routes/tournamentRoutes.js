@@ -27,6 +27,113 @@ function ensureTournamentStatsWatcher(db, tournamentDate) {
   });
 }
 
+
+// Shared, field-level Firebase listeners for Watch Live. Each match gets one
+// set of listeners per server process, regardless of spectator count.
+const spectatorMatchWatchers = new Map();
+
+function writeSpectatorEvent(res, eventName, payload) {
+  if (!res.writableEnded) {
+    res.write("event: " + eventName + "\ndata: " + JSON.stringify(payload) + "\n\n");
+  }
+}
+
+function getSpectatorMatchWatcher(db, tournamentDate, matchId) {
+  const key = tournamentDate + "/" + matchId;
+  const existing = spectatorMatchWatchers.get(key);
+  if (existing && existing.db === db) return existing;
+
+  const watcher = {
+    db,
+    key,
+    clients: new Set(),
+    listeners: [],
+    latest: {},
+    ready: new Set(),
+    boardAssignmentsVersion: 0
+  };
+  spectatorMatchWatchers.set(key, watcher);
+
+  const matchPath = "tournaments/" + tournamentDate + "/matches/" + matchId;
+  function attach(field, childPath, normalize = value => value) {
+    const ref = db.ref(matchPath + "/" + childPath);
+    const callback = snapshot => {
+      watcher.latest[field] = normalize(snapshot.val());
+      watcher.ready.add(field);
+      for (const client of watcher.clients) {
+        writeSpectatorEvent(client, "match-update", { [field]: watcher.latest[field] });
+      }
+    };
+    ref.on("value", callback, error => {
+      console.error("Watch Live " + field + " listener failed:", error);
+      for (const client of watcher.clients) {
+        writeSpectatorEvent(client, "stream-error", { message: "Live updates temporarily unavailable." });
+      }
+    });
+    watcher.listeners.push({ ref, callback });
+  }
+
+  attach("status", "status");
+  attach("selectionEndsAt", "selectionEndsAt");
+  attach("drawnNumbers", "drawnNumbers", value => Array.isArray(value) ? value : []);
+  attach("lastCalledNumber", "lastCalledNumber");
+  attach("winner", "winner");
+
+  const boardsRef = db.ref(matchPath + "/boardSelection/playerBoards");
+  const boardsCallback = async snapshot => {
+    const version = ++watcher.boardAssignmentsVersion;
+    const nextNumbers = snapshot.val() || {};
+    const previous = watcher.latest.boardAssignments || {};
+    const changedIds = Object.keys(nextNumbers).filter(playerId =>
+      Number(previous[playerId]?.boardNumber || 0) !== Number(nextNumbers[playerId] || 0)
+    );
+    const removedIds = Object.keys(previous).filter(playerId =>
+      !Object.prototype.hasOwnProperty.call(nextNumbers, playerId)
+    );
+    const patch = {};
+
+    try {
+      const cardReads = new Map();
+      await Promise.all(changedIds.map(async playerId => {
+        const boardNumber = Number(nextNumbers[playerId]) || null;
+        if (!boardNumber) {
+          patch[playerId] = { boardNumber: null, card: null };
+          return;
+        }
+        const boardKey = String(boardNumber);
+        if (!cardReads.has(boardKey)) {
+          cardReads.set(boardKey, db.ref("gameConfig/boardCatalog/" + boardKey)
+            .once("value").then(boardSnapshot => boardSnapshot.val()?.card || null));
+        }
+        patch[playerId] = {
+          boardNumber,
+          card: await cardReads.get(boardKey)
+        };
+      }));
+
+      if (version !== watcher.boardAssignmentsVersion) return;
+      removedIds.forEach(playerId => { patch[playerId] = { boardNumber: null, card: null }; });
+      watcher.latest.boardAssignments = { ...previous, ...patch };
+      removedIds.forEach(playerId => { delete watcher.latest.boardAssignments[playerId]; });
+      watcher.ready.add("boardAssignments");
+
+      if (Object.keys(patch).length) {
+        for (const client of watcher.clients) {
+          writeSpectatorEvent(client, "match-update", { boardAssignments: patch });
+        }
+      }
+    } catch (error) {
+      console.error("Watch Live board assignment listener failed:", error);
+    }
+  };
+  boardsRef.on("value", boardsCallback, error => {
+    console.error("Watch Live board assignment listener failed:", error);
+  });
+  watcher.listeners.push({ ref: boardsRef, callback: boardsCallback });
+
+  return watcher;
+}
+
 function createRoutes(dependencies) {
   const {
     db,
@@ -521,6 +628,48 @@ router.get("/api/tournament/matches/:matchId/live", async (req, res) => {
       error: "Unable to load this live match."
     });
   }
+});
+
+
+// Lightweight Watch Live stream. The initial HTTP request supplies player
+// names and cartelas; this stream sends only fields when they change.
+router.get("/api/tournament/matches/:matchId/live/stream", (req, res) => {
+  const matchId = String(req.params.matchId || "");
+  if (!matchId || matchId.length > 200) {
+    return res.status(400).json({ success: false, error: "Invalid match ID." });
+  }
+
+  const tournamentDate = getCurrentTournamentDate();
+  res.set({
+    "Content-Type": "text/event-stream",
+    "Cache-Control": "no-cache, no-transform",
+    "Connection": "keep-alive",
+    "X-Accel-Buffering": "no"
+  });
+  res.flushHeaders();
+  res.write(": connected\n\n");
+
+  const watcher = getSpectatorMatchWatcher(db, tournamentDate, matchId);
+  watcher.clients.add(res);
+
+  // Send the most recently observed values to spectators joining an existing
+  // stream. Their initial HTTP response already contains the static cartelas.
+  for (const field of watcher.ready) {
+    writeSpectatorEvent(res, "match-update", { [field]: watcher.latest[field] });
+  }
+
+  const heartbeat = setInterval(() => {
+    if (!res.writableEnded) res.write(": keep-alive\n\n");
+  }, 25000);
+
+  req.on("close", () => {
+    clearInterval(heartbeat);
+    watcher.clients.delete(res);
+    if (watcher.clients.size === 0 && spectatorMatchWatchers.get(watcher.key) === watcher) {
+      watcher.listeners.forEach(({ ref, callback }) => ref.off("value", callback));
+      spectatorMatchWatchers.delete(watcher.key);
+    }
+  });
 });
 
 
