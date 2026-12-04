@@ -4645,3 +4645,14 @@ body {
   background: #55d99b;
   box-shadow: 0 0 7px rgba(85, 217, 155, .8);
 }
+
+
+/* ADMIN BOT PREVIEW ONLY — compact six top information tiles */
+.app.game-active.admin-game-room-preview .game-info-bar > div,
+.app.game-active.admin-game-room-preview .game-info-bar > button {
+  box-sizing: border-box;
+  height: 40px;
+  min-height: 40px;
+  max-height: 40px;
+  padding: 4px 2px;
+}
