@@ -4700,3 +4700,8 @@ body {
   min-height: 0;
   box-sizing: border-box;
 }
+
+/* ADMIN BOT PREVIEW ONLY — square bottom corners on called numbers container */
+.app.game-active.admin-game-room-preview .called-board {
+  border-radius: 17px 17px 0 0;
+}
