@@ -4708,6 +4708,12 @@ body {
 
 /* ADMIN BOT PREVIEW ONLY — reduce countdown text size by a factor of 1.2 */
 /* ADMIN BOT PREVIEW ONLY — match countdown container to the polished top tiles */
+/* Keep the COUNTDOWN LIVE MATCH label compact like the top-tile labels. */
+.app.game-active.admin-game-room-preview .countdown-box {
+  font-size: 8px;
+  line-height: 1;
+  letter-spacing: .5px;
+}
 .app.game-active.admin-game-room-preview .countdown-box {
   border: 1px solid #4b426d;
   border-radius: 9px;
