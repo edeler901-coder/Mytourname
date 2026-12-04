@@ -1431,9 +1431,23 @@ function showWinnerPopup(winner, drawnNumbers, isWinner) {
   document.body.appendChild(overlay);
   overlay.querySelector(".winner-popup-close").addEventListener("click", () => {
     overlay.remove();
-    if (!activeSpectatorMatchId) {
-      leaveGameRoom();
+
+    // Every viewer returns to Brackets after acknowledging the winner.
+    if (gameRoomPoll) {
+      clearInterval(gameRoomPoll);
+      gameRoomPoll = null;
     }
+    const room = document.getElementById("gameRoom");
+    if (room) room.hidden = true;
+    document.querySelector(".app")?.classList.remove("game-active");
+
+    stopSpectatorRefresh();
+    bracketResponseCache = null;
+    bracketResponseCacheAt = 0;
+    bracketAssignmentCache = null;
+    bracketAssignmentCacheAt = 0;
+    bracketsRendered = false;
+    showTab("brackets");
   });
 }
 
