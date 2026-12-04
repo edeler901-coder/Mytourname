@@ -27,6 +27,21 @@ function getTomorrowDate(dateString = getAddisDate()) {
   return new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
 }
 
+function getRegistrationTournamentDate() {
+  const date = getAddisDate();
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+  }).formatToParts(new Date());
+  const values = {};
+  parts.forEach(part => { if (part.type !== "literal") values[part.type] = Number(part.value); });
+  return values.hour * 60 + values.minute >= 16 * 60 + 30 ? getTomorrowDate(date) : date;
+}
+
+function getRegistrationDeadline(dateString) {
+  const [year, month, day] = dateString.split("-").map(Number);
+  return Date.UTC(year, month - 1, day, 13, 20, 0, 0);
+}
+
 function getAddisTimestamp(dateString, hour, minute) {
   const [year, month, day] = dateString.split("-").map(Number);
   return Date.UTC(year, month - 1, day, hour - 3, minute, 0, 0);
@@ -71,12 +86,12 @@ async function getOpenTournament(tournamentDate) {
 // task claims, processing leases, or competing task-claim transactions.
 async function prepareDailyBatch() {
   const registrationDate = getAddisDate();
-  const tournamentDate = getTomorrowDate(registrationDate);
-  const batchRef = db.ref("simulatorBatches/" + registrationDate);
+  const tournamentDate = getRegistrationTournamentDate();
+  const batchRef = db.ref("simulatorBatches/" + tournamentDate);
   const existingBatchSnapshot = await batchRef.once("value");
   const existingBatch = existingBatchSnapshot.val();
   if (existingBatch && existingBatch.tournamentDate === tournamentDate &&
-      existingBatch.version === 2) return existingBatch;
+      existingBatch.version === 3) return existingBatch;
 
   const tournament = await getOpenTournament(tournamentDate);
   if (!tournament) return null;
@@ -110,20 +125,11 @@ async function prepareDailyBatch() {
   );
   const selectedIds = shuffle(eligibleIds).slice(0, target);
   const now = Date.now();
-  const closingAt = Math.min(
-    getAddisDayEnd(registrationDate),
-    Number(tournament.registrationClosesAt) || getAddisDayEnd(registrationDate)
-  );
+  const closingAt = getRegistrationDeadline(tournamentDate);
   const duration = Math.max(0, closingAt - now);
   const entries = {};
 
-  const firstBatchAt = getAddisTimestamp(registrationDate, 14, 30);
-  const secondBatchAt = getAddisTimestamp(registrationDate, 16, 25);
-  const firstBatchIds = selectedIds.slice(0, Math.min(8, selectedIds.length));
-  const secondBatchIds = selectedIds.slice(firstBatchIds.length, firstBatchIds.length + 13);
   const fixedTimes = new Map();
-  firstBatchIds.forEach(id => fixedTimes.set(id, firstBatchAt));
-  secondBatchIds.forEach(id => fixedTimes.set(id, secondBatchAt));
 
   for (const id of selectedIds) {
     const existing = registrations[id];
@@ -133,13 +139,10 @@ async function prepareDailyBatch() {
     const fixedTime = fixedTimes.get(id);
     entries[id] = {
       playerId: id,
-      // Eight simulators at 14:30, thirteen at 16:25 Addis time;
-      // all remaining selected simulators receive randomized times.
-      runAt: alreadyRegistered ? now : fixedTime
-        ? Math.max(now, fixedTime)
-        : now + crypto.randomInt(duration + 1),
-      scheduledBatch: fixedTime === firstBatchAt ? "14:30"
-        : fixedTime === secondBatchAt ? "16:25" : "random",
+      // Spread simulator registrations across the active tournament's full
+      // 4:30 PM-to-4:20 PM registration window.
+      runAt: alreadyRegistered ? now : now + crypto.randomInt(duration + 1),
+      scheduledBatch: "random",
       nextAttemptAt: now,
       status: alreadyRegistered ? "registered" : "pending",
       entryFee: tournament.entryFee,
@@ -149,9 +152,9 @@ async function prepareDailyBatch() {
 
   const transaction = await batchRef.transaction(current => {
     if (current && current.tournamentDate === tournamentDate &&
-        current.version === 2) return current;
+        current.version === 3) return current;
     return {
-      version: 2,
+      version: 3,
       registrationDate,
       tournamentDate,
       dailyTarget: selectedIds.length,
@@ -179,7 +182,7 @@ async function prepareDailyBatch() {
 
 async function setEntryState(registrationDate, playerId, updates) {
   const entryRef = db.ref(
-    "simulatorBatches/" + registrationDate + "/entries/" + playerId
+    "simulatorBatches/" + batchKey + "/entries/" + playerId
   );
 
   const transaction = await entryRef.transaction(current => {
@@ -242,17 +245,15 @@ async function processDailyBatch() {
 
   try {
     const registrationDate = getAddisDate();
-    const tournamentDate = getTomorrowDate(registrationDate);
+    const tournamentDate = getRegistrationTournamentDate();
+    const batchKey = tournamentDate;
     let batch = await prepareDailyBatch();
     if (!batch || batch.tournamentDate !== tournamentDate) return;
 
     const tournament = await getOpenTournament(tournamentDate);
     if (!tournament) return;
 
-    const closingAt = Math.min(
-      getAddisDayEnd(registrationDate),
-      Number(tournament.registrationClosesAt) || getAddisDayEnd(registrationDate)
-    );
+    const closingAt = getRegistrationDeadline(tournamentDate);
     const now = Date.now();
     if (now >= closingAt) return;
 
@@ -276,7 +277,7 @@ async function processDailyBatch() {
 
         if (result.status === "registered" ||
             result.status === "already_registered") {
-          await setEntryState(registrationDate, playerId, {
+          await setEntryState(batchKey, playerId, {
             status: "registered",
             registeredAt: Date.now(),
             balanceAfterEntry: result.balance,
@@ -331,7 +332,7 @@ async function processDailyBatch() {
       processing: 0,
       registrationOpen: true,
       updatedAt: Date.now(),
-      system: "daily_batch_v2"
+      system: "daily_batch_v3"
     });
 
     if (attempted) {
