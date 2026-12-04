@@ -55,6 +55,18 @@ function getSpectatorMatchWatcher(db, tournamentDate, matchId) {
   spectatorMatchWatchers.set(key, watcher);
 
   const matchPath = "tournaments/" + tournamentDate + "/matches/" + matchId;
+  const participantIndexPromise = db.ref(matchPath + "/players").once("value").then(snapshot => {
+    const participants = snapshot.val();
+    const list = Array.isArray(participants) ? participants : Object.values(participants || {});
+    const indexes = new Map();
+    list.forEach((player, index) => {
+      const playerId = String(player?.telegramId || player?.playerId || player?.id || "");
+      if (playerId) indexes.set(playerId, index);
+    });
+    return indexes;
+  });
+  watcher.boardNumbers = {};
+
   function attach(field, childPath, normalize = value => value) {
     const ref = db.ref(matchPath + "/" + childPath);
     const callback = snapshot => {
@@ -83,21 +95,24 @@ function getSpectatorMatchWatcher(db, tournamentDate, matchId) {
   const boardsCallback = async snapshot => {
     const version = ++watcher.boardAssignmentsVersion;
     const nextNumbers = snapshot.val() || {};
-    const previous = watcher.latest.boardAssignments || {};
+    const previousNumbers = watcher.boardNumbers || {};
     const changedIds = Object.keys(nextNumbers).filter(playerId =>
-      Number(previous[playerId]?.boardNumber || 0) !== Number(nextNumbers[playerId] || 0)
+      Number(previousNumbers[playerId] || 0) !== Number(nextNumbers[playerId] || 0)
     );
-    const removedIds = Object.keys(previous).filter(playerId =>
+    const removedIds = Object.keys(previousNumbers).filter(playerId =>
       !Object.prototype.hasOwnProperty.call(nextNumbers, playerId)
     );
     const patch = {};
 
     try {
+      const participantIndexes = await participantIndexPromise;
       const cardReads = new Map();
       await Promise.all(changedIds.map(async playerId => {
+        const playerIndex = participantIndexes.get(String(playerId));
+        if (playerIndex === undefined) return;
         const boardNumber = Number(nextNumbers[playerId]) || null;
         if (!boardNumber) {
-          patch[playerId] = { boardNumber: null, card: null };
+          patch[String(playerIndex)] = { boardNumber: null, card: null };
           return;
         }
         const boardKey = String(boardNumber);
@@ -105,16 +120,19 @@ function getSpectatorMatchWatcher(db, tournamentDate, matchId) {
           cardReads.set(boardKey, db.ref("gameConfig/boardCatalog/" + boardKey)
             .once("value").then(boardSnapshot => boardSnapshot.val()?.card || null));
         }
-        patch[playerId] = {
+        patch[String(playerIndex)] = {
           boardNumber,
           card: await cardReads.get(boardKey)
         };
       }));
 
       if (version !== watcher.boardAssignmentsVersion) return;
-      removedIds.forEach(playerId => { patch[playerId] = { boardNumber: null, card: null }; });
-      watcher.latest.boardAssignments = { ...previous, ...patch };
-      removedIds.forEach(playerId => { delete watcher.latest.boardAssignments[playerId]; });
+      removedIds.forEach(playerId => {
+        const playerIndex = participantIndexes.get(String(playerId));
+        if (playerIndex !== undefined) patch[String(playerIndex)] = { boardNumber: null, card: null };
+      });
+      watcher.boardNumbers = { ...nextNumbers };
+      watcher.latest.boardAssignments = { ...(watcher.latest.boardAssignments || {}), ...patch };
       watcher.ready.add("boardAssignments");
 
       if (Object.keys(patch).length) {
@@ -573,7 +591,6 @@ router.get("/api/tournament/matches/:matchId/live", async (req, res) => {
         boardNumber ? readBoard(boardNumber) : Promise.resolve(null)
       ]);
       return {
-        playerId: telegramId,
         name,
         isSimulator: player.isSimulator === true,
         boardNumber,
