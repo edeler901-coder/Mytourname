@@ -1491,11 +1491,8 @@ async function openSpectatorMatch(matchId) {
           <div class="spectator-stat"><span>STATUS</span><strong id="spectatorStatus">CONNECTING...</strong></div>
           <div class="spectator-stat"><span>PLAYERS</span><strong id="spectatorPlayerCount">—</strong></div>
           <div class="spectator-stat"><span>COUNTDOWN</span><strong id="spectatorCountdown">—</strong></div>
-          
+          <div class="spectator-stat spectator-current-call-stat"><strong id="spectatorLatestCall">—</strong></div>
         </div>
-      </div>
-      <div class="current-call-panel spectator-current-call-panel">
-        <strong id="spectatorLatestCall">—</strong>
       </div>
       <div class="spectator-columns">
         <div class="spectator-left-column">
