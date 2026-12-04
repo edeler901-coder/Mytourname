@@ -285,14 +285,14 @@ async function processDailyBatch() {
           });
           console.log("Simulator registered:", playerId);
         } else if (result.status === "insufficient_funds") {
-          await setEntryState(registrationDate, playerId, {
+          await setEntryState(batchKey, playerId, {
             status: "insufficient_funds",
             nextAttemptAt: closingAt,
             lastError: "Insufficient simulator wallet balance."
           });
           console.log("Simulator skipped for insufficient funds:", playerId);
         } else {
-          await setEntryState(registrationDate, playerId, {
+          await setEntryState(batchKey, playerId, {
             status: "pending",
             nextAttemptAt: Date.now() + CHECK_INTERVAL,
             lastError: "Registration window is not open."
@@ -300,7 +300,7 @@ async function processDailyBatch() {
         }
       } catch (error) {
         const message = String(error.message || error).slice(0, 500);
-        await setEntryState(registrationDate, playerId, {
+        await setEntryState(batchKey, playerId, {
           status: "pending",
           nextAttemptAt: Date.now() + CHECK_INTERVAL,
           lastError: message
@@ -310,7 +310,7 @@ async function processDailyBatch() {
     }
 
     const latest = await db.ref(
-      "simulatorBatches/" + registrationDate
+      "simulatorBatches/" + batchKey
     ).once("value");
     const latestBatch = latest.val() || batch;
     const values = Object.values(latestBatch.entries || {});
