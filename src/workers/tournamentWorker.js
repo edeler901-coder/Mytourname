@@ -96,6 +96,27 @@ async function ensureTomorrowTournament() {
   return saved;
 }
 
+async function reopenCurrentRegistrationIfDue() {
+  const tournamentDate = getAddisDate();
+  const ref = db.ref("tournaments/" + tournamentDate);
+  const snapshot = await ref.once("value");
+  const current = snapshot.val();
+  if (!current || current.assignmentsCreatedAt || current.assignmentAttemptedAt ||
+      current.status === "assigned" || current.status === "cancelled" ||
+      current.registrationOpen === true) return;
+  const opensAt = Number(current.registrationOpensAt);
+  const closesAt = Number(current.registrationClosesAt) || addisTimestamp(tournamentDate, 16, 20);
+  const now = Date.now();
+  if (Number.isFinite(opensAt) && opensAt > 0 && now >= opensAt && now < closesAt) {
+    await ref.transaction(value => {
+      if (!value || value.assignmentsCreatedAt || value.assignmentAttemptedAt ||
+          value.status === "assigned" || value.status === "cancelled") return value;
+      if (value.registrationOpen === true) return value;
+      return { ...value, registrationOpen: true, registrationClosesAt: closesAt };
+    });
+    console.log("Recovered current tournament registration window:", tournamentDate);
+  }
+}
 let boundaryTimer = null;
 function scheduleDailyBoundaryCheck() {
   if (boundaryTimer) clearTimeout(boundaryTimer);
@@ -122,6 +143,14 @@ async function runTournamentChecks() {
   checkRunning = true;
 
   try {
+    // Recover a current-day registration window if the service restarted
+    // after its 4:30 PM opening boundary.
+    try {
+      await reopenCurrentRegistrationIfDue();
+    } catch (error) {
+      console.error("Current tournament registration recovery failed:", error);
+    }
+
     // Creating tomorrow's registration must not block overdue assignments.
     try {
       await ensureTomorrowTournament();
