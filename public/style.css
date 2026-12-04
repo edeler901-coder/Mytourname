@@ -2572,6 +2572,20 @@ body {
 .tab-content .spectator-called-grid {
   display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;align-content:start;
 }
+/* Fill the Called Numbers panel with exactly 15 evenly sized number rows. */
+.tab-content .spectator-called-grid {
+  flex:1 1 0;
+  min-height:0;
+  grid-template-rows:repeat(15,minmax(0,1fr));
+  align-content:stretch;
+}
+.tab-content .spectator-called-number {
+  aspect-ratio:auto;
+  min-height:0;
+}
+.tab-content .spectator-winner:empty {
+  display:none;
+}
 .tab-content .spectator-called-letters { margin-bottom:4px; }
 .tab-content .spectator-called-letters span {
   display:grid;place-items:center;aspect-ratio:1;border-radius:50%;color:#fff;text-align:center;font-size:10px;font-weight:900;
