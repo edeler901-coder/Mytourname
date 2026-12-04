@@ -266,18 +266,33 @@ router.get("/api/tournament/settings", async (req, res) => {
     const todayEntryFee = Number(todayTournament.entryFee || ENTRY_FEE);
     const entryFee = Number(registrationTournament.entryFee || ENTRY_FEE);
     const money = value => Math.round((Number(value) + Number.EPSILON) * 100) / 100;
-    const prizePool = money(todayRegistrations.reduce(
-      (total, entry) => total + Number(entry.entryFee || todayEntryFee), 0
-    ));
-    const fourthRefund = prizePool > 0 ? todayEntryFee : 0;
-    const distributablePot = Math.max(0, money(prizePool - fourthRefund));
-    const calculatedPrizes = {
-      first: money(distributablePot * PRIZE_SPLIT.first / 100),
-      second: money(distributablePot * PRIZE_SPLIT.second / 100),
-      third: money(distributablePot * PRIZE_SPLIT.third / 100),
-      fourth: fourthRefund,
-      house: money(distributablePot * PRIZE_SPLIT.house / 100)
-    };
+    const lockedPool = todayTournament.prizePoolSnapshot || null;
+    const prizePool = lockedPool
+      ? Number(lockedPool.grossPot || 0)
+      : money(todayRegistrations.reduce(
+          (total, entry) => total + Number(entry.entryFee || todayEntryFee), 0
+        ));
+    const fourthRefund = lockedPool
+      ? Number(lockedPool.amounts?.fourth || 0)
+      : (prizePool > 0 ? todayEntryFee : 0);
+    const distributablePot = lockedPool
+      ? Number(lockedPool.distributablePot || 0)
+      : Math.max(0, money(prizePool - fourthRefund));
+    const calculatedPrizes = lockedPool && lockedPool.amounts
+      ? {
+          first: Number(lockedPool.amounts.first || 0),
+          second: Number(lockedPool.amounts.second || 0),
+          third: Number(lockedPool.amounts.third || 0),
+          fourth: Number(lockedPool.amounts.fourth || 0),
+          house: Number(lockedPool.amounts.house || 0)
+        }
+      : {
+          first: money(distributablePot * PRIZE_SPLIT.first / 100),
+          second: money(distributablePot * PRIZE_SPLIT.second / 100),
+          third: money(distributablePot * PRIZE_SPLIT.third / 100),
+          fourth: fourthRefund,
+          house: money(distributablePot * PRIZE_SPLIT.house / 100)
+        };
     const savedAmounts = todayTournament.settlement && todayTournament.settlement.status === "paid"
       ? todayTournament.settlement.amounts
       : null;
@@ -305,7 +320,7 @@ router.get("/api/tournament/settings", async (req, res) => {
       humanPlayers: registeredPlayers - simulatorPlayers,
       grossContributions,
       prizeTournamentDate: today,
-      prizeRegisteredPlayers: todayRegistrations.length,
+      prizeRegisteredPlayers: lockedPool ? Number(lockedPool.registeredPlayers || 0) : todayRegistrations.length,
       prizePool,
       distributablePot,
       prizes
