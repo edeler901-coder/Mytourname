@@ -1132,6 +1132,7 @@ async function loadAssignment() {
 
 let gameRoomPoll = null;
 let gameReturnTab = "brackets";
+let adminGameRoomPreview = false;
 
 let myMatchesRefreshInterval = null;
 let myMatchesCountdownInterval = null;
@@ -1690,6 +1691,11 @@ async function openGameRoom() {
 // ===================================
 
 async function refreshGameRoom() {
+  if (adminGameRoomPreview) {
+    renderAdminGameRoomPreview();
+    return;
+  }
+
   try {
     const response = await fetch(`${API_URL}/api/player/match`, {
       headers: {
@@ -2103,6 +2109,11 @@ document.getElementById("playerCardGrid").addEventListener("click", event => {
 
 async function claimBingo() {
   const button = document.getElementById("bingoBtn");
+  if (adminGameRoomPreview) {
+    button.disabled = true;
+    button.textContent = "PREVIEW ONLY";
+    return;
+  }
 
   if (!tg || !tg.initData || button.disabled) return;
 
@@ -2146,6 +2157,16 @@ async function claimBingo() {
 }
 
 function leaveGameRoom() {
+  if (adminGameRoomPreview) {
+    adminGameRoomPreview = false;
+    const room = document.getElementById("gameRoom");
+    room.hidden = true;
+    document.querySelector(".app").classList.remove("game-active");
+    history.replaceState({}, document.title, window.location.pathname);
+    showTab("home");
+    return;
+  }
+
   if (gameRoomPoll) {
     clearInterval(gameRoomPoll);
     gameRoomPoll = null;
@@ -2244,3 +2265,68 @@ function updateRegistrationCountdown() {
 
 updateRegistrationCountdown();
 setInterval(updateRegistrationCountdown, 1000);
+
+// Uses the real player Game Room markup and CSS with local sample data only.
+function renderAdminGameRoomPreview() {
+  const room = document.getElementById("gameRoom");
+  const selectionScreen = document.getElementById("selectionScreen");
+  const liveScreen = document.getElementById("liveGameScreen");
+  if (!room || !selectionScreen || !liveScreen) return;
+
+  homeTabPane.style.display = "none";
+  Object.values(tabPanes).forEach(pane => { pane.hidden = true; });
+  room.hidden = false;
+  document.querySelector(".app").classList.add("game-active");
+  selectionScreen.hidden = true;
+  liveScreen.hidden = false;
+
+  const calls = [7, 18, 33, 49, 62, 12, 27, 44, 58];
+  const sampleCard = {
+    B: [3, 7, 11, 12, 14],
+    I: [17, 18, 22, 26, 29],
+    N: [31, 34, 0, 39, 43],
+    G: [47, 49, 52, 56, 60],
+    O: [62, 65, 68, 71, 74]
+  };
+
+  localMarkMatchId = "ADMIN-PREVIEW";
+  locallyMarkedNumbers = new Set();
+  renderPlayerCard({ boardNumber: 42, card: sampleCard }, calls, [], true);
+  renderCalledNumbers(calls);
+  renderRecentCalls(calls);
+
+  document.getElementById("gameId").textContent = "#08";
+  document.getElementById("gamePlayers").textContent = "24";
+  document.getElementById("gameCountdown").textContent = "LIVE";
+  document.getElementById("callsCount").textContent = String(calls.length);
+  document.getElementById("gameWatching").textContent = "6";
+  document.getElementById("gameCountdownLabel").textContent = "LIVE MATCH";
+  document.getElementById("latestCall").textContent = "O62";
+  document.getElementById("bingoBtn").disabled = true;
+  document.getElementById("bingoBtn").textContent = "PREVIEW ONLY";
+}
+
+async function startAdminGameRoomPreview() {
+  const params = new URLSearchParams(window.location.search);
+  const token = params.get("adminPreview");
+  if (!token) return;
+
+  try {
+    const response = await fetch(API_URL + "/api/admin/game-room-preview/" + encodeURIComponent(token), {
+      cache: "no-store"
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success) {
+      throw new Error(result.error || "Preview link is invalid or expired.");
+    }
+
+    adminGameRoomPreview = true;
+    history.replaceState({}, document.title, window.location.pathname);
+    renderAdminGameRoomPreview();
+  } catch (error) {
+    console.error("Admin Game Room preview could not start:", error);
+    alert(error.message);
+  }
+}
+
+startAdminGameRoomPreview();
