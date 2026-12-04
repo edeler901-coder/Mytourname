@@ -194,17 +194,17 @@ async function processTournamentProgression(tournamentDate) {
     return;
   }
 
-  // The two semi-final winners play the Grand Final. The two losers
-  // play one third-place match so the 10% third-place prize has one recipient.
+  // The third-place playoff runs first. The Grand Final is scheduled only
+  // after that match is complete, so the final result can trigger settlement
+  // and every prize (including the fourth-place refund) immediately.
   bracket = (await tournamentRef.child("bracket").once("value")).val() || {};
   rounds = bracket.rounds || {};
   const semifinals = rounds.semifinals;
 
-  if (semifinals && (!rounds.final || !rounds.thirdPlace)) {
+  if (semifinals) {
     const semiEntries = Object.values(semifinals.matches || {});
-    const finalists = [];
-    const thirdPlacePlayers = [];
-    let latestCompletion = 0;
+    const semiResults = [];
+    let latestSemiCompletion = 0;
 
     for (const entry of semiEntries) {
       const snapshot = await db.ref(
@@ -223,36 +223,46 @@ async function processTournamentProgression(tournamentDate) {
       if (!winner || !loser) {
         throw new Error("Semi-final result has invalid participants.");
       }
-      finalists.push(winner);
-      thirdPlacePlayers.push(loser);
-      latestCompletion = Math.max(
-        latestCompletion,
+      semiResults.push({ winner, loser });
+      latestSemiCompletion = Math.max(
+        latestSemiCompletion,
         Number(match.completedAt || match.winner.claimedAt || 0)
       );
     }
 
-    if (finalists.length !== 2 || thirdPlacePlayers.length !== 2) return;
-
-    const thirdPlaceStartAt = latestCompletion + GAME_SLOT_INTERVAL_MS;
+    if (semiResults.length !== 2) return;
+    const finalists = semiResults.map(result => result.winner);
+    const thirdPlacePlayers = semiResults.map(result => result.loser);
 
     if (!rounds.thirdPlace) {
       await saveNextStage(
         tournamentDate, "thirdPlace", "THIRD PLACE MATCH",
-        thirdPlacePlayers, thirdPlaceStartAt
+        thirdPlacePlayers, latestSemiCompletion + GAME_SLOT_INTERVAL_MS
       );
+      await tournamentRef.update({
+        "bracket/thirdPlacePlayers": thirdPlacePlayers,
+        "bracket/thirdPlaceStatus": "scheduled"
+      });
+      return;
     }
+
+    const thirdPlaceResult = await readCompletedWinners(
+      tournamentDate, Object.values(rounds.thirdPlace.matches || {})
+    );
+    if (!thirdPlaceResult) return;
+
     if (!rounds.final) {
       await saveNextStage(
         tournamentDate, "final", "GRAND FINAL",
-        finalists, thirdPlaceStartAt + 5 * 60 * 1000
+        finalists, thirdPlaceResult.latestCompletion + GAME_SLOT_INTERVAL_MS
       );
+      await tournamentRef.update({
+        "bracket/finalists": finalists,
+        "bracket/finalStatus": "scheduled"
+      });
+      console.log("Grand Final scheduled after third-place match for " + tournamentDate + ".");
+      return;
     }
-    await tournamentRef.update({
-      "bracket/thirdPlacePlayers": thirdPlacePlayers,
-      "bracket/thirdPlaceStatus": "scheduled"
-    });
-    console.log("Grand Final and third-place match created for " + tournamentDate + ".");
-    return;
   }
 
   // Settlement requires both the final and the third-place playoff.
