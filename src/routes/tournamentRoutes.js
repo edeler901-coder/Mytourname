@@ -3,28 +3,29 @@ const express = require("express");
 // One shared Firebase registration listener per server process, regardless of
 // how many app clients are connected. Clients receive a lightweight event only.
 const tournamentStatsClients = new Set();
-let tournamentStatsWatcher = null;
-let tournamentStatsWatcherDate = null;
-let tournamentStatsWatcherDb = null;
+const tournamentStatsWatchers = new Map();
 
 function ensureTournamentStatsWatcher(db, tournamentDate) {
-  if (tournamentStatsWatcher && tournamentStatsWatcherDate === tournamentDate &&
-      tournamentStatsWatcherDb === db) return;
-  if (tournamentStatsWatcher && tournamentStatsWatcherDb) {
-    tournamentStatsWatcherDb.ref("tournaments/" + tournamentStatsWatcherDate + "/registrations")
-      .off("value", tournamentStatsWatcher);
-  }
-  tournamentStatsWatcherDate = tournamentDate;
-  tournamentStatsWatcherDb = db;
-  const ref = db.ref("tournaments/" + tournamentDate + "/registrations");
-  tournamentStatsWatcher = () => {
+  const key = String(tournamentDate);
+  const existing = tournamentStatsWatchers.get(key);
+  if (existing && existing.db === db) return;
+  const ref = db.ref("tournaments/" + key + "/registrations");
+  const callback = () => {
     for (const client of tournamentStatsClients) {
-      if (!client.writableEnded) client.write("event: registrations-changed\ndata: {}\n\n");
+      if (!client.writableEnded) client.write("event: registrations-changed\\ndata: {}\\n\\n");
     }
   };
-  ref.on("value", tournamentStatsWatcher, error => {
+  ref.on("value", callback, error => {
     console.error("Tournament statistics listener error:", error);
   });
+  tournamentStatsWatchers.set(key, { db, ref, callback });
+}
+
+function stopTournamentStatsWatchers() {
+  for (const watcher of tournamentStatsWatchers.values()) {
+    watcher.ref.off("value", watcher.callback);
+  }
+  tournamentStatsWatchers.clear();
 }
 
 
@@ -211,7 +212,7 @@ router.get("/api/tournament/stats/stream", (req, res) => {
   parts.forEach(part => { date[part.type] = part.value; });
   const today = `${date.year}-${date.month}-${date.day}`;
   const [year, month, day] = today.split("-").map(Number);
-  const tournamentDate = new Date(Date.UTC(year, month - 1, day + 1))
+  const tomorrow = new Date(Date.UTC(year, month - 1, day + 1))
     .toISOString().slice(0, 10);
 
   res.set({
@@ -223,17 +224,12 @@ router.get("/api/tournament/stats/stream", (req, res) => {
   res.flushHeaders();
   res.write(": connected\n\n");
   tournamentStatsClients.add(res);
-  ensureTournamentStatsWatcher(db, tournamentDate);
+  ensureTournamentStatsWatcher(db, today);
+  ensureTournamentStatsWatcher(db, tomorrow);
 
   req.on("close", () => {
     tournamentStatsClients.delete(res);
-    if (tournamentStatsClients.size === 0 && tournamentStatsWatcher) {
-      db.ref("tournaments/" + tournamentStatsWatcherDate + "/registrations")
-        .off("value", tournamentStatsWatcher);
-      tournamentStatsWatcher = null;
-      tournamentStatsWatcherDate = null;
-      tournamentStatsWatcherDb = null;
-    }
+    if (tournamentStatsClients.size === 0) stopTournamentStatsWatchers();
   });
 });
 
