@@ -12,7 +12,7 @@ function ensureTournamentStatsWatcher(db, tournamentDate) {
   const ref = db.ref("tournaments/" + key + "/registrations");
   const callback = () => {
     for (const client of tournamentStatsClients) {
-      if (!client.writableEnded) client.write("event: registrations-changed\\ndata: {}\\n\\n");
+      if (!client.writableEnded) client.write("event: registrations-changed\ndata: {}\n\n");
     }
   };
   ref.on("value", callback, error => {
