@@ -4,7 +4,7 @@ const crypto = require("crypto");
 // Tournament settings
 const ENTRY_FEE = 200;
 const TOTAL_GROUPS = 32;
-const GROUP_INTERVAL_MINUTES = 10;
+const GROUP_INTERVAL_MINUTES = 5;
 
 const PRIZE_SPLIT = {
   first: 50,
@@ -52,14 +52,14 @@ function createGroups(players) {
   return groups;
 }
 
-// Create preliminary round schedule
+// Create preliminary round schedule: one match every five minutes.
 function createGroupSchedule(startTime) {
   const schedule = [];
 
   for (let i = 0; i < TOTAL_GROUPS; i++) {
     const gameTime = new Date(
       startTime.getTime() +
-      Math.floor(i / 2) * GROUP_INTERVAL_MINUTES * 60 * 1000
+      i * GROUP_INTERVAL_MINUTES * 60 * 1000
     );
 
     schedule.push({
