@@ -2093,7 +2093,6 @@ function renderPlayerCard(playerCard, drawnNumbers, markedNumbers, canMark) {
   if (!card) return;
 
   document.getElementById("playerBoardNumber").textContent = playerCard.boardNumber;
-  document.getElementById("lockedBoardNumber").textContent = "Board #" + playerCard.boardNumber;
 
   const manuallyMarked = locallyMarkedNumbers;
   const cardKey = String(localMarkMatchId || "") + ":" + String(playerCard.boardNumber) + ":" + JSON.stringify(card);
