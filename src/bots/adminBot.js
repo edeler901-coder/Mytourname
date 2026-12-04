@@ -1,6 +1,7 @@
 const TelegramBot = require("node-telegram-bot-api");
 const crypto = require("crypto");
 const { db } = require("../config/firebase");
+const { issueAdminPreviewToken } = require("../services/adminPreviewTokens");
 
 const TOKEN = process.env.ADMIN_BOT_TOKEN;
 const ADMIN_ID = process.env.ADMIN_ID ? String(process.env.ADMIN_ID) : "";
@@ -25,6 +26,7 @@ if (!TOKEN || !ADMIN_ID) {
     return {
       reply_markup: {
         inline_keyboard: [
+          [{ text: "🎮 Preview Game Room", callback_data: "admin:preview" }],
           [{ text: "🏆 Tournament Winners (1st–4th)", callback_data: "admin:results" }],
           [{ text: "🔎 Find player by phone", callback_data: "admin:search" }],
           [{ text: "❌ Cancel current action", callback_data: "admin:cancel" }]
@@ -73,6 +75,21 @@ if (!TOKEN || !ADMIN_ID) {
     try {
       const chatId = query.message.chat.id;
       const data = String(query.data || "");
+
+      if (data === "admin:preview") {
+        await bot.answerCallbackQuery(query.id, { text: "Preparing a private preview..." });
+        const previewToken = issueAdminPreviewToken(ADMIN_ID);
+        const previewUrl = "https://mytourname.onrender.com/?adminPreview=" + encodeURIComponent(previewToken);
+        return bot.sendMessage(
+          chatId,
+          "🎮 GAME ROOM DESIGN PREVIEW\\n\\nThis opens the real Game Room layout with sample data. It does not join a match, submit Bingo, or change tournament data. The link expires in 5 minutes and can be used once.",
+          {
+            reply_markup: {
+              inline_keyboard: [[{ text: "Open Game Room Preview", url: previewUrl }]]
+            }
+          }
+        );
+      }
 
       if (data === "admin:results") {
         await bot.answerCallbackQuery(query.id, { text: "Reading tournament results..." });
