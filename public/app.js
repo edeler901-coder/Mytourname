@@ -631,7 +631,7 @@ let bracketResponseCacheAt = 0;
 let bracketAssignmentCache = null;
 let bracketAssignmentCacheAt = 0;
 let bracketsRendered = false;
-const BRACKET_CACHE_TTL = 60000;
+const BRACKET_CACHE_TTL = 60 * 60 * 1000;
 
 async function showBrackets() {
   if (bracketsRendered &&
