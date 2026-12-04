@@ -4659,7 +4659,7 @@ body {
 
 /* ADMIN BOT PREVIEW ONLY — called numbers panel padding */
 .app.game-active.admin-game-room-preview .called-board {
-  padding: 7px 5px;
+  padding: 5px 3px;
 }
 
 /* ADMIN BOT PREVIEW ONLY — hide the board-number strip above Current Call */
