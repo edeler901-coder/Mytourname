@@ -1468,15 +1468,18 @@ async function openSpectatorMatch(matchId) {
         </div>
       </div>
       <div class="spectator-columns">
-        <section class="spectator-called-panel">
-          <div class="spectator-panel-heading">
-            <strong>CALLED NUMBERS</strong>
-            <span><b id="spectatorCallsCount">0</b>/75</span>
-          </div>
-          <div class="spectator-called-letters"><span>B</span><span>I</span><span>N</span><span>G</span><span>O</span></div>
-          <div id="spectatorCalledNumbers" class="spectator-called-grid"></div>
-          <p id="spectatorWinner" class="spectator-winner"></p>
-        </section>
+        <div class="spectator-left-column">
+          <section class="spectator-called-panel">
+            <div class="spectator-panel-heading">
+              <strong>CALLED NUMBERS</strong>
+              <span><b id="spectatorCallsCount">0</b>/75</span>
+            </div>
+            <div class="spectator-called-letters"><span>B</span><span>I</span><span>N</span><span>G</span><span>O</span></div>
+            <div id="spectatorCalledNumbers" class="spectator-called-grid"></div>
+            <p id="spectatorWinner" class="spectator-winner"></p>
+          </section>
+          <button type="button" class="spectator-back-brackets-button">BACK TO BRACKETS</button>
+        </div>
         <section class="spectator-cartelas-panel">
           <div class="recent-calls-panel spectator-recent-calls-panel">
             <div id="spectatorRecentCalls" class="recent-calls"></div>
@@ -1487,6 +1490,16 @@ async function openSpectatorMatch(matchId) {
       </div>
     </section>
   `;
+
+  matchesTab.querySelector(".spectator-back-brackets-button")?.addEventListener("click", () => {
+    stopSpectatorRefresh();
+    bracketResponseCache = null;
+    bracketResponseCacheAt = 0;
+    bracketAssignmentCache = null;
+    bracketAssignmentCacheAt = 0;
+    bracketsRendered = false;
+    showTab("brackets");
+  });
 
   await refreshSpectatorMatch();
   if (activeSpectatorMatchId) {
