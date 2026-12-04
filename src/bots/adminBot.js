@@ -82,7 +82,7 @@ if (!TOKEN || !ADMIN_ID) {
         const previewUrl = "https://mytourname.onrender.com/?adminPreview=" + encodeURIComponent(previewToken);
         return bot.sendMessage(
           chatId,
-          "🎮 GAME ROOM DESIGN PREVIEW\\n\\nThis opens the real Game Room layout with sample data. It does not join a match, submit Bingo, or change tournament data. The link expires in 5 minutes and can be used once.",
+          "🎮 GAME ROOM DESIGN PREVIEW\n\nThis opens the real Game Room layout with sample data. It does not join a match, submit Bingo, or change tournament data. The link expires in 5 minutes and can be used once.",
           {
             reply_markup: {
               inline_keyboard: [[{ text: "Open Game Room Preview", url: previewUrl }]]
