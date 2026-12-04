@@ -2360,11 +2360,11 @@ function updateRegistrationCountdown() {
   let targetTime;
   let noticeText;
   if (minutesToday < 16 * 60 + 20) {
-    targetTime = todayClose; noticeText = "REGISTRATION CLOSES AT 4:20 PM";
+    targetTime = todayClose; noticeText = "ምዝገባ ከቀኑ 10:20 ሰዓት ይዘጋል።";
   } else if (minutesToday < 16 * 60 + 30) {
     targetTime = nextOpen; noticeText = "NEXT TOURNAMENT REGISTRATION OPENS IN";
   } else {
-    targetTime = tomorrowClose; noticeText = "REGISTRATION CLOSES AT 4:20 PM";
+    targetTime = tomorrowClose; noticeText = "ምዝገባ ከቀኑ 10:20 ሰዓት ይዘጋል።";
   }
   const notice = document.querySelector(".tournament-card .notice");
   if (notice) notice.textContent = noticeText;
