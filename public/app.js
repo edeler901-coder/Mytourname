@@ -1139,12 +1139,13 @@ let myMatchesRefreshInterval = null;
 let myMatchesCountdownInterval = null;
 let myMatchesServerOffset = 0;
 let myMatchesData = [];
-let spectatorRefreshInterval = null;
+let spectatorEventSource = null;
 let spectatorCountdownInterval = null;
+let spectatorMatchState = null;
+let spectatorWinnerShownFor = null;
 let spectatorCountdownTarget = null;
 let spectatorCountdownStatus = "";
 let activeSpectatorMatchId = null;
-let spectatorRefreshInFlight = false;
 
 function escapeMatchText(value) {
   return String(value == null ? "" : value).replace(/[&<>"']/g, char => ({
@@ -1164,9 +1165,9 @@ function stopMyMatchesRefresh() {
 }
 
 function stopSpectatorRefresh() {
-  if (spectatorRefreshInterval) {
-    clearInterval(spectatorRefreshInterval);
-    spectatorRefreshInterval = null;
+  if (spectatorEventSource) {
+    spectatorEventSource.close();
+    spectatorEventSource = null;
   }
   if (spectatorCountdownInterval) {
     clearInterval(spectatorCountdownInterval);
@@ -1174,6 +1175,8 @@ function stopSpectatorRefresh() {
   }
   spectatorCountdownTarget = null;
   spectatorCountdownStatus = "";
+  spectatorMatchState = null;
+  spectatorWinnerShownFor = null;
   activeSpectatorMatchId = null;
 }
 
@@ -1526,188 +1529,230 @@ async function openSpectatorMatch(matchId) {
   });
 
   await refreshSpectatorMatch();
-  if (activeSpectatorMatchId) {
-    spectatorRefreshInterval = setInterval(refreshSpectatorMatch, 2000);
+  if (activeSpectatorMatchId && spectatorMatchState) {
+    const streamMatchId = activeSpectatorMatchId;
+    spectatorEventSource = new EventSource(
+      `${API_URL}/api/tournament/matches/${encodeURIComponent(streamMatchId)}/live/stream`
+    );
+    spectatorEventSource.addEventListener("match-update", event => {
+      if (streamMatchId !== activeSpectatorMatchId) return;
+      try {
+        applySpectatorMatchUpdate(JSON.parse(event.data));
+      } catch (error) {
+        console.error("Invalid Watch Live update:", error);
+      }
+    });
+    // EventSource reconnects automatically; keep the last good screen visible.
     spectatorCountdownInterval = setInterval(updateSpectatorCountdown, 1000);
   }
 }
 
 async function refreshSpectatorMatch() {
   const matchId = activeSpectatorMatchId;
-  if (!matchId || spectatorRefreshInFlight) return;
+  if (!matchId) return;
 
-  spectatorRefreshInFlight = true;
   try {
     const response = await fetch(`${API_URL}/api/tournament/matches/${encodeURIComponent(matchId)}/live`);
     const result = await response.json();
 
-    // Ignore a response from an old match after the viewer has switched screens.
     if (matchId !== activeSpectatorMatchId) return;
-
     if (!response.ok || !result.success) {
       throw new Error(result.error || "Live match is unavailable.");
     }
 
-    const match = result.match;
-    const statusElement = document.getElementById("spectatorStatus");
-    if (!statusElement) return;
-
-    const status = String(match.status || "").toLowerCase();
-    statusElement.textContent = status.replaceAll("_", " ").toUpperCase();
-    statusElement.className = "spectator-status-" + (["scheduled", "board_selection", "in_progress", "completed"].includes(status) ? status : "unknown");
-    document.getElementById("spectatorPlayerCount").textContent = match.playerCount || 0;
-    document.getElementById("spectatorCallsCount").textContent = (match.drawnNumbers || []).length;
-    const last = match.lastCalledNumber;
-    document.getElementById("spectatorLatestCall").textContent =
-      last ? `${last.letter}-${last.number}` : "—";
-
-    spectatorCountdownStatus = status;
-    spectatorCountdownTarget = status === "board_selection" && match.selectionEndsAt
-      ? Number(match.selectionEndsAt)
-      : null;
-    updateSpectatorCountdown();
-
-    const called = new Set(match.drawnNumbers || []);
-    const recentCallsElement = document.getElementById("spectatorRecentCalls");
-    const spectatorCallsKey = (match.drawnNumbers || []).join(",");
-    if (recentCallsElement && recentCallsElement.dataset.callsKey !== spectatorCallsKey) {
-      recentCallsElement.dataset.callsKey = spectatorCallsKey;
-      const recentCalls = (match.drawnNumbers || []).slice(-5).reverse();
-      recentCallsElement.innerHTML = recentCalls.map(number => {
-        const value = Number(number);
-        const letter = value <= 15 ? "B" : value <= 30 ? "I" : value <= 45 ? "N" : value <= 60 ? "G" : "O";
-        return `<span class="recent-call recent-${letter.toLowerCase()}">${letter}${value}</span>`;
-      }).join("");
-    }
-
-    const boardsElement = document.getElementById("spectatorBoards");
-    const letters = ["B", "I", "N", "G", "O"];
-    const players = match.players || [];
-    const existingCards = Array.from(boardsElement.querySelectorAll(".spectator-player-card"));
-
-    // Keep each player's name/4-digit ID mounted. Rebuild only that player's
-    // card when their board is first assigned, never on routine live refreshes.
-    players.forEach((player, index) => {
-      let playerCard = existingCards[index];
-      const boardKey = JSON.stringify({
-        boardNumber: player.boardNumber || null,
-        hasCard: Boolean(player.card)
-      });
-
-      if (!playerCard || playerCard.dataset.boardKey !== boardKey) {
-        const nextCard = document.createElement("section");
-        nextCard.className = "spectator-player-card";
-        nextCard.dataset.boardKey = boardKey;
-
-        if (!player.card) {
-          const name = document.createElement("strong");
-          name.textContent = player.name || "Player";
-          nextCard.appendChild(name);
-          const note = document.createElement("p");
-          note.textContent = player.boardNumber ? "Loading board..." : "Board not selected yet";
-          nextCard.appendChild(note);
-        } else {
-          const heading = document.createElement("div");
-          heading.className = "spectator-player-card-heading";
-          const name = document.createElement("strong");
-          name.textContent = player.name || "Player";
-          const board = document.createElement("small");
-          board.textContent = "BOARD #" + player.boardNumber;
-          heading.append(name, board);
-          nextCard.appendChild(heading);
-
-          const letterRow = document.createElement("div");
-          letterRow.className = "spectator-bingo-letters";
-          letters.forEach(letter => {
-            const cell = document.createElement("div");
-            cell.textContent = letter;
-            letterRow.appendChild(cell);
-          });
-          nextCard.appendChild(letterRow);
-
-          const grid = document.createElement("div");
-          grid.className = "spectator-bingo-grid";
-          for (let row = 0; row < 5; row++) {
-            for (const letter of letters) {
-              const number = Number(player.card[letter]?.[row] ?? 0);
-              const cell = document.createElement("div");
-              cell.className = "spectator-bingo-cell";
-              cell.dataset.spectatorNumber = String(number);
-              cell.textContent = number === 0 ? "FREE" : String(number);
-              grid.appendChild(cell);
-            }
-          }
-          nextCard.appendChild(grid);
-        }
-
-        if (playerCard) {
-          playerCard.replaceWith(nextCard);
-        } else {
-          boardsElement.appendChild(nextCard);
-        }
-        existingCards[index] = nextCard;
-        playerCard = nextCard;
-      } else {
-        // Update a name only if its visible text actually changed.
-        const nameElement = playerCard.querySelector(
-          ".spectator-player-card-heading strong"
-        ) || playerCard.querySelector(":scope > strong");
-        if (nameElement && nameElement.textContent !== String(player.name || "Player")) {
-          nameElement.textContent = player.name || "Player";
-        }
-      }
-    });
-
-    // Remove stale cards only if the participant count has changed.
-    existingCards.slice(players.length).forEach(card => card.remove());
-
-
-    // Update only the called/marked state; do not recreate player cards each second.
-    boardsElement.querySelectorAll("[data-spectator-number]").forEach(cell => {
-      const number = Number(cell.dataset.spectatorNumber);
-      const isCalled = number === 0 || called.has(number);
-      cell.classList.toggle("is-marked", isCalled);
-      cell.classList.toggle("is-called", isCalled);
-    });
-
-    const numbersElement = document.getElementById("spectatorCalledNumbers");
-    const spectatorGridKey = (match.drawnNumbers || []).join(",");
-    if (numbersElement.dataset.callsKey !== spectatorGridKey) {
-      numbersElement.dataset.callsKey = spectatorGridKey;
-      numbersElement.innerHTML = "";
-      // Render by B-I-N-G-O columns: B 1–15, I 16–30, N 31–45, G 46–60, O 61–75.
-      for (let row = 0; row < 15; row++) {
-        for (let column = 0; column < 5; column++) {
-          const number = column * 15 + row + 1;
-          const cell = document.createElement("div");
-          cell.className = "spectator-called-number" + (called.has(number) ? " is-called" : "");
-          cell.textContent = number;
-          numbersElement.appendChild(cell);
-        }
-      }
-    }
-
-    const winnerElement = document.getElementById("spectatorWinner");
-    winnerElement.textContent = match.winner ? "WINNER: " + match.winner.name : "";
-
-    if (status === "completed") {
-      statusElement.textContent = "COMPLETED";
-      // The bracket must fetch fresh match statuses when the viewer returns.
-      bracketResponseCache = null;
-      bracketResponseCacheAt = 0;
-      bracketsRendered = false;
-      if (match.winner) showWinnerPopup(match.winner, match.drawnNumbers || [], false);
-      stopSpectatorRefresh();
-    }
+    spectatorMatchState = result.match;
+    renderSpectatorMatch(spectatorMatchState);
   } catch (error) {
-    // Do not let a late error from a previous match overwrite the current screen.
     if (matchId !== activeSpectatorMatchId) return;
-    console.error("Spectator match refresh error:", error);
+    console.error("Spectator match initial load error:", error);
     const statusElement = document.getElementById("spectatorStatus");
     if (statusElement) statusElement.textContent = error.message;
-  } finally {
-    spectatorRefreshInFlight = false;
   }
+}
+
+function applySpectatorMatchUpdate(update) {
+  const match = spectatorMatchState;
+  if (!match || !update || typeof update !== "object") return;
+
+  if (Object.prototype.hasOwnProperty.call(update, "status")) {
+    match.status = update.status;
+  }
+  if (Object.prototype.hasOwnProperty.call(update, "selectionEndsAt")) {
+    match.selectionEndsAt = update.selectionEndsAt;
+  }
+  if (Object.prototype.hasOwnProperty.call(update, "drawnNumbers")) {
+    match.drawnNumbers = Array.isArray(update.drawnNumbers) ? update.drawnNumbers : [];
+  }
+  if (Object.prototype.hasOwnProperty.call(update, "lastCalledNumber")) {
+    match.lastCalledNumber = update.lastCalledNumber;
+  }
+  if (Object.prototype.hasOwnProperty.call(update, "winner")) {
+    const rawWinner = update.winner;
+    if (!rawWinner) {
+      match.winner = null;
+    } else {
+      const winnerPlayer = (match.players || []).find(player =>
+        String(player.playerId || "") === String(rawWinner.telegramId || "")
+      );
+      match.winner = {
+        name: winnerPlayer?.name || rawWinner.displayName || "Winner",
+        boardNumber: rawWinner.boardNumber || null,
+        card: rawWinner.card || null,
+        telegramId: rawWinner.telegramId || ""
+      };
+    }
+  }
+  if (update.boardAssignments && typeof update.boardAssignments === "object") {
+    (match.players || []).forEach(player => {
+      const assignment = update.boardAssignments[String(player.playerId || "")];
+      if (!assignment) return;
+      player.boardNumber = assignment.boardNumber || null;
+      player.card = assignment.card || null;
+    });
+  }
+
+  renderSpectatorMatch(match);
+}
+
+function renderSpectatorMatch(match) {
+  const statusElement = document.getElementById("spectatorStatus");
+  if (!statusElement) return;
+   const status = String(match.status || "").toLowerCase();
+  statusElement.textContent = status.replaceAll("_", " ").toUpperCase();
+  statusElement.className = "spectator-status-" + (["scheduled", "board_selection", "in_progress", "completed"].includes(status) ? status : "unknown");
+  document.getElementById("spectatorPlayerCount").textContent = match.playerCount || 0;
+  document.getElementById("spectatorCallsCount").textContent = (match.drawnNumbers || []).length;
+  const last = match.lastCalledNumber;
+  document.getElementById("spectatorLatestCall").textContent =
+    last ? `${last.letter}-${last.number}` : "—";
+   spectatorCountdownStatus = status;
+  spectatorCountdownTarget = status === "board_selection" && match.selectionEndsAt
+    ? Number(match.selectionEndsAt)
+    : null;
+  updateSpectatorCountdown();
+   const called = new Set(match.drawnNumbers || []);
+  const recentCallsElement = document.getElementById("spectatorRecentCalls");
+  const spectatorCallsKey = (match.drawnNumbers || []).join(",");
+  if (recentCallsElement && recentCallsElement.dataset.callsKey !== spectatorCallsKey) {
+    recentCallsElement.dataset.callsKey = spectatorCallsKey;
+    const recentCalls = (match.drawnNumbers || []).slice(-5).reverse();
+    recentCallsElement.innerHTML = recentCalls.map(number => {
+      const value = Number(number);
+      const letter = value <= 15 ? "B" : value <= 30 ? "I" : value <= 45 ? "N" : value <= 60 ? "G" : "O";
+      return `<span class="recent-call recent-${letter.toLowerCase()}">${letter}${value}</span>`;
+    }).join("");
+  }
+   const boardsElement = document.getElementById("spectatorBoards");
+  const letters = ["B", "I", "N", "G", "O"];
+  const players = match.players || [];
+  const existingCards = Array.from(boardsElement.querySelectorAll(".spectator-player-card"));
+   // Keep each player's name/4-digit ID mounted. Rebuild only that player's
+  // card when their board is first assigned, never on routine live refreshes.
+  players.forEach((player, index) => {
+    let playerCard = existingCards[index];
+    const boardKey = JSON.stringify({
+      boardNumber: player.boardNumber || null,
+      hasCard: Boolean(player.card)
+    });
+     if (!playerCard || playerCard.dataset.boardKey !== boardKey) {
+      const nextCard = document.createElement("section");
+      nextCard.className = "spectator-player-card";
+      nextCard.dataset.boardKey = boardKey;
+       if (!player.card) {
+        const name = document.createElement("strong");
+        name.textContent = player.name || "Player";
+        nextCard.appendChild(name);
+        const note = document.createElement("p");
+        note.textContent = player.boardNumber ? "Loading board..." : "Board not selected yet";
+        nextCard.appendChild(note);
+      } else {
+        const heading = document.createElement("div");
+        heading.className = "spectator-player-card-heading";
+        const name = document.createElement("strong");
+        name.textContent = player.name || "Player";
+        const board = document.createElement("small");
+        board.textContent = "BOARD #" + player.boardNumber;
+        heading.append(name, board);
+        nextCard.appendChild(heading);
+         const letterRow = document.createElement("div");
+        letterRow.className = "spectator-bingo-letters";
+        letters.forEach(letter => {
+          const cell = document.createElement("div");
+          cell.textContent = letter;
+          letterRow.appendChild(cell);
+        });
+        nextCard.appendChild(letterRow);
+         const grid = document.createElement("div");
+        grid.className = "spectator-bingo-grid";
+        for (let row = 0; row < 5; row++) {
+          for (const letter of letters) {
+            const number = Number(player.card[letter]?.[row] ?? 0);
+            const cell = document.createElement("div");
+            cell.className = "spectator-bingo-cell";
+            cell.dataset.spectatorNumber = String(number);
+            cell.textContent = number === 0 ? "FREE" : String(number);
+            grid.appendChild(cell);
+          }
+        }
+        nextCard.appendChild(grid);
+      }
+       if (playerCard) {
+        playerCard.replaceWith(nextCard);
+      } else {
+        boardsElement.appendChild(nextCard);
+      }
+      existingCards[index] = nextCard;
+      playerCard = nextCard;
+    } else {
+      // Update a name only if its visible text actually changed.
+      const nameElement = playerCard.querySelector(
+        ".spectator-player-card-heading strong"
+      ) || playerCard.querySelector(":scope > strong");
+      if (nameElement && nameElement.textContent !== String(player.name || "Player")) {
+        nameElement.textContent = player.name || "Player";
+      }
+    }
+  });
+   // Remove stale cards only if the participant count has changed.
+  existingCards.slice(players.length).forEach(card => card.remove());
+    // Update only the called/marked state; do not recreate player cards each second.
+  boardsElement.querySelectorAll("[data-spectator-number]").forEach(cell => {
+    const number = Number(cell.dataset.spectatorNumber);
+    const isCalled = number === 0 || called.has(number);
+    cell.classList.toggle("is-marked", isCalled);
+    cell.classList.toggle("is-called", isCalled);
+  });
+   const numbersElement = document.getElementById("spectatorCalledNumbers");
+  const spectatorGridKey = (match.drawnNumbers || []).join(",");
+  if (numbersElement.dataset.callsKey !== spectatorGridKey) {
+    numbersElement.dataset.callsKey = spectatorGridKey;
+    numbersElement.innerHTML = "";
+    // Render by B-I-N-G-O columns: B 1–15, I 16–30, N 31–45, G 46–60, O 61–75.
+    for (let row = 0; row < 15; row++) {
+      for (let column = 0; column < 5; column++) {
+        const number = column * 15 + row + 1;
+        const cell = document.createElement("div");
+        cell.className = "spectator-called-number" + (called.has(number) ? " is-called" : "");
+        cell.textContent = number;
+        numbersElement.appendChild(cell);
+      }
+    }
+  }
+   const winnerElement = document.getElementById("spectatorWinner");
+  winnerElement.textContent = match.winner ? "WINNER: " + match.winner.name : "";
+   if (status === "completed") {
+    statusElement.textContent = "COMPLETED";
+    // The bracket must fetch fresh match statuses when the viewer returns.
+    bracketResponseCache = null;
+    bracketResponseCacheAt = 0;
+    bracketsRendered = false;
+    if (match.winner && spectatorWinnerShownFor !== match.matchId) {
+      spectatorWinnerShownFor = match.matchId;
+      showWinnerPopup(match.winner, match.drawnNumbers || [], false);
+      stopSpectatorRefresh();
+    }
+  }
+
 }
 
 // ===================================
