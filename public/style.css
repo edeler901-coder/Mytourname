@@ -3397,21 +3397,6 @@ body {
   color:#985bbd;
   font-size:clamp(16px,4.4vw,25px);
 }
-.app.game-active .locked-board-label {
-  display:flex;
-  align-items:center;
-  gap:9px;
-  min-height:43px;
-  height:43px;
-  margin-bottom:6px;
-  padding:5px 9px;
-  border:1px solid #47366d;
-  border-radius:12px;
-  background:#1d1b35;
-  color:#e9e6f0;
-  font-size:clamp(10px,3vw,15px);
-}
-.app.game-active .locked-board-label strong { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:700; }
 .app.game-active .current-call-panel {
   min-height:43px;
   height:43px;
@@ -4726,11 +4711,6 @@ body {
 /* ADMIN BOT PREVIEW ONLY — called numbers panel padding */
 .app.game-active.admin-game-room-preview .called-board {
   padding: 5px 3px;
-}
-
-/* ADMIN BOT PREVIEW ONLY — hide the board-number strip above Current Call */
-.app.game-active.admin-game-room-preview .locked-board-label {
-  display: none !important;
 }
 
 /* ADMIN BOT PREVIEW ONLY — fit the 1–75 panel to the player cartela height */
