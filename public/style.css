@@ -4537,7 +4537,7 @@ body {
 #profileTabContent .profile-page {
   max-width: 480px;
   margin: 0 auto;
-  padding: 4px 3px 18px;
+  padding: 8px 0 18px;
   color: #f4effa;
 }
 #profileTabContent .profile-brand {
