@@ -4396,3 +4396,35 @@ body {
   color: #21172a;
   box-shadow: 0 2px 8px rgba(214, 168, 73, .18);
 }
+
+
+/* HISTORY HEADER — match the Home header branding */
+.history-brand .logo {
+  flex: 0 0 46px;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  font-size: 25px;
+  background: linear-gradient(145deg, #f8dc91, #bd873b);
+  box-shadow: 0 4px 15px #e7b95a35;
+}
+.history-brand .header-brand h1 {
+  font-size: 17px;
+  line-height: 1.02;
+  letter-spacing: 1px;
+}
+.history-brand .header-brand p {
+  margin: 5px 0 0;
+  color: #cbb9e4;
+  font-size: 8px;
+  line-height: 1.2;
+  letter-spacing: 1px;
+}
+.history-page-title {
+  margin: 0 0 12px;
+  text-align: center;
+  color: #f3d58a;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 1.5px;
+}
