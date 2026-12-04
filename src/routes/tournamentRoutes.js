@@ -32,6 +32,36 @@ function ensureTournamentStatsWatcher(db, tournamentDate) {
 // set of listeners per server process, regardless of spectator count.
 const spectatorMatchWatchers = new Map();
 
+// Watch Live lookup cache: player names change infrequently, and the board
+// catalog is static. Reuse these values across spectators on this server.
+const spectatorNameCache = new Map();
+const spectatorBoardCache = new Map();
+
+function getCachedSpectatorValue(cache, key, ttlMs, loader) {
+  const now = Date.now();
+  const existing = cache.get(key);
+  if (existing && (existing.expiresAt === 0 || existing.expiresAt > now)) {
+    return existing.promise;
+  }
+  if (existing) cache.delete(key);
+
+  const promise = Promise.resolve().then(loader).catch(error => {
+    cache.delete(key);
+    throw error;
+  });
+  cache.set(key, {
+    expiresAt: ttlMs === 0 ? 0 : now + ttlMs,
+    promise
+  });
+
+  // Keep the process cache bounded if many distinct accounts are encountered.
+  const maximumEntries = cache === spectatorBoardCache ? 100 : 5000;
+  while (cache.size > maximumEntries) {
+    cache.delete(cache.keys().next().value);
+  }
+  return promise;
+}
+
 function writeSpectatorEvent(res, eventName, payload) {
   if (!res.writableEnded) {
     res.write("event: " + eventName + "\ndata: " + JSON.stringify(payload) + "\n\n");
@@ -545,7 +575,8 @@ router.get("/api/tournament/matches/:matchId/live", async (req, res) => {
         ));
       }
       if (!nameReads.has(playerId)) {
-        const lookup = (async () => {
+        const cacheKey = (player.isSimulator === true ? "sim:" : "player:") + playerId;
+        const lookup = getCachedSpectatorValue(spectatorNameCache, cacheKey, 5 * 60 * 1000, async () => {
           if (player.isSimulator === true) {
             const accountSnapshot = await db.ref("simulators/" + playerId).once("value");
             const account = accountSnapshot.val() || {};
@@ -568,7 +599,7 @@ router.get("/api/tournament/matches/:matchId/live", async (req, res) => {
           return profile.phoneVerified === true && phoneNumber.length >= 4
             ? registeredName.replace(/\s+\d{4}$/, "").trim() + " " + phoneNumber.slice(-4)
             : registeredName;
-        })();
+        });
         nameReads.set(playerId, lookup);
       }
       return nameReads.get(playerId);
@@ -577,8 +608,13 @@ router.get("/api/tournament/matches/:matchId/live", async (req, res) => {
     function readBoard(boardNumber) {
       const key = String(boardNumber);
       if (!boardReads.has(key)) {
-        boardReads.set(key, db.ref("gameConfig/boardCatalog/" + key).once("value")
-          .then(snapshot => snapshot.val()?.card || null));
+        boardReads.set(key, getCachedSpectatorValue(
+          spectatorBoardCache,
+          key,
+          0,
+          () => db.ref("gameConfig/boardCatalog/" + key).once("value")
+            .then(snapshot => snapshot.val()?.card || null)
+        ));
       }
       return boardReads.get(key);
     }
