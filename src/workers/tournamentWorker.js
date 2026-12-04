@@ -104,10 +104,12 @@ async function reopenCurrentRegistrationIfDue() {
   if (!current || current.assignmentsCreatedAt || current.assignmentAttemptedAt ||
       current.status === "assigned" || current.status === "cancelled" ||
       current.registrationOpen === true) return;
-  const opensAt = Number(current.registrationOpensAt);
-  const closesAt = Number(current.registrationClosesAt) || addisTimestamp(tournamentDate, 16, 20);
+  const [year, month, day] = tournamentDate.split("-").map(Number);
+  const previousDate = new Date(Date.UTC(year, month - 1, day - 1)).toISOString().slice(0, 10);
+  const opensAt = Number(current.registrationOpensAt) || addisTimestamp(previousDate, 16, 30);
+  const closesAt = addisTimestamp(tournamentDate, 16, 20);
   const now = Date.now();
-  if (Number.isFinite(opensAt) && opensAt > 0 && now >= opensAt && now < closesAt) {
+  if (now >= opensAt && now < closesAt) {
     await ref.transaction(value => {
       if (!value || value.assignmentsCreatedAt || value.assignmentAttemptedAt ||
           value.status === "assigned" || value.status === "cancelled") return value;
