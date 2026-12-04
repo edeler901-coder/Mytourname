@@ -2161,7 +2161,7 @@ function leaveGameRoom() {
     adminGameRoomPreview = false;
     const room = document.getElementById("gameRoom");
     room.hidden = true;
-    document.querySelector(".app").classList.remove("game-active");
+    document.querySelector(".app").classList.remove("game-active", "admin-game-room-preview");
     history.replaceState({}, document.title, window.location.pathname);
     showTab("home");
     return;
@@ -2276,7 +2276,7 @@ function renderAdminGameRoomPreview() {
   homeTabPane.style.display = "none";
   Object.values(tabPanes).forEach(pane => { pane.hidden = true; });
   room.hidden = false;
-  document.querySelector(".app").classList.add("game-active");
+  document.querySelector(".app").classList.add("game-active", "admin-game-room-preview");
   selectionScreen.hidden = true;
   liveScreen.hidden = false;
 
