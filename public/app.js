@@ -2317,6 +2317,11 @@ function renderCalledNumbers(drawnNumbers) {
       cell.className = "called-number";
       if (called.has(number)) cell.classList.add("called");
       cell.textContent = number;
+      const newestCalledNumber = Number((drawnNumbers || []).slice(-1)[0]);
+      if (called.has(number) && newestCalledNumber === number) {
+        cell.classList.add("is-new-call");
+        setTimeout(() => cell.classList.remove("is-new-call"), 3000);
+      }
       board.appendChild(cell);
     }
   }
