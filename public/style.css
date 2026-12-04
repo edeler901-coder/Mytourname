@@ -4364,3 +4364,9 @@ body {
 .tab-content .bracket-round-accordion.status-round-completed .bracket-round-meta {
   --status: #e8c66b;
 }
+
+
+/* BRACKETS — PLAYER NAME SIZE */
+.tab-content .group-player-list .group-player-name {
+  font-size: 15px;
+}
