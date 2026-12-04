@@ -4398,7 +4398,25 @@ body {
 }
 
 
-/* HISTORY HEADER — match the Home header branding */
+/* HISTORY HEADER — reuse the complete Home header container */
+.history-brand {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 10px;
+  margin: 0 0 9px;
+  border: 1px solid #8e6acb88;
+  border-radius: 16px;
+  background:
+    radial-gradient(circle at 5% 0%, #a77bdf35, transparent 42%),
+    linear-gradient(145deg, #30204d, #211633 72%, #1b142b);
+  box-shadow: 0 10px 28px #00000035, inset 0 1px 0 #ffffff18;
+  text-align: left;
+}
+
+/* Keep the same Home logo and brand proportions inside History. */
 .history-brand .logo {
   flex: 0 0 46px;
   width: 46px;
