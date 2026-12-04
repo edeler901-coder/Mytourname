@@ -1491,7 +1491,7 @@ async function openSpectatorMatch(matchId) {
           <div class="spectator-stat"><span>STATUS</span><strong id="spectatorStatus">CONNECTING...</strong></div>
           <div class="spectator-stat"><span>PLAYERS</span><strong id="spectatorPlayerCount">—</strong></div>
           <div class="spectator-stat"><span>COUNTDOWN</span><strong id="spectatorCountdown">—</strong></div>
-          <div class="spectator-stat"><span>LATEST CALL</span><strong id="spectatorLatestCall">—</strong></div>
+          
         </div>
       </div>
       <div class="spectator-columns">
@@ -1508,6 +1508,10 @@ async function openSpectatorMatch(matchId) {
           <button type="button" class="spectator-back-brackets-button">BACK TO BRACKETS</button>
         </div>
         <section class="spectator-cartelas-panel">
+          <div class="current-call-panel spectator-current-call-panel">
+            <span>Current Call</span>
+            <strong id="spectatorLatestCall">—</strong>
+          </div>
           <div class="recent-calls-panel spectator-recent-calls-panel">
             <div id="spectatorRecentCalls" class="recent-calls"></div>
           </div>
@@ -1621,8 +1625,16 @@ function renderSpectatorMatch(match) {
   document.getElementById("spectatorPlayerCount").textContent = match.playerCount || 0;
   document.getElementById("spectatorCallsCount").textContent = (match.drawnNumbers || []).length;
   const last = match.lastCalledNumber;
+  const latestNumber = Number(last && typeof last === "object" ? last.number : last || (match.drawnNumbers || []).slice(-1)[0]);
+  const latestLetter = last && typeof last === "object" && last.letter
+    ? last.letter
+    : latestNumber >= 1 && latestNumber <= 15 ? "B"
+    : latestNumber <= 30 && latestNumber >= 16 ? "I"
+    : latestNumber <= 45 && latestNumber >= 31 ? "N"
+    : latestNumber <= 60 && latestNumber >= 46 ? "G"
+    : latestNumber <= 75 && latestNumber >= 61 ? "O" : "";
   document.getElementById("spectatorLatestCall").textContent =
-    last ? `${last.letter}-${last.number}` : "—";
+    latestNumber >= 1 && latestNumber <= 75 ? `${latestLetter}${latestNumber}` : "—";
    spectatorCountdownStatus = status;
   spectatorCountdownTarget = status === "board_selection" && match.selectionEndsAt
     ? Number(match.selectionEndsAt)
