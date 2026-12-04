@@ -4661,3 +4661,8 @@ body {
 .app.game-active.admin-game-room-preview .called-board {
   padding: 7px 5px;
 }
+
+/* ADMIN BOT PREVIEW ONLY — hide the board-number strip above Current Call */
+.app.game-active.admin-game-room-preview .locked-board-label {
+  display: none !important;
+}
