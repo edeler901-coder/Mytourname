@@ -130,7 +130,7 @@ function updateTournamentStats(settings) {
   const prizeMetaElement = document.getElementById("prizePoolMeta");
   if (prizeMetaElement) {
     const count = Number(settings.prizeRegisteredPlayers || 0);
-    prizeMetaElement.textContent = `${count.toLocaleString("en-US")} PLAYERS · COLLECTED YESTERDAY`;
+    prizeMetaElement.textContent = `${count.toLocaleString("en-US")} PLAYERS · TODAY'S TOURNAMENT`;
   }
   const formatPrizeAmount = amount => `${Number(amount || 0).toLocaleString("en-US", {
     minimumFractionDigits: 0, maximumFractionDigits: 2
@@ -2337,42 +2337,47 @@ function renderRecentCalls(drawnNumbers) {
 }
 
 
-// Live registration closing countdown — Addis Ababa time (UTC+3).
+// Live daily registration countdown — Addis Ababa time (UTC+3).
+let lastRegistrationTargetDate = null;
 function updateRegistrationCountdown() {
   const timeElement = document.getElementById("registrationCountdownTime");
   if (!timeElement) return;
-
   const now = new Date();
-  const addisParts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Africa/Addis_Ababa",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit"
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Addis_Ababa", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
   }).formatToParts(now);
-
-  const dateParts = {};
-  addisParts.forEach(part => {
-    if (part.type !== "literal") dateParts[part.type] = Number(part.value);
-  });
-
-  // Ethiopia stays on UTC+3; registration closes at local midnight.
-  const closingTime = Date.UTC(
-    dateParts.year,
-    dateParts.month - 1,
-    dateParts.day + 1
-  ) - (3 * 60 * 60 * 1000);
-
-  const remainingSeconds = Math.max(0, Math.floor((closingTime - now.getTime()) / 1000));
+  const values = {};
+  parts.forEach(part => { if (part.type !== "literal") values[part.type] = Number(part.value); });
+  const todayStartUtc = Date.UTC(values.year, values.month - 1, values.day);
+  const minutesToday = values.hour * 60 + values.minute;
+  const todayClose = todayStartUtc + (16 * 60 + 20 - 180) * 60000;
+  const nextOpen = todayStartUtc + (16 * 60 + 30 - 180) * 60000;
+  const tomorrowClose = todayStartUtc + (24 * 60 + 16 * 60 + 20 - 180) * 60000;
+  let targetTime;
+  let noticeText;
+  if (minutesToday < 16 * 60 + 20) {
+    targetTime = todayClose; noticeText = "REGISTRATION CLOSES AT 4:20 PM";
+  } else if (minutesToday < 16 * 60 + 30) {
+    targetTime = nextOpen; noticeText = "NEXT TOURNAMENT REGISTRATION OPENS IN";
+  } else {
+    targetTime = tomorrowClose; noticeText = "REGISTRATION CLOSES AT 4:20 PM";
+  }
+  const notice = document.querySelector(".tournament-card .notice");
+  if (notice) notice.textContent = noticeText;
+  const targetDate = minutesToday >= 16 * 60 + 30
+    ? new Date(todayStartUtc + 86400000).toISOString().slice(0, 10)
+    : `${values.year}-${String(values.month).padStart(2, "0")}-${String(values.day).padStart(2, "0")}`;
+  if (lastRegistrationTargetDate && targetDate !== lastRegistrationTargetDate) loadTournament();
+  lastRegistrationTargetDate = targetDate;
+  const remainingSeconds = Math.max(0, Math.floor((targetTime - now.getTime()) / 1000));
   const hours = String(Math.floor(remainingSeconds / 3600)).padStart(2, "0");
   const minutes = String(Math.floor((remainingSeconds % 3600) / 60)).padStart(2, "0");
   const seconds = String(remainingSeconds % 60).padStart(2, "0");
-
   timeElement.textContent = `${hours}:${minutes}:${seconds}`;
 }
-
 updateRegistrationCountdown();
 setInterval(updateRegistrationCountdown, 1000);
-
 // Uses the real player Game Room markup and CSS with local sample data only.
 function renderAdminGameRoomPreview() {
   const room = document.getElementById("gameRoom");
