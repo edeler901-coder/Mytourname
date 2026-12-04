@@ -331,7 +331,7 @@ router.post("/register", requireTelegramAuth, async (req, res) => {
     const status =
       message.includes("closed") ||
       message.includes("deadline") ||
-      message.includes("next tournament")
+      message.includes("active registration tournament")
         ? 403
         : message.includes("Insufficient balance")
           ? 400
