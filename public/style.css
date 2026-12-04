@@ -4983,3 +4983,14 @@ body {
     font-size:14.52px;
   }
 }
+
+/* WATCH LIVE — match main Game Room Called Numbers height proportion. */
+.tab-content .spectator-columns {
+  align-items: stretch;
+}
+.tab-content .spectator-called-panel {
+  align-self: start;
+  height: calc(100% * 14 / 15);
+  min-height: 0;
+  box-sizing: border-box;
+}
