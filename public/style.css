@@ -4724,6 +4724,12 @@ body {
 
 
 /* ADMIN BOT PREVIEW ONLY — enlarge cartela numbers by 1.5x; leave FREE and cells unchanged */
+/* ADMIN BOT PREVIEW ONLY — Board number caption spacing */
+.app.game-active.admin-game-room-preview .player-board-caption {
+  margin-top:5px;
+  margin-bottom:5px;
+}
+
 .app.game-active.admin-game-room-preview .player-cell:not(.free) {
   font-size: 18.15px;
 }
