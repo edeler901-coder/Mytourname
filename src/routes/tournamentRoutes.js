@@ -247,24 +247,28 @@ router.get("/api/tournament/settings", async (req, res) => {
     const today = `${date.year}-${date.month}-${date.day}`;
     const [year, month, day] = today.split("-").map(Number);
     const tomorrow = new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
+    const clockParts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Africa/Addis_Ababa", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+    }).formatToParts(new Date());
+    const clock = {};
+    clockParts.forEach(part => { if (part.type !== "literal") clock[part.type] = Number(part.value); });
+    const activeRegistrationDate = clock.hour * 60 + clock.minute >= 16 * 60 + 30 ? tomorrow : today;
 
-    // Today's prize pool comes from yesterday's registrations. Tomorrow's registration
-    // remains separate so the registration button keeps its existing target.
-    const [todaySnapshot, tomorrowSnapshot] = await Promise.all([
+    const [todaySnapshot, activeRegistrationSnapshot] = await Promise.all([
       db.ref(`tournaments/${today}`).once("value"),
-      db.ref(`tournaments/${tomorrow}`).once("value")
+      db.ref(`tournaments/${activeRegistrationDate}`).once("value")
     ]);
     const todayTournament = todaySnapshot.val() || {};
-    const tomorrowTournament = tomorrowSnapshot.val() || {};
+    const registrationTournament = activeRegistrationSnapshot.val() || {};
     const todayRegistrations = Object.values(todayTournament.registrations || {}).filter(
       entry => entry && entry.status === "registered"
     );
-    const tomorrowRegistrations = Object.values(tomorrowTournament.registrations || {}).filter(
+    const registrationEntries = Object.values(registrationTournament.registrations || {}).filter(
       entry => entry && entry.status === "registered"
     );
 
     const todayEntryFee = Number(todayTournament.entryFee || ENTRY_FEE);
-    const tomorrowEntryFee = Number(tomorrowTournament.entryFee || ENTRY_FEE);
+    const entryFee = Number(registrationTournament.entryFee || ENTRY_FEE);
     const money = value => Math.round((Number(value) + Number.EPSILON) * 100) / 100;
     const prizePool = money(todayRegistrations.reduce(
       (total, entry) => total + Number(entry.entryFee || todayEntryFee), 0
@@ -289,21 +293,21 @@ router.get("/api/tournament/settings", async (req, res) => {
       house: Number(savedAmounts.house || 0)
     } : calculatedPrizes;
 
-    const registeredPlayers = tomorrowRegistrations.length;
-    const simulatorPlayers = tomorrowRegistrations.filter(entry => entry.isSimulator === true).length;
-    const nextGrossContributions = tomorrowRegistrations.reduce(
-      (total, entry) => total + Number(entry.entryFee || tomorrowEntryFee), 0
-    );
+    const registeredPlayers = registrationEntries.length;
+    const simulatorPlayers = registrationEntries.filter(entry => entry.isSimulator === true).length;
+    const grossContributions = money(registrationEntries.reduce(
+      (total, entry) => total + Number(entry.entryFee || entryFee), 0
+    ));
 
     return res.json({
-      entryFee: tomorrowEntryFee,
+      entryFee,
       totalGroups: TOTAL_GROUPS,
       prizeSplit: PRIZE_SPLIT,
-      tournamentDate: tomorrow,
+      tournamentDate: activeRegistrationDate,
       registeredPlayers,
       simulatorPlayers,
       humanPlayers: registeredPlayers - simulatorPlayers,
-      grossContributions: nextGrossContributions,
+      grossContributions,
       prizeTournamentDate: today,
       prizeRegisteredPlayers: todayRegistrations.length,
       prizePool,
