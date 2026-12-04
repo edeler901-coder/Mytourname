@@ -4609,7 +4609,7 @@ body {
   padding: 10px;
 }
 @media (max-width: 360px) {
-  #profileTabContent .profile-page { padding-top: 2px; }
+  #profileTabContent .profile-page { padding-top: 0; }
   #profileTabContent .profile-brand { padding: 7px 9px; margin-bottom: 6px; }
   #profileTabContent .profile-panel { padding: 9px 10px; }
 }
