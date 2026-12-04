@@ -6,7 +6,7 @@ const {
 
 const TIME_ZONE = "Africa/Addis_Ababa";
 const ENTRY_FEE = 200;
-const CHECK_INTERVAL = 60000;
+const CHECK_INTERVAL = 1000;
 
 let setupStarted = false;
 let checkRunning = false;
@@ -40,43 +40,60 @@ async function ensureTomorrowTournament() {
   const tournamentDate = getTomorrowDate();
   const registrationDate = getAddisDate();
   const tournamentRef = db.ref(`tournaments/${tournamentDate}`);
+  const opensAt = addisTimestamp(registrationDate, 16, 30);
+  const closesAt = addisTimestamp(tournamentDate, 16, 20);
+  const now = Date.now();
 
   const newTournament = {
     id: tournamentDate,
     tournamentDate,
     entryFee: ENTRY_FEE,
-    registrationOpen: true,
+    registrationOpen: now >= opensAt && now < closesAt,
     registrationDate,
-    registrationClosesAt: addisTimestamp(registrationDate, 24, 0),
+    registrationOpensAt: opensAt,
+    registrationClosesAt: closesAt,
     startsAt: addisTimestamp(tournamentDate, 16, 30),
     status: "scheduled",
-    createdAt: Date.now()
+    createdAt: now
   };
 
   let created = false;
-
   const result = await tournamentRef.transaction(current => {
-    if (current) {
-      // Never reopen a closed/assigned tournament or overwrite its registrations.
-      created = false;
-      return current;
+    if (!current) {
+      created = true;
+      return newTournament;
     }
 
-    created = true;
-    return newTournament;
+    // Open the next day's registration at 4:30 PM, but never reopen a
+    // tournament that has already been closed for assignment.
+    if (!current.assignmentsCreatedAt &&
+        !current.assignmentAttemptedAt &&
+        current.status !== "assigned" &&
+        current.status !== "cancelled" &&
+        now >= opensAt && now < closesAt &&
+        current.registrationOpen !== true) {
+      return {
+        ...current,
+        registrationOpen: true,
+        registrationDate: current.registrationDate || registrationDate,
+        registrationOpensAt: current.registrationOpensAt || opensAt,
+        registrationClosesAt: closesAt
+      };
+    }
+    return current;
   });
 
   if (!result.committed) {
     throw new Error("Unable to create or confirm tomorrow's tournament.");
   }
 
+  const saved = result.snapshot.val();
   console.log(
     created
-      ? `Tournament record created: ${tournamentDate}`
-      : `Existing tournament preserved: ${tournamentDate}`
+      ? `Tournament record created: ${tournamentDate}; registration ${saved.registrationOpen ? "open" : "waiting until 4:30 PM"}`
+      : `Tournament record confirmed: ${tournamentDate}; registrationOpen=${Boolean(saved.registrationOpen)}`
   );
-
-  return result.snapshot.val();
+  return saved;
 }
 
 async function runTournamentChecks() {
