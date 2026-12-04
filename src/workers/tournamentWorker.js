@@ -6,7 +6,7 @@ const {
 
 const TIME_ZONE = "Africa/Addis_Ababa";
 const ENTRY_FEE = 200;
-const CHECK_INTERVAL = 1000;
+const CHECK_INTERVAL = 60000;
 
 let setupStarted = false;
 let checkRunning = false;
@@ -96,6 +96,27 @@ async function ensureTomorrowTournament() {
   return saved;
 }
 
+let boundaryTimer = null;
+function scheduleDailyBoundaryCheck() {
+  if (boundaryTimer) clearTimeout(boundaryTimer);
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+  }).formatToParts(new Date());
+  const values = {};
+  parts.forEach(part => { if (part.type !== "literal") values[part.type] = Number(part.value); });
+  const today = `${values.year}-${String(values.month).padStart(2, "0")}-${String(values.day).padStart(2, "0")}`;
+  const minutes = values.hour * 60 + values.minute;
+  const target = minutes < 16 * 60 + 20
+    ? addisTimestamp(today, 16, 20)
+    : minutes < 16 * 60 + 30
+      ? addisTimestamp(today, 16, 30)
+      : addisTimestamp(getTomorrowDate(), 16, 20);
+  boundaryTimer = setTimeout(async () => {
+    try { await runTournamentChecks(); }
+    finally { scheduleDailyBoundaryCheck(); }
+  }, Math.max(1000, target - Date.now() + 250));
+}
 async function runTournamentChecks() {
   if (checkRunning) return;
   checkRunning = true;
@@ -126,6 +147,7 @@ function startTournamentSetup() {
   console.log("Automatic daily tournament assignment started.");
 
   runTournamentChecks();
+  scheduleDailyBoundaryCheck();
   setInterval(runTournamentChecks, CHECK_INTERVAL);
 }
 
