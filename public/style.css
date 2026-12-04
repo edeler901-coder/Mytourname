@@ -4725,10 +4725,10 @@ body {
 
 /* ADMIN BOT PREVIEW ONLY — enlarge cartela numbers by 1.5x; leave FREE and cells unchanged */
 .app.game-active.admin-game-room-preview .player-cell:not(.free) {
-  font-size: 16.5px;
+  font-size: 18.15px;
 }
 @media (max-width: 360px) {
   .app.game-active.admin-game-room-preview .player-cell:not(.free) {
-    font-size: 13.2px;
+    font-size: 14.52px;
   }
 }
