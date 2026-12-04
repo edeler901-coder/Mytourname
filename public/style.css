@@ -2547,14 +2547,44 @@ body {
   padding:9px 13px;border:1px solid #454d68;border-radius:10px;background:#252b45;color:#fff;font-size:10px;font-weight:900;
 }
 .tab-content .spectator-stats {
-  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:12px;
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:5px;
+  align-items:stretch;
+  margin-bottom:12px;
+  padding:7px;
+  background:#211438;
+  border:1px solid #49345f;
+  border-radius:11px;
 }
 .tab-content .spectator-stat {
-  min-width:0;padding:9px 6px;border:1px solid #343b57;border-radius:10px;background:#1b2038;text-align:center;
+  min-width:0;
+  min-height:43px;
+  padding:5px 2px;
+  border:0;
+  border-radius:7px;
+  background:#302044;
+  color:#bcaed0;
+  font-family:'Inter',sans-serif;
+  font-size:8px;
+  font-weight:800;
+  line-height:1.2;
+  text-align:center;
 }
-.tab-content .spectator-stat span { display:block;color:#8994ad;font-size:8px;font-weight:900;letter-spacing:.5px; }
+.tab-content .spectator-stat span {
+  display:block;
+  color:#bcaed0;
+  font-size:8px;
+  font-weight:800;
+  letter-spacing:0;
+}
 .tab-content .spectator-stat strong {
-  display:block;margin-top:5px;color:#f3d58a;font-size:clamp(10px,2.8vw,14px);font-weight:900;overflow-wrap:anywhere;
+  display:block;
+  margin-top:4px;
+  color:#f5ca70;
+  font-size:11px;
+  font-weight:900;
+  overflow-wrap:anywhere;
 }
 .tab-content .spectator-columns {
   display:grid;grid-template-columns:minmax(0,0.9fr) minmax(0,1.1fr);gap:8px;flex:1;min-height:0;overflow:hidden;
