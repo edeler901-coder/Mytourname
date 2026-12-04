@@ -4446,3 +4446,88 @@ body {
   font-weight: 900;
   letter-spacing: 1.5px;
 }
+
+
+/* HISTORY — compact vertical spacing for phone screens */
+#historyTabContent {
+  padding-top: 5px;
+  padding-bottom: 92px;
+}
+
+#historyTabContent .history-brand {
+  margin: 0 0 6px;
+  padding: 8px 10px;
+  gap: 8px;
+}
+
+#historyTabContent #dailyWinnersSection {
+  margin: 0 0 12px;
+  padding: 10px 9px 9px;
+  border-radius: 17px;
+}
+
+#historyTabContent .daily-winners-heading {
+  margin-bottom: 8px;
+  gap: 5px;
+}
+
+#historyTabContent .daily-winners-list {
+  gap: 8px;
+}
+
+#historyTabContent .daily-winner-day {
+  padding: 10px 11px;
+  border-radius: 15px;
+}
+
+#historyTabContent .daily-winner-heading {
+  gap: 6px;
+}
+
+#historyTabContent .daily-winner-title > strong {
+  font-size: 15px;
+  line-height: 1.2;
+}
+
+#historyTabContent .daily-winner-date-text {
+  margin-top: 4px;
+  font-size: 11px;
+}
+
+#historyTabContent .daily-winner-status {
+  padding: 4px 8px;
+  font-size: 10px;
+}
+
+#historyTabContent .daily-winner-pool {
+  margin-top: 7px;
+  font-size: 12px;
+}
+
+#historyTabContent .daily-winner-divider {
+  margin: 8px 0;
+}
+
+#historyTabContent .daily-winner-section-label {
+  margin-bottom: 6px;
+}
+
+#historyTabContent .daily-winner-place {
+  min-height: 0;
+  padding: 7px 8px;
+  gap: 7px;
+}
+
+@media (max-width: 360px) {
+  #historyTabContent .history-brand {
+    padding: 7px 9px;
+  }
+
+  #historyTabContent #dailyWinnersSection {
+    padding: 8px 7px 7px;
+  }
+
+  #historyTabContent .daily-winner-day {
+    padding: 8px 9px;
+  }
+}
