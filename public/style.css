@@ -4219,3 +4219,148 @@ body {
     gap: 5px;
   }
 }
+
+
+/* BRACKETS — COMPACT MOBILE POLISH (CSS ONLY) */
+@media (max-width: 480px) {
+  .tab-content:has(.bracket-round-accordion) {
+    padding: 10px 1px 24px;
+  }
+  .tab-content:has(.bracket-round-accordion) > h2 {
+    margin-bottom: 6px;
+    font-size: 20px;
+    letter-spacing: .35px;
+  }
+  .tab-content:has(.bracket-round-accordion) > p {
+    margin-bottom: 10px;
+    font-size: 11px;
+  }
+  .tab-content .match-screen-tabs {
+    margin: 8px 0 12px;
+  }
+  .tab-content .bracket-round-accordion {
+    margin-bottom: 9px;
+    border-radius: 13px;
+  }
+  .tab-content .bracket-round-toggle {
+    min-height: 62px;
+    padding: 9px 11px 9px 14px;
+    gap: 9px;
+  }
+  .tab-content .bracket-round-title-wrap {
+    gap: 3px;
+  }
+  .tab-content .bracket-round-kicker {
+    font-size: 8px;
+    letter-spacing: 1px;
+  }
+  .tab-content .bracket-round-title {
+    font-size: 13px;
+  }
+  .tab-content .bracket-round-meta {
+    margin-top: 1px;
+    padding: 3px 7px;
+    font-size: 8px;
+  }
+  .tab-content .bracket-round-chevron {
+    flex-basis: 26px;
+    width: 26px;
+    height: 26px;
+    font-size: 17px;
+  }
+  /* Keep match cards flush against the round-card interior. */
+  .tab-content .bracket-round-content {
+    padding: 0;
+  }
+  .tab-content .bracket-round-content .group-card {
+    border-radius: 0;
+  }
+  .tab-content .group-card-toggle {
+    padding: 9px 10px;
+    gap: 7px;
+  }
+  .tab-content .group-card-top {
+    gap: 6px;
+  }
+  .tab-content .group-card-top strong {
+    font-size: 12px;
+  }
+  .tab-content .group-scheduled-date,
+  .tab-content .group-card-time {
+    font-size: 10px;
+  }
+  .tab-content .group-card-meta {
+    gap: 7px;
+  }
+  .tab-content .group-status {
+    padding: 4px 7px;
+    font-size: 8px;
+    line-height: 1.15;
+  }
+  .tab-content .group-player-count {
+    font-size: 9px;
+  }
+  .tab-content .group-card-details {
+    padding: 0 9px 9px;
+  }
+  .tab-content .group-player-list {
+    gap: 5px;
+  }
+  .tab-content .group-player-list span {
+    padding: 6px 5px;
+    font-size: 9px;
+  }
+  .tab-content .watch-live-button,
+  .tab-content .bracket-play-button {
+    min-height: 34px;
+    padding: 7px 10px;
+    font-size: 10px;
+  }
+}
+@media (max-width: 360px) {
+  .tab-content .bracket-round-toggle {
+    min-height: 58px;
+    padding: 8px 9px 8px 12px;
+  }
+  .tab-content .group-card-toggle {
+    padding: 8px 8px;
+  }
+  .tab-content .group-card-meta {
+    gap: 5px;
+  }
+  .tab-content .group-status {
+    padding: 3px 5px;
+    font-size: 7px;
+  }
+}
+
+/* Match status colors: scheduled neutral, board selection blue,
+   in progress green, completed gold. Same across all bracket rounds. */
+.tab-content .group-status.status-scheduled {
+  background: #4a4656 !important;
+  color: #e7e2ee !important;
+}
+.tab-content .group-status.status-board_selection {
+  background: #2878e5 !important;
+  color: #ffffff !important;
+}
+.tab-content .group-status.status-in_progress {
+  background: #168653 !important;
+  color: #ffffff !important;
+}
+.tab-content .group-status.status-completed {
+  background: #8a6422 !important;
+  color: #ffe3a0 !important;
+}
+.tab-content .bracket-round-accordion.status-round-scheduled .bracket-round-meta {
+  --status: #b7afc4;
+}
+.tab-content .bracket-round-accordion.status-round-board_selection .bracket-round-meta {
+  --status: #55aaff;
+}
+.tab-content .bracket-round-accordion.status-round-in_progress .bracket-round-meta {
+  --status: #55d99b;
+}
+.tab-content .bracket-round-accordion.status-round-completed .bracket-round-meta {
+  --status: #e8c66b;
+}
