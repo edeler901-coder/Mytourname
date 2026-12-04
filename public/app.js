@@ -1744,7 +1744,13 @@ function renderSpectatorMatch(match) {
         const cell = document.createElement("div");
         cell.className = "spectator-called-number" + (called.has(number) ? " is-called" : "");
         cell.textContent = number;
-        if (called.has(number) && Number(match.lastCalledNumber?.number) === number) {
+        const newestCalledNumber = Number(
+          (match.drawnNumbers || []).slice(-1)[0] ??
+          (match.lastCalledNumber && typeof match.lastCalledNumber === "object"
+            ? match.lastCalledNumber.number
+            : match.lastCalledNumber)
+        );
+        if (called.has(number) && newestCalledNumber === number) {
           cell.classList.add("is-new-call");
           setTimeout(() => cell.classList.remove("is-new-call"), 3000);
         }
