@@ -1732,6 +1732,10 @@ function renderSpectatorMatch(match) {
         const cell = document.createElement("div");
         cell.className = "spectator-called-number" + (called.has(number) ? " is-called" : "");
         cell.textContent = number;
+        if (called.has(number) && Number(match.lastCalledNumber?.number) === number) {
+          cell.classList.add("is-new-call");
+          setTimeout(() => cell.classList.remove("is-new-call"), 3000);
+        }
         numbersElement.appendChild(cell);
       }
     }
