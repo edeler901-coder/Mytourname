@@ -5064,3 +5064,26 @@ body {
   column-gap:1px;
   row-gap:3px;
 }
+
+/* WATCH LIVE — compact 75-number grid without changing its outer panel. */
+.tab-content .spectator-called-grid {
+  flex: 0 0 auto;
+  grid-template-rows: repeat(15, 28px);
+  column-gap: 2px;
+  row-gap: 2px;
+  align-content: start;
+}
+.tab-content .spectator-called-number {
+  height: 28px;
+  min-height: 28px;
+  aspect-ratio: auto;
+  font-size: 10px;
+}
+.tab-content .spectator-called-letters {
+  margin-bottom: 3px;
+}
+.tab-content .spectator-called-letters span {
+  height: 24px;
+  aspect-ratio: auto;
+  font-size: 9px;
+}
