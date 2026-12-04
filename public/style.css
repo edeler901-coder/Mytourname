@@ -5208,3 +5208,15 @@ body {
   color: #263342;
   background: linear-gradient(100deg, #f4dfaa, #cba653);
 }
+
+
+/* HISTORY ONLY — winner name sizes by podium place. */
+#historyTabContent .daily-winner-place.place-2 .winner-player-name {
+  font-size: 15px;
+}
+#historyTabContent .daily-winner-place.place-3 .winner-player-name {
+  font-size: 13.5px;
+}
+#historyTabContent .daily-winner-place.place-4 .winner-player-name {
+  font-size: 12px;
+}
