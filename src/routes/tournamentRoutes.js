@@ -352,7 +352,7 @@ router.get("/api/tournament/daily-winners", async (req, res) => {
         first: Number.isFinite(Number(savedAmounts.first)) ? Number(savedAmounts.first) : money(grossPot * 0.50),
         second: Number.isFinite(Number(savedAmounts.second)) ? Number(savedAmounts.second) : money(grossPot * 0.30),
         third: Number.isFinite(Number(savedAmounts.third)) ? Number(savedAmounts.third) : money(grossPot * 0.10),
-        fourth: 0
+        fourth: Number.isFinite(Number(savedAmounts.fourth)) ? Number(savedAmounts.fourth) : 0
       };
       const [firstName, secondName, thirdName, fourthName] = await Promise.all([
         resolveName(first), resolveName(second), resolveName(third), resolveName(fourth)
