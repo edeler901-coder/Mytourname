@@ -455,21 +455,19 @@ async function loadProfile(forceRefresh = false) {
     const nextChange = canEdit ? "" : new Date(data.canChangeNameAt).toLocaleString();
     profileTab.innerHTML = `
       <div class="profile-page">
-        <div class="profile-heading"><h2>MY PROFILE</h2><p>Your Bingo Champions account</p></div>
+        <div class="profile-brand history-brand">
+          <div class="logo">🏆</div>
+          <div class="header-brand">
+            <h1><span class="brand-bingo">BINGO</span><span class="brand-champions">CHAMPIONS</span></h1>
+            <p>THE ULTIMATE TOURNAMENT</p>
+          </div>
+        </div>
         <section class="profile-identity">
           <div class="profile-avatar">👤</div>
           <div class="profile-identity-text">
             <strong>${esc(data.displayName)}</strong>
             <span class="${data.phoneVerified ? "profile-verified" : "profile-unverified"}">${data.phoneVerified ? "✓ VERIFIED PLAYER" : "PLAYER ACCOUNT"}</span>
           </div>
-        </section>
-        <section class="profile-panel">
-          <h3>ACCOUNT INFORMATION</h3>
-          <div class="profile-detail"><span>Display name</span><strong>${esc(data.displayName)}</strong></div>
-          <div class="profile-detail"><span>Phone number</span><strong>${esc(data.maskedPhone || "Not provided")}</strong></div>
-          <div class="profile-detail"><span>Telegram ID</span><strong>${esc(data.telegramId)}</strong></div>
-          <button type="button" class="profile-edit-button" id="editProfileName" ${canEdit ? "" : "disabled"}>${canEdit ? "EDIT DISPLAY NAME" : "NAME CHANGE AVAILABLE LATER"}</button>
-          ${canEdit ? "" : `<p class="profile-cooldown">You can change your name after ${esc(nextChange)}.</p>`}
         </section>
         <section class="profile-panel profile-wallet">
           <h3>MY WALLET</h3>
@@ -482,6 +480,14 @@ async function loadProfile(forceRefresh = false) {
             <div><strong>${played}</strong><span>MATCHES PLAYED</span></div>
             <div><strong>${won}</strong><span>MATCHES WON</span></div>
           </div>
+        </section>
+        <section class="profile-panel profile-account">
+          <h3>ACCOUNT INFORMATION</h3>
+          <div class="profile-detail"><span>Display name</span><strong>${esc(data.displayName)}</strong></div>
+          <div class="profile-detail"><span>Phone number</span><strong>${esc(data.maskedPhone || "Not provided")}</strong></div>
+          <div class="profile-detail"><span>Telegram ID</span><strong>${esc(data.telegramId)}</strong></div>
+          <button type="button" class="profile-edit-button" id="editProfileName" ${canEdit ? "" : "disabled"}>${canEdit ? "EDIT DISPLAY NAME" : "NAME CHANGE AVAILABLE LATER"}</button>
+          ${canEdit ? "" : `<p class="profile-cooldown">You can change your name after ${esc(nextChange)}.</p>`}
         </section>
       </div>
     `;
