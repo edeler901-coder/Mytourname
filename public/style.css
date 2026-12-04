@@ -4370,3 +4370,29 @@ body {
 .tab-content .group-player-list .group-player-name {
   font-size: 14px;
 }
+
+
+/* BRACKETS — COMPACT ACTIVE / PAST MATCHES SWITCH */
+.tab-content .match-screen-tabs {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.tab-content .match-screen-tabs button {
+  min-height: 42px;
+  padding: 10px 8px;
+  border: 1px solid #49385f;
+  border-radius: 12px;
+  background: #241a35;
+  color: #d8cde8;
+  font-size: 14px;
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: .2px;
+}
+.tab-content .match-screen-tabs button.active {
+  border-color: #d6a849;
+  background: linear-gradient(135deg, #e4bd63, #c99535);
+  color: #21172a;
+  box-shadow: 0 2px 8px rgba(214, 168, 73, .18);
+}
