@@ -1734,10 +1734,10 @@ body {
 .tab-content .group-player-dot {
   display: inline-block;
   box-sizing: border-box;
-  flex: 0 0 7px;
-  width: 7px;
-  height: 7px;
-  min-width: 7px;
+  flex: 0 0 5px;
+  width: 5px;
+  height: 5px;
+  min-width: 5px;
   padding: 0;
   margin: 0;
   border: 0;
@@ -4428,7 +4428,7 @@ body {
 
 /* BRACKETS — PLAYER NAME SIZE */
 .tab-content .group-player-list .group-player-name {
-  font-size: 14px;
+  font-size: 12px;
 }
 
 
