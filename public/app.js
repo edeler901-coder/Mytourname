@@ -1591,9 +1591,7 @@ function applySpectatorMatchUpdate(update) {
     if (!rawWinner) {
       match.winner = null;
     } else {
-      const winnerPlayer = (match.players || []).find(player =>
-        String(player.playerId || "") === String(rawWinner.telegramId || "")
-      );
+      const winnerPlayer = null;
       match.winner = {
         name: winnerPlayer?.name || rawWinner.displayName || "Winner",
         boardNumber: rawWinner.boardNumber || null,
@@ -1603,8 +1601,8 @@ function applySpectatorMatchUpdate(update) {
     }
   }
   if (update.boardAssignments && typeof update.boardAssignments === "object") {
-    (match.players || []).forEach(player => {
-      const assignment = update.boardAssignments[String(player.playerId || "")];
+    (match.players || []).forEach((player, index) => {
+      const assignment = update.boardAssignments[String(index)];
       if (!assignment) return;
       player.boardNumber = assignment.boardNumber || null;
       player.card = assignment.card || null;
