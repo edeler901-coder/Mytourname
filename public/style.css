@@ -4749,7 +4749,10 @@ body {
 
 /* ADMIN BOT PREVIEW ONLY — reduce space below Board number */
 .app.game-active.admin-game-room-preview #bingoBtn {
+  height:56px;
+  min-height:56px;
   margin-top:2px;
+  padding:6px 12px;
 }
 /* ADMIN BOT PREVIEW ONLY — Board number caption spacing */
 .app.game-active.admin-game-room-preview .player-board-caption {
