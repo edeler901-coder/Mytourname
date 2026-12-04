@@ -4657,6 +4657,12 @@ body {
   padding: 4px 2px;
 }
 
+/* ADMIN BOT PREVIEW ONLY — individual 1–75 number-cell padding */
+.app.game-active.admin-game-room-preview .called-number {
+  box-sizing: border-box;
+  padding: 7px 5px;
+}
+
 /* ADMIN BOT PREVIEW ONLY — called numbers panel padding */
 .app.game-active.admin-game-room-preview .called-board {
   padding: 5px 3px;
