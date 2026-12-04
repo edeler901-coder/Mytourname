@@ -5249,19 +5249,18 @@ body {
 .company-footer {
   width: 100%;
   box-sizing: border-box;
-  margin: 14px 0 76px;
-  padding: 9px 8px 10px;
-  border-top: 1px solid #ffffff12;
-  color: #8992a3;
+  margin: 24px 0 88px;
+  padding: 16px 10px 18px;
+  border-top: 1px solid #ffffff18;
+  color: #aeb4c5;
   text-align: center;
-  font-size: 8px;
-  line-height: 1.5;
-  letter-spacing: .15px;
+  font-size: 10px;
+  line-height: 1.8;
+  letter-spacing: .25px;
 }
 .company-footer div:last-child {
-  color: #b7a477;
-  font-size: 8px;
-  font-weight: 600;
+  color: #d9c28c;
+  font-weight: 700;
 }
 .app.game-active .company-footer {
   display: none;
