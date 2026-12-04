@@ -4672,3 +4672,23 @@ body {
 .app.game-active.admin-game-room-preview .locked-board-label {
   display: none !important;
 }
+
+/* ADMIN BOT PREVIEW ONLY — fit the 1–75 panel to the player cartela height */
+.app.game-active.admin-game-room-preview .live-game-layout {
+  align-items: stretch;
+}
+.app.game-active.admin-game-room-preview .called-board {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.app.game-active.admin-game-room-preview .called-numbers-board {
+  flex: 1 1 auto;
+  min-height: 0;
+  grid-template-rows: repeat(15, minmax(0, 1fr));
+  grid-auto-rows: unset;
+}
+.app.game-active.admin-game-room-preview .called-number {
+  aspect-ratio: auto;
+  min-height: 0;
+}
