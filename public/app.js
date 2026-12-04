@@ -573,7 +573,7 @@ function showTab(tab, options = {}) {
   } else if (tab === "info") {
     infoTab.innerHTML = `
       <div class="info-guide">
-        <h2>የBINGO CHAMPIONS መመሪያ</h2>
+
         <section class="info-guide-card">
           <h3>1. ምዝገባ</h3>
           <p>200 ብር በመክፈል ለቀጣዩ ቀን ውድድር ይመዝገቡ። ምዝገባ ከቀኑ 10:20 (4:20 PM) ይዘጋል።</p>
