@@ -557,7 +557,6 @@ function showTab(tab, options = {}) {
             <p>THE ULTIMATE TOURNAMENT</p>
           </div>
         </div>
-        <h2 class="history-page-title">DAILY WINNERS</h2>
       `);
     }
     if (dailyWinnersSection) dailyWinnersSection.style.display = "block";
