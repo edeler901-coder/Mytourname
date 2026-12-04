@@ -4721,3 +4721,14 @@ body {
 .app.game-active.admin-game-room-preview .player-cell {
   aspect-ratio: 1 / 1.02;
 }
+
+
+/* ADMIN BOT PREVIEW ONLY — enlarge cartela numbers by 1.1x; leave FREE and cells unchanged */
+.app.game-active.admin-game-room-preview .player-cell:not(.free) {
+  font-size: 11px;
+}
+@media (max-width: 360px) {
+  .app.game-active.admin-game-room-preview .player-cell:not(.free) {
+    font-size: 8.8px;
+  }
+}
