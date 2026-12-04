@@ -4748,3 +4748,46 @@ body {
     font-size: 14.52px;
   }
 }
+
+
+/* ADMIN BOT PREVIEW ONLY — polish top info text and remove Watching tile */
+.app.game-active.admin-game-room-preview .game-info-bar {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.app.game-active.admin-game-room-preview .game-info-bar > div:nth-child(5) {
+  display: none !important;
+}
+.app.game-active.admin-game-room-preview .game-info-bar > div,
+.app.game-active.admin-game-room-preview .game-info-bar > button {
+  gap: 3px;
+  border: 1px solid #4b426d;
+  border-radius: 9px;
+  background: linear-gradient(160deg, #292447, #171d35);
+  box-shadow: inset 0 1px 0 #ffffff12, 0 3px 8px #00000025;
+}
+.app.game-active.admin-game-room-preview .game-info-bar > div span,
+.app.game-active.admin-game-room-preview .game-info-bar > button span {
+  color: #b8b4d0;
+  font-size: 8px;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: .65px;
+  text-transform: uppercase;
+}
+.app.game-active.admin-game-room-preview .game-info-bar > div strong,
+.app.game-active.admin-game-room-preview .game-info-bar > button strong {
+  display: block;
+  max-width: 100%;
+  margin: 0;
+  color: #ffe09a;
+  font-size: clamp(12px, 3.5vw, 15px);
+  line-height: 1.1;
+  font-weight: 900;
+  text-shadow: 0 1px 7px #f5ca7030;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app.game-active.admin-game-room-preview .game-info-bar > button strong {
+  font-size: 16px;
+}
