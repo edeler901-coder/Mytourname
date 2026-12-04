@@ -5079,7 +5079,8 @@ body {
 }
 
 
-/* WATCH LIVE — tighten vertical spacing between the 15 called-number rows. */
+/* WATCH LIVE — tighten horizontal spacing within each called-number row. */
 .tab-content .spectator-called-grid {
+  column-gap:1px;
   row-gap:3px;
 }
