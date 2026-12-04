@@ -5095,3 +5095,12 @@ body {
   box-shadow: 0 0 9px #f3c64e99;
   transition: background-color .15s ease, color .15s ease, box-shadow .15s ease;
 }
+
+
+/* GAME ROOM — briefly spotlight the newest called number, then return to normal green. */
+.app.game-active .called-number.is-new-call {
+  background: #f3c64e;
+  color: #211438;
+  box-shadow: 0 0 9px #f3c64e99;
+  transition: background-color .15s ease, color .15s ease, box-shadow .15s ease;
+}
