@@ -254,7 +254,7 @@ async function assignTournamentPlayers(tournamentDate) {
   // Prepare every preliminary match as soon as assignments are finalized.
   // The game scheduler still checks/repairs these records before match time.
   if (tournament?.assignmentsCreatedAt && tournament.groups) {
-    for (const group of Object.values(tournament.groups)) {
+    await Promise.all(Object.values(tournament.groups).map(async group => {
       try {
         await createMatch(tournamentDate, group);
       } catch (error) {
@@ -263,7 +263,7 @@ async function assignTournamentPlayers(tournamentDate) {
           error.message
         );
       }
-    }
+    }));
   }
 
   if (tournament?.assignmentsCreatedAt) {
