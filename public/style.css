@@ -4707,8 +4707,19 @@ body {
 }
 
 /* ADMIN BOT PREVIEW ONLY — reduce countdown text size by a factor of 1.2 */
+/* ADMIN BOT PREVIEW ONLY — match countdown container to the polished top tiles */
 .app.game-active.admin-game-room-preview .countdown-box {
+  border: 1px solid #4b426d;
+  border-radius: 9px;
+  background: linear-gradient(160deg, #292447, #171d35);
+  box-shadow: inset 0 1px 0 #ffffff12, 0 3px 8px #00000025;
+  color: #b8b4d0;
   font-size: clamp(10px, 2.83vw, 16.67px);
+}
+.app.game-active.admin-game-room-preview .countdown-box b {
+  color: #ffe09a;
+  text-shadow: 0 1px 7px #f5ca7030;
+  font-size: clamp(13.33px, 3.67vw, 20.83px);
 }
 .app.game-active.admin-game-room-preview .countdown-box b {
   font-size: clamp(13.33px, 3.67vw, 20.83px);
