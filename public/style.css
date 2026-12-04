@@ -5249,8 +5249,8 @@ body {
 .company-footer {
   width: 100%;
   box-sizing: border-box;
-  margin: 24px 0 44px;
-  padding: 16px 10px 18px;
+  margin: 24px 0 0;
+  padding: 16px 10px 44px;
   border-top: 1px solid #ffffff18;
   color: #aeb4c5;
   text-align: center;
