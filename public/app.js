@@ -1140,6 +1140,9 @@ let myMatchesCountdownInterval = null;
 let myMatchesServerOffset = 0;
 let myMatchesData = [];
 let spectatorRefreshInterval = null;
+let spectatorCountdownInterval = null;
+let spectatorCountdownTarget = null;
+let spectatorCountdownStatus = "";
 let activeSpectatorMatchId = null;
 let spectatorRefreshInFlight = false;
 
@@ -1165,7 +1168,28 @@ function stopSpectatorRefresh() {
     clearInterval(spectatorRefreshInterval);
     spectatorRefreshInterval = null;
   }
+  if (spectatorCountdownInterval) {
+    clearInterval(spectatorCountdownInterval);
+    spectatorCountdownInterval = null;
+  }
+  spectatorCountdownTarget = null;
+  spectatorCountdownStatus = "";
   activeSpectatorMatchId = null;
+}
+
+function updateSpectatorCountdown() {
+  const element = document.getElementById("spectatorCountdown");
+  if (!element) return;
+  if (spectatorCountdownStatus === "board_selection" && spectatorCountdownTarget) {
+    const seconds = Math.max(0, Math.ceil((spectatorCountdownTarget - Date.now()) / 1000));
+    element.textContent = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+  } else if (spectatorCountdownStatus === "in_progress") {
+    element.textContent = "IN PROGRESS";
+  } else if (spectatorCountdownStatus === "completed") {
+    element.textContent = "FINISHED";
+  } else {
+    element.textContent = "—";
+  }
 }
 
 async function loadPlayerHistory() {
@@ -1504,6 +1528,7 @@ async function openSpectatorMatch(matchId) {
   await refreshSpectatorMatch();
   if (activeSpectatorMatchId) {
     spectatorRefreshInterval = setInterval(refreshSpectatorMatch, 2000);
+    spectatorCountdownInterval = setInterval(updateSpectatorCountdown, 1000);
   }
 }
 
@@ -1536,17 +1561,11 @@ async function refreshSpectatorMatch() {
     document.getElementById("spectatorLatestCall").textContent =
       last ? `${last.letter}-${last.number}` : "—";
 
-    const countdownElement = document.getElementById("spectatorCountdown");
-    if (status === "board_selection" && match.selectionEndsAt) {
-      const seconds = Math.max(0, Math.ceil((Number(match.selectionEndsAt) - Date.now()) / 1000));
-      countdownElement.textContent = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
-    } else if (status === "in_progress") {
-      countdownElement.textContent = "IN PROGRESS";
-    } else if (status === "completed") {
-      countdownElement.textContent = "FINISHED";
-    } else {
-      countdownElement.textContent = "—";
-    }
+    spectatorCountdownStatus = status;
+    spectatorCountdownTarget = status === "board_selection" && match.selectionEndsAt
+      ? Number(match.selectionEndsAt)
+      : null;
+    updateSpectatorCountdown();
 
     const called = new Set(match.drawnNumbers || []);
     const recentCallsElement = document.getElementById("spectatorRecentCalls");
