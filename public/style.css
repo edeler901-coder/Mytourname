@@ -4723,12 +4723,12 @@ body {
 }
 
 
-/* ADMIN BOT PREVIEW ONLY — enlarge cartela numbers by 1.1x; leave FREE and cells unchanged */
+/* ADMIN BOT PREVIEW ONLY — enlarge cartela numbers by 1.5x; leave FREE and cells unchanged */
 .app.game-active.admin-game-room-preview .player-cell:not(.free) {
-  font-size: 11px;
+  font-size: 16.5px;
 }
 @media (max-width: 360px) {
   .app.game-active.admin-game-room-preview .player-cell:not(.free) {
-    font-size: 8.8px;
+    font-size: 13.2px;
   }
 }
