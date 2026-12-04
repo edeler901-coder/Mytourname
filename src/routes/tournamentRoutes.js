@@ -573,6 +573,7 @@ router.get("/api/tournament/matches/:matchId/live", async (req, res) => {
         boardNumber ? readBoard(boardNumber) : Promise.resolve(null)
       ]);
       return {
+        playerId: telegramId,
         name,
         isSimulator: player.isSimulator === true,
         boardNumber,
