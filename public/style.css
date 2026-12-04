@@ -5104,3 +5104,107 @@ body {
   box-shadow: 0 0 9px #f3c64e99;
   transition: background-color .15s ease, color .15s ease, box-shadow .15s ease;
 }
+
+
+/* HISTORY ONLY — midnight navy, champagne gold and soft ivory palette.
+   Color overrides only: preserve the existing History layout and sizing. */
+#historyTabContent .history-brand {
+  border-color: #b99a5b88;
+  background:
+    radial-gradient(circle at 5% 0%, #d8b96a20, transparent 44%),
+    linear-gradient(145deg, #1b2b3c, #111d2b 72%, #0d1723);
+  box-shadow: 0 10px 28px #00000035, inset 0 1px 0 #fff4d018;
+}
+#historyTabContent .history-brand .logo {
+  background: linear-gradient(145deg, #fff0bd, #c49b4d);
+  box-shadow: 0 4px 15px #d5b56b30;
+}
+#historyTabContent .history-brand .header-brand h1 .brand-bingo {
+  color: #e8c879;
+}
+#historyTabContent .history-brand .header-brand h1 .brand-champions {
+  color: #f7f4eb;
+}
+#historyTabContent .history-brand .header-brand p {
+  color: #b7c2cf;
+}
+#historyTabContent .history-page-title {
+  color: #e8c879;
+}
+#historyTabContent #dailyWinnersSection {
+  border: 1px solid #667b8c;
+  background:
+    radial-gradient(ellipse at 92% 0%, #d8b96a16, transparent 44%),
+    linear-gradient(145deg, #1a2a3a, #101b29 74%);
+  box-shadow: 0 14px 34px #00000038, inset 0 1px 0 #ffffff10;
+}
+#historyTabContent .daily-winners-eyebrow {
+  color: #c7d2dc;
+}
+#historyTabContent .daily-winners-heading h2 {
+  color: #f0d58e;
+  text-shadow: 0 0 16px #d8b96a22;
+}
+#historyTabContent .daily-winners-heading p {
+  color: #b6c3cf;
+}
+#historyTabContent .winners-live-tag {
+  background: #1e806c;
+  color: #f5fff9;
+}
+#historyTabContent .daily-winner-day {
+  border-color: #526779;
+  background: linear-gradient(145deg, #223548, #1a2a3a);
+  box-shadow: inset 0 1px 0 #ffffff0c;
+}
+#historyTabContent .daily-winner-title > strong {
+  color: #f7f4eb;
+}
+#historyTabContent .daily-winner-date-text,
+#historyTabContent .daily-winner-section-label {
+  color: #b7c5d1;
+}
+#historyTabContent .daily-winner-status {
+  background: #247b68;
+  color: #f4fff9;
+}
+#historyTabContent .daily-winner-pool {
+  color: #efd28a;
+}
+#historyTabContent .daily-winner-divider {
+  background: #aab9c522;
+}
+#historyTabContent .daily-winner-place,
+#historyTabContent .daily-winner-place.place-2,
+#historyTabContent .daily-winner-place.place-3,
+#historyTabContent .daily-winner-place.place-4 {
+  border-color: #526779;
+  background: linear-gradient(110deg, #293e50, #203244);
+}
+#historyTabContent .daily-winner-place.place-1 {
+  border-color: #d7b765;
+  background:
+    radial-gradient(circle at 0% 50%, #e7c87820, transparent 65%),
+    linear-gradient(110deg, #4a432f, #293747);
+  box-shadow: inset 0 1px 0 #fff0bd20, 0 4px 14px #d6b45d12;
+}
+#historyTabContent .daily-winner-place .winner-rank {
+  color: #c5d0d9;
+}
+#historyTabContent .daily-winner-place.place-1 .winner-rank {
+  color: #f2d994;
+}
+#historyTabContent .daily-winner-place .winner-player-name {
+  color: #f7f4eb;
+}
+#historyTabContent .daily-winner-place.place-1 .winner-player-name {
+  color: #fff0c5;
+}
+#historyTabContent .daily-winner-place .winner-prize {
+  color: #f0d58e;
+  background: #ffffff12;
+}
+#historyTabContent .daily-winner-place.place-1 .winner-prize {
+  color: #263342;
+  background: linear-gradient(100deg, #f4dfaa, #cba653);
+}
