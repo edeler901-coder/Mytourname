@@ -2601,6 +2601,14 @@ body {
   background:#211438;
 }
 
+/* Match the outer Watch Live Player Cartelas container to the main game room. */
+.tab-content .spectator-cartelas-panel {
+  padding:8px 5px;
+  border:1px solid #49345f;
+  border-radius:10px;
+  background:#211438;
+}
+
 .tab-content .spectator-panel-heading {
   flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:5px;margin-bottom:8px;
 }
