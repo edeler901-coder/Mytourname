@@ -4692,3 +4692,11 @@ body {
   aspect-ratio: auto;
   min-height: 0;
 }
+
+/* ADMIN BOT PREVIEW ONLY — shorten the called-numbers panel by two cell-heights */
+.app.game-active.admin-game-room-preview .called-board {
+  align-self: start;
+  height: calc(100% * 13 / 15);
+  min-height: 0;
+  box-sizing: border-box;
+}
