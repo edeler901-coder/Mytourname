@@ -180,6 +180,18 @@ function getAddisDate() {
 }
 
 async function processScheduledMatches() {
+  // Do not poll Firebase before the 4:20 PM Addis Ababa assignment deadline.
+  // This still resumes automatically after a restart at or after the deadline.
+  const addisNow = new Date(new Date().toLocaleString("en-US", {
+    timeZone: "Africa/Addis_Ababa"
+  }));
+  if (
+    addisNow.getHours() < 16 ||
+    (addisNow.getHours() === 16 && addisNow.getMinutes() < 20)
+  ) {
+    return;
+  }
+
   if (schedulerRunning) return;
 
   schedulerRunning = true;
