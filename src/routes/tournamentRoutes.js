@@ -243,22 +243,31 @@ router.get("/api/tournament/settings", async (req, res) => {
     const today = `${date.year}-${date.month}-${date.day}`;
     const [year, month, day] = today.split("-").map(Number);
     const tomorrow = new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
+    const yesterday = new Date(Date.UTC(year, month - 1, day - 1)).toISOString().slice(0, 10);
     const clockParts = new Intl.DateTimeFormat("en-GB", {
       timeZone: "Africa/Addis_Ababa", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
     }).formatToParts(new Date());
     const clock = {};
     clockParts.forEach(part => { if (part.type !== "literal") clock[part.type] = Number(part.value); });
-    const activeRegistrationDate = clock.hour * 60 + clock.minute >= 16 * 60 + 30 ? tomorrow : today;
+    const currentMinutes = clock.hour * 60 + clock.minute;
+    const activeRegistrationDate = currentMinutes >= 16 * 60 + 30 ? tomorrow : today;
+    const mainDisplayMode = currentMinutes >= 4 * 60 + 20 ? "today" : "yesterday";
+    const mainDisplayDate = mainDisplayMode === "today" ? today : yesterday;
 
-    const [todaySnapshot, nextSnapshot, activeRegistrationSnapshot] = await Promise.all([
+    const [todaySnapshot, nextSnapshot, activeRegistrationSnapshot, previousSnapshot] = await Promise.all([
       db.ref(`tournaments/${today}`).once("value"),
       db.ref(`tournaments/${tomorrow}`).once("value"),
-      db.ref(`tournaments/${activeRegistrationDate}`).once("value")
+      db.ref(`tournaments/${activeRegistrationDate}`).once("value"),
+      db.ref(`tournaments/${yesterday}`).once("value")
     ]);
     const todayTournament = todaySnapshot.val() || {};
     const nextTournament = nextSnapshot.val() || {};
     const activeTournament = activeRegistrationSnapshot.val() || {};
+    const previousTournament = previousSnapshot.val() || {};
     const todayEntries = Object.values(todayTournament.registrations || {}).filter(
+      entry => entry && entry.status === "registered"
+    );
+    const previousEntries = Object.values(previousTournament.registrations || {}).filter(
       entry => entry && entry.status === "registered"
     );
     const nextEntries = Object.values(nextTournament.registrations || {}).filter(
@@ -278,6 +287,15 @@ router.get("/api/tournament/settings", async (req, res) => {
       ? Number(todayLockedPool.grossPot || 0)
       : money(todayEntries.reduce((total, entry) =>
           total + Number(entry.entryFee || todayEntryFee), 0));
+
+    const previousLockedPool = previousTournament.prizePoolSnapshot || null;
+    const previousEntryFee = Number(previousTournament.entryFee || ENTRY_FEE);
+    const previousRegisteredPlayers = previousLockedPool
+      ? Number(previousLockedPool.registeredPlayers || 0) : previousEntries.length;
+    const previousPrizePool = previousLockedPool
+      ? Number(previousLockedPool.grossPot || 0)
+      : money(previousEntries.reduce((total, entry) =>
+          total + Number(entry.entryFee || previousEntryFee), 0));
 
     // The lower row always reports tomorrow's registration record, independently
     // of the active registration window and today's fixed bracket figures.
@@ -337,6 +355,10 @@ router.get("/api/tournament/settings", async (req, res) => {
       prizeTournamentDate: today,
       prizeRegisteredPlayers: todayRegisteredPlayers,
       prizePool: todayPrizePool,
+      mainDisplayMode,
+      mainDisplayDate,
+      previousRegisteredPlayers,
+      previousPrizePool,
       todayRegisteredPlayers,
       todayPrizePool,
       nextRegisteredPlayers,
