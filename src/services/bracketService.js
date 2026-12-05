@@ -281,16 +281,31 @@ async function assignTournamentPlayers(tournamentDate) {
   return tournament;
 }
 
-// Check every tournament record, not only records whose registrationOpen
-// flag is true. Overdue assignments remain recoverable after restarts.
-async function closeExpiredTournaments() {
-  const snapshot = await db.ref("tournaments").once("value");
-  if (!snapshot.exists()) return;
+// Check only today's and yesterday's tournament records. This preserves
+// recovery after a restart without downloading the entire tournaments tree.
+function getAddisDate() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Addis_Ababa",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(new Date());
+  const values = {};
+  for (const part of parts) values[part.type] = part.value;
+  return `${values.year}-${values.month}-${values.day}`;
+}
 
-  const tournaments = snapshot.val() || {};
+async function closeExpiredTournaments() {
+  const today = getAddisDate();
+  const [year, month, day] = today.split("-").map(Number);
+  const yesterday = new Date(Date.UTC(year, month - 1, day - 1))
+    .toISOString().slice(0, 10);
   const now = Date.now();
 
-  for (const [tournamentDate, tournament] of Object.entries(tournaments)) {
+  for (const tournamentDate of [yesterday, today]) {
+    const snapshot = await db.ref(`tournaments/${tournamentDate}`).once("value");
+    if (!snapshot.exists()) continue;
+    const tournament = snapshot.val();
     if (!tournament ||
         tournament.assignmentsCreatedAt ||
         tournament.assignmentAttemptedAt ||
