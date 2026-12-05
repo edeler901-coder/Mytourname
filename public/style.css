@@ -5644,3 +5644,74 @@ body {
     font-size: 10px;
   }
 }
+
+
+/* HOME PRIZE ROWS — medal rank badges and more readable prize amounts. */
+.prizes .prize-row .prize-rank {
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 0;
+  line-height: 1;
+  text-shadow: none;
+  box-shadow: inset 0 1px 2px #ffffff55, 0 2px 5px #00000035;
+}
+
+.prizes .prize-row .prize-rank::before {
+  display: block;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.prizes .prize-first .prize-rank {
+  background: linear-gradient(145deg, #fff0ad, #d99a28);
+  border: 1px solid #ffe49a;
+}
+.prizes .prize-first .prize-rank::before { content: "🥇"; }
+
+.prizes .prize-second .prize-rank {
+  background: linear-gradient(145deg, #f1f3f8, #929db0);
+  border: 1px solid #e0e5ee;
+}
+.prizes .prize-second .prize-rank::before { content: "🥈"; }
+
+.prizes .prize-third .prize-rank {
+  background: linear-gradient(145deg, #f2c49b, #a96336);
+  border: 1px solid #e5ad7d;
+}
+.prizes .prize-third .prize-rank::before { content: "🥉"; }
+
+.prizes .prize-row .prize-amount {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #fff8e8;
+  font-size: 14px;
+  line-height: 1;
+  font-weight: 950;
+  letter-spacing: .1px;
+  text-shadow: 0 1px 8px #ffffff30;
+}
+
+.prizes .prize-second .prize-amount { color: #f0e8ff; }
+.prizes .prize-third .prize-amount { color: #dff6ff; }
+
+@media (max-width: 480px) {
+  body:has(.bottom-nav button[data-tab="home"].active) .prizes .prize-row .prize-rank {
+    flex-basis: 30px;
+    width: 30px;
+    height: 30px;
+  }
+
+  body:has(.bottom-nav button[data-tab="home"].active) .prizes .prize-row .prize-rank::before {
+    font-size: 18px;
+  }
+
+  body:has(.bottom-nav button[data-tab="home"].active) .prizes .prize-row .prize-amount {
+    font-size: 13px;
+  }
+}
