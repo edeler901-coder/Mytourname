@@ -180,7 +180,7 @@ async function prepareDailyBatch() {
   return batch;
 }
 
-async function setEntryState(registrationDate, playerId, updates) {
+async function setEntryState(batchKey, playerId, updates) {
   const entryRef = db.ref(
     "simulatorBatches/" + batchKey + "/entries/" + playerId
   );
