@@ -11,7 +11,7 @@ test("browser application JavaScript has valid syntax", () => {
 });
 
 test("active server JavaScript has valid syntax", () => {
-  const serverPath = path.join(__dirname, "..", "server.js");
+  const serverPath = path.join(__dirname, "..", "src", "server.js");
   const source = fs.readFileSync(serverPath, "utf8");
   assert.doesNotThrow(() => new vm.Script(source, { filename: serverPath }));
 });
