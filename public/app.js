@@ -120,21 +120,26 @@ function setRegisteredButton() {
 
 // Update the public tournament player count and prize pool
 function updateTournamentStats(settings) {
-  const registrationLabel = document.getElementById("registrationCountLabel");
-  if (registrationLabel) registrationLabel.textContent = settings.tournamentDate === settings.prizeTournamentDate
-    ? "TODAY REGISTRATIONS" : "NEXT TOURNAMENT REGISTRATIONS";
-  if (playersElement) {
-    playersElement.textContent = Number(settings.registeredPlayers || 0).toLocaleString("en-US");
-  }
-  const totalPrizePool = Number(settings.prizePool || 0);
-  if (prizePoolElement) {
-    prizePoolElement.innerHTML = `${totalPrizePool.toLocaleString("en-US")} <small>BR</small>`;
-  }
-  const prizeMetaElement = document.getElementById("prizePoolMeta");
-  if (prizeMetaElement) {
-    const count = Number(settings.prizeRegisteredPlayers || 0);
-    prizeMetaElement.textContent = `${count.toLocaleString("en-US")} PLAYERS · TODAY'S TOURNAMENT`;
-  }
+  const formatCount = value => Number(value || 0).toLocaleString("en-US");
+  const formatAmount = value => `${Number(value || 0).toLocaleString("en-US")} <small>BR</small>`;
+
+  const todayPlayers = document.getElementById("todayPlayers");
+  const todayPool = document.getElementById("todayPrizePool");
+  const nextPlayers = document.getElementById("nextPlayers");
+  const nextPool = document.getElementById("nextPrizePool");
+
+  if (todayPlayers) todayPlayers.textContent = formatCount(settings.todayRegisteredPlayers);
+  if (todayPool) todayPool.innerHTML = formatAmount(settings.todayPrizePool);
+  if (nextPlayers) nextPlayers.textContent = formatCount(settings.nextRegisteredPlayers);
+  if (nextPool) nextPool.innerHTML = formatAmount(settings.nextPrizePool);
+
+  const todayMeta = document.getElementById("todayPrizePoolMeta");
+  const nextMeta = document.getElementById("nextPrizePoolMeta");
+  if (todayMeta) todayMeta.textContent = `${formatCount(settings.todayRegisteredPlayers)} PLAYERS · TODAY'S BRACKETS`;
+  if (nextMeta) nextMeta.textContent = `${formatCount(settings.nextRegisteredPlayers)} PLAYERS · REGISTRATION`;
+
+  // Keep the existing prize breakdown connected to today's tournament,
+  // not the next tournament's live registration pool.
   const formatPrizeAmount = amount => `${Number(amount || 0).toLocaleString("en-US", {
     minimumFractionDigits: 0, maximumFractionDigits: 2
   })} BR`;
