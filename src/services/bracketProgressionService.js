@@ -2,6 +2,7 @@ const crypto = require("crypto");
 const { db } = require("../config/firebase");
 const { settleTournament } = require("./tournamentSettlementService");
 const { getFixedRoundStart } = require("./tournamentConfig");
+const { createMatch } = require("./matchService");
 
 const GAME_SLOT_INTERVAL_MS = 5 * 60 * 1000;
 const GAMES_PER_SLOT = 1;
@@ -13,6 +14,59 @@ function shuffle(items) {
     [result[i], result[j]] = [result[j], result[i]];
   }
   return result;
+}
+
+// A bracket stage is not ready for players until every actual match record
+// exists in /matches. Keep this idempotent and retry after partial failures.
+const readyStages = new Set();
+
+async function ensureStageMatchesAndAssignments(tournamentDate, stage) {
+  if (!stage || !stage.key || !stage.matches) {
+    throw new Error("Bracket stage is missing its key or matches.");
+  }
+
+  const stageCacheKey = tournamentDate + "_" + stage.key;
+  if (readyStages.has(stageCacheKey)) return;
+
+  const entries = Object.values(stage.matches);
+  if (!entries.length) {
+    throw new Error("Bracket stage has no matches: " + stage.key);
+  }
+
+  // createMatch verifies the saved RTDB record and leaves active/completed
+  // matches untouched. Do not publish player assignments until all succeed.
+  for (const entry of entries) {
+    const savedMatch = await createMatch(tournamentDate, entry);
+    if (!savedMatch || savedMatch.matchId !== entry.matchId) {
+      throw new Error("Match record could not be verified: " + entry.matchId);
+    }
+  }
+
+  const assignmentUpdates = {};
+  for (const match of entries) {
+    for (const player of match.players || []) {
+      assignmentUpdates["playerAssignments/" + String(player.telegramId)] = {
+        tournamentId: tournamentDate,
+        matchId: match.matchId,
+        roundKey: stage.key,
+        roundLabel: match.roundLabel || stage.label,
+        matchNumber: match.matchNumber,
+        scheduledAt: match.scheduledAt,
+        status: "assigned"
+      };
+    }
+  }
+
+  if (Object.keys(assignmentUpdates).length) {
+    await db.ref("tournaments/" + tournamentDate).update(assignmentUpdates);
+  }
+
+  readyStages.add(stageCacheKey);
+  console.log(
+    "Bracket stage ready: " + stage.label +
+    " — " + entries.length +
+    " match records verified before player assignments."
+  );
 }
 
 async function readCompletedWinners(tournamentDate, matchEntries) {
@@ -93,26 +147,7 @@ async function saveNextStage(tournamentDate, roundKey, roundLabel, players, firs
     throw new Error("Unable to save " + roundLabel + ".");
   }
 
-  const assignmentUpdates = {};
-  for (const match of Object.values(stage.matches)) {
-    for (const player of match.players || []) {
-      assignmentUpdates[
-        "playerAssignments/" + String(player.telegramId)
-      ] = {
-        tournamentId: tournamentDate,
-        matchId: match.matchId,
-        roundKey,
-        roundLabel,
-        matchNumber: match.matchNumber,
-        scheduledAt: match.scheduledAt,
-        status: "assigned"
-      };
-    }
-  }
-
-  if (Object.keys(assignmentUpdates).length) {
-    await tournamentRef.update(assignmentUpdates);
-  }
+  await ensureStageMatchesAndAssignments(tournamentDate, stage);
 
   console.log(
     roundLabel + " created for " + tournamentDate + ": " +
@@ -146,6 +181,12 @@ async function processTournamentProgression(tournamentDate) {
 
   let bracket = tournament.bracket || {};
   let rounds = bracket.rounds || {};
+
+  // Also recover any stage persisted before a previous process stopped
+  // between writing bracket metadata and creating its real match records.
+  for (const stage of Object.values(rounds)) {
+    await ensureStageMatchesAndAssignments(tournamentDate, stage);
+  }
 
   // 32 preliminary group winners qualify for the Round of 32.
   if (!rounds.round32) {
