@@ -1254,20 +1254,25 @@ async function syncMatchStats(tournamentDate, matchId) {
     }
 
     const result = await accountRef.transaction(account => {
-      if (!account) return;
-      account.matchResults = account.matchResults || {};
-      if (account.matchResults[matchId]) return account;
+      // Use the account confirmed by the read above if the transaction
+      // callback initially receives null. RTDB validates against the
+      // server value and retries if the account changed in the meantime.
+      const currentAccount = account || existingAccount;
+      if (!currentAccount) return;
+
+      currentAccount.matchResults = currentAccount.matchResults || {};
+      if (currentAccount.matchResults[matchId]) return currentAccount;
 
       const won = playerId === winnerId;
-      account.gamesPlayed = Number(account.gamesPlayed || 0) + 1;
-      if (won) account.gamesWon = Number(account.gamesWon || 0) + 1;
-      account.matchResults[matchId] = {
+      currentAccount.gamesPlayed = Number(currentAccount.gamesPlayed || 0) + 1;
+      if (won) currentAccount.gamesWon = Number(currentAccount.gamesWon || 0) + 1;
+      currentAccount.matchResults[matchId] = {
         tournamentDate,
         matchId,
         result: won ? "won" : "played",
         completedAt: Number(match.completedAt || match.winner.claimedAt || Date.now())
       };
-      return account;
+      return currentAccount;
     });
 
     // Confirm the idempotency marker and report whether Firebase committed.
