@@ -815,15 +815,15 @@ async function showBrackets() {
                 hour12: true
               })
             : "Schedule pending";
-          return \`
+          return `
             <article class="group-card" data-group-card>
               <button type="button" class="group-card-toggle" aria-expanded="false">
                 <span class="group-card-top">
-                  <strong>Match #\${index + 1}</strong>
+                  <strong>Match #${index + 1}</strong>
                   <span class="group-card-time">
                     <span class="group-clock-icon" aria-hidden="true">◷</span>
-                    <span class="group-scheduled-date">\${safe(scheduledDate)}</span>
-                    <b class="group-countdown" data-group-countdown data-start-at="\${safe(scheduledAt)}" data-status="scheduled">Loading...</b>
+                    <span class="group-scheduled-date">${safe(scheduledDate)}</span>
+                    <b class="group-countdown" data-group-countdown data-start-at="${safe(scheduledAt)}" data-status="scheduled">Loading...</b>
                   </span>
                 </span>
                 <span class="group-card-meta">
@@ -834,7 +834,7 @@ async function showBrackets() {
               </button>
               <div class="group-card-details" hidden><p class="group-empty">Players will appear after assignments.</p></div>
             </article>
-          \`;
+          `;
         }).join("");
 
     const stageDefinitions = [
