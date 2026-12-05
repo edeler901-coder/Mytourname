@@ -61,6 +61,79 @@ function hasValidTimestamp(value) {
     Number.isFinite(timestamp) && timestamp > 0;
 }
 
+// Close registration and freeze the financial snapshot independently of assignment.
+// This transaction is idempotent: once the snapshot exists, it is never recalculated.
+async function freezeTournamentRegistration(tournamentDate) {
+  const tournamentRef = db.ref(`tournaments/${tournamentDate}`);
+  const deadline = getRegistrationDeadline(tournamentDate);
+  if (deadline === null) throw new Error(`Invalid tournament date: ${tournamentDate}`);
+  if (Date.now() < deadline) return null;
+
+  const preflight = await tournamentRef.once("value");
+  if (!preflight.exists()) return null;
+  const seed = preflight.val() || {};
+
+  const result = await tournamentRef.transaction(current => {
+    const source = current && typeof current === "object" ? current : seed;
+    if (!source || typeof source !== "object") return;
+    if (source.status === "cancelled") return source;
+
+    // Never overwrite a previously frozen snapshot.
+    if (source.prizePoolSnapshot) {
+      if (source.registrationOpen === true) {
+        return {
+          ...source,
+          registrationOpen: false,
+          registrationClosesAt: deadline,
+          registrationClosedAt: source.registrationClosedAt || Date.now()
+        };
+      }
+      return source;
+    }
+
+    const registrations = source.registrations || {};
+    const players = Object.entries(registrations).filter(([id, entry]) =>
+      entry && entry.status === "registered" &&
+      String(entry.telegramId || id) === String(id)
+    );
+    const money = value => Math.round((Number(value) + Number.EPSILON) * 100) / 100;
+    const grossPot = money(players.reduce((total, [id, entry]) =>
+      total + Number(entry.entryFee || source.entryFee || ENTRY_FEE), 0));
+    const fourthRefund = grossPot > 0 ? Number(source.entryFee || ENTRY_FEE) : 0;
+    const distributablePot = Math.max(0, money(grossPot - fourthRefund));
+    const closedAt = Date.now();
+
+    return {
+      ...source,
+      registrationClosesAt: deadline,
+      registrationOpen: false,
+      registrationClosedAt: source.registrationClosedAt || closedAt,
+      prizePoolSnapshot: {
+        tournamentDate,
+        registeredPlayers: players.length,
+        grossPot,
+        distributablePot,
+        amounts: {
+          first: money(distributablePot * PRIZE_SPLIT.first / 100),
+          second: money(distributablePot * PRIZE_SPLIT.second / 100),
+          third: money(distributablePot * PRIZE_SPLIT.third / 100),
+          fourth: fourthRefund,
+          house: money(distributablePot * PRIZE_SPLIT.house / 100)
+        },
+        lockedAt: closedAt
+      }
+    };
+  });
+
+  const frozen = result.snapshot.val();
+  if (frozen?.prizePoolSnapshot) {
+    console.log(
+      `Registration frozen for ${tournamentDate}: ${frozen.prizePoolSnapshot.registeredPlayers} players; gross pot ${frozen.prizePoolSnapshot.grossPot} Br.`
+    );
+  }
+  return frozen || null;
+}
+
 // Assign a tournament once its Addis Ababa registration deadline has passed.
 // The deadline is derived from the tournament date, so missing or stale
 // registrationClosesAt data cannot silently prevent the assignment scan.
@@ -71,6 +144,9 @@ async function assignTournamentPlayers(tournamentDate) {
   if (deadline === null) {
     throw new Error(`Invalid tournament date: ${tournamentDate}`);
   }
+
+  // Freeze registration and prize figures before attempting any assignment.
+  await freezeTournamentRegistration(tournamentDate);
 
   // Read the exact tournament node first and log a safe, read-only diagnostic.
   // This distinguishes a missing path from an empty registrations list without
@@ -143,34 +219,18 @@ async function assignTournamentPlayers(tournamentDate) {
         username: registration.username || null
       }));
 
+    // Assignment consumes the immutable snapshot created by the close step.
+    // It must never recalculate or overwrite financial figures.
+    if (!source.prizePoolSnapshot) return source;
+    if (Number(source.prizePoolSnapshot.registeredPlayers) !== players.length) {
+      console.error(`Frozen registration count does not match registrations for ${tournamentDate}; assignment paused.`);
+      return source;
+    }
+
     const updated = JSON.parse(JSON.stringify(source));
-    const money = value => Math.round((Number(value) + Number.EPSILON) * 100) / 100;
-    const grossPot = money(players.reduce(
-      (total, player) => total + Number(
-        (registrations[player.telegramId] && registrations[player.telegramId].entryFee) ||
-        source.entryFee || ENTRY_FEE
-      ), 0
-    ));
-    const fourthRefund = grossPot > 0 ? Number(source.entryFee || ENTRY_FEE) : 0;
-    const distributablePot = Math.max(0, money(grossPot - fourthRefund));
-    updated.prizePoolSnapshot = {
-      tournamentDate,
-      registeredPlayers: players.length,
-      grossPot,
-      distributablePot,
-      amounts: {
-        first: money(distributablePot * PRIZE_SPLIT.first / 100),
-        second: money(distributablePot * PRIZE_SPLIT.second / 100),
-        third: money(distributablePot * PRIZE_SPLIT.third / 100),
-        fourth: fourthRefund,
-        house: money(distributablePot * PRIZE_SPLIT.house / 100)
-      },
-      lockedAt: Date.now()
-    };
-    updated.registrationClosesAt = deadline;
     updated.registrationOpen = false;
-    updated.registrationClosedAt = updated.registrationClosedAt || Date.now();
-    updated.assignmentAttemptedAt = Date.now();
+    updated.assignmentAttemptedAt = updated.assignmentAttemptedAt || Date.now();
+    updated.assignmentPlayerCount = Number(source.prizePoolSnapshot.registeredPlayers);
     updated.assignmentPlayerCount = players.length;
 
     if (players.length < MIN_PLAYERS) {
@@ -326,5 +386,6 @@ async function closeExpiredTournaments() {
 
 module.exports = {
   assignTournamentPlayers,
-  closeExpiredTournaments
+  closeExpiredTournaments,
+  freezeTournamentRegistration
 };
