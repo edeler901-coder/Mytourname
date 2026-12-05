@@ -372,7 +372,7 @@ async function processScheduledMatches() {
           if (shouldNotify) {
             for (const player of (state.players || [])) {
               if (player && player.telegramId && player.isSimulator !== true) {
-                await bot.notifyPlayer(player.telegramId, "🎮 Your " + matchLabel + " match is open. Choose your Bingo board now. You have 100 seconds.");
+                await bot.notifyPlayer(player.telegramId, "🎮 Your " + matchLabel + " match is open. Choose your Bingo board now. You have 60 seconds.");
               }
             }
           }
