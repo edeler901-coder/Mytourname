@@ -1,6 +1,7 @@
 const crypto = require("crypto");
 const { db } = require("../config/firebase");
 const { settleTournament } = require("./tournamentSettlementService");
+const { getFixedRoundStart } = require("./tournamentConfig");
 
 const GAME_SLOT_INTERVAL_MS = 5 * 60 * 1000;
 const GAMES_PER_SLOT = 1;
@@ -159,7 +160,7 @@ async function processTournamentProgression(tournamentDate) {
       "round32",
       "ROUND OF 32",
       groupResults.winners,
-      groupResults.latestCompletion + GAME_SLOT_INTERVAL_MS
+      getFixedRoundStart(tournamentDate, "round32")
     );
     return;
   }
@@ -189,7 +190,7 @@ async function processTournamentProgression(tournamentDate) {
       step.next,
       step.label,
       result.winners,
-      result.latestCompletion + GAME_SLOT_INTERVAL_MS
+      getFixedRoundStart(tournamentDate, step.next)
     );
     return;
   }
@@ -237,7 +238,7 @@ async function processTournamentProgression(tournamentDate) {
     if (!rounds.thirdPlace) {
       await saveNextStage(
         tournamentDate, "thirdPlace", "THIRD PLACE MATCH",
-        thirdPlacePlayers, latestSemiCompletion + GAME_SLOT_INTERVAL_MS
+        thirdPlacePlayers, getFixedRoundStart(tournamentDate, "thirdPlace")
       );
       await tournamentRef.update({
         "bracket/thirdPlacePlayers": thirdPlacePlayers,
@@ -254,7 +255,7 @@ async function processTournamentProgression(tournamentDate) {
     if (!rounds.final) {
       await saveNextStage(
         tournamentDate, "final", "GRAND FINAL",
-        finalists, thirdPlaceResult.latestCompletion + GAME_SLOT_INTERVAL_MS
+        finalists, getFixedRoundStart(tournamentDate, "final")
       );
       await tournamentRef.update({
         "bracket/finalists": finalists,
