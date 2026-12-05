@@ -53,7 +53,7 @@ if (!TOKEN || !ADMIN_ID) {
 
   function validTournamentDate(value) {
     const date = String(value || "").trim();
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return null;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
     const parsed = new Date(date + "T00:00:00Z");
     return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date ? date : null;
   }
@@ -67,20 +67,20 @@ if (!TOKEN || !ADMIN_ID) {
     const te = rounds.thirdPlace && Object.values(rounds.thirdPlace.matches || {})[0];
     const lines = ["💰 SETTLEMENT — " + date, "Tournament: " + String(t.status || "unknown"),
       "Settlement record: " + (t.settlement ? String(t.settlement.status || "exists") : "MISSING")];
-    if (!fe || !te) return lines.concat("Final or third-place bracket record is missing.").join("\\n");
+    if (!fe || !te) return lines.concat("Final or third-place bracket record is missing.").join("\n");
     const [fs, ts] = await Promise.all([
       db.ref("tournaments/" + date + "/matches/" + fe.matchId).once("value"),
       db.ref("tournaments/" + date + "/matches/" + te.matchId).once("value")
     ]);
     const fm = fs.val(), tm = ts.val();
     if (!fm || fm.status !== "completed" || !fm.winner || !tm || tm.status !== "completed" || !tm.winner)
-      return lines.concat("Final and third-place results are not both confirmed.").join("\\n");
+      return lines.concat("Final and third-place results are not both confirmed.").join("\n");
     const find = (entry, id) => (entry.players || []).find(p => String(p.telegramId) === String(id));
     const ps = [find(fe, fm.winner.telegramId),
       (fe.players || []).find(p => String(p.telegramId) !== String(fm.winner.telegramId)),
       find(te, tm.winner.telegramId),
       (te.players || []).find(p => String(p.telegramId) !== String(tm.winner.telegramId))];
-    if (ps.some(p => !p)) return lines.concat("Placement participants do not match match results.").join("\\n");
+    if (ps.some(p => !p)) return lines.concat("Placement participants do not match match results.").join("\n");
     const regs = Object.values(t.registrations || {}).filter(e => e && e.status === "registered");
     const gross = Math.round(regs.reduce((sum, e) => sum + Number(e.entryFee || t.entryFee || 0), 0) * 100) / 100;
     const refund = Math.round(Number(t.entryFee || 200) * 100) / 100;
@@ -107,7 +107,7 @@ if (!TOKEN || !ADMIN_ID) {
     const ledger = await db.ref("houseLedger/" + date).once("value");
     lines.push("House: " + Number(amounts.house || 0).toFixed(2) + " Br | ledger: " + (ledger.exists() ? "exists" : "MISSING"));
     lines.push("Gross pool: " + gross.toFixed(2) + " Br");
-    return lines.join("\\n");
+    return lines.join("\n");
   }
 
   bot.setMyCommands([
@@ -119,7 +119,7 @@ if (!TOKEN || !ADMIN_ID) {
   ]).catch(error => console.error("Admin bot commands setup failed:", error.message));
 
 
-  bot.onText(/^\\/settlement(?:@\\w+)?(?:\\s+(\\d{4}-\\d{2}-\\d{2}))?$/, async (msg, match) => {
+  bot.onText(/^\/settlement(?:@\w+)?(?:\s+(\d{4}-\d{2}-\d{2}))?$/, async (msg, match) => {
     if (!isAdmin(msg.from.id)) return;
     const date = validTournamentDate(match && match[1]);
     if (!date) return bot.sendMessage(msg.chat.id, "Usage: /settlement YYYY-MM-DD");
@@ -127,7 +127,7 @@ if (!TOKEN || !ADMIN_ID) {
     catch (error) { console.error("Admin settlement report failed:", date, error); return bot.sendMessage(msg.chat.id, "Unable to read settlement. Check server logs."); }
   });
 
-  bot.onText(/^\\/settlement_retry(?:@\\w+)?(?:\\s+(\\d{4}-\\d{2}-\\d{2}))?$/, async (msg, match) => {
+  bot.onText(/^\/settlement_retry(?:@\w+)?(?:\s+(\d{4}-\d{2}-\d{2}))?$/, async (msg, match) => {
     if (!isAdmin(msg.from.id)) return;
     const date = validTournamentDate(match && match[1]);
     if (!date) return bot.sendMessage(msg.chat.id, "Usage: /settlement_retry YYYY-MM-DD");
@@ -135,9 +135,9 @@ if (!TOKEN || !ADMIN_ID) {
       const report = await buildSettlementReport(date);
       const snap = await db.ref("tournaments/" + date).once("value");
       const t = snap.val();
-      if (!t || t.status !== "completed") return bot.sendMessage(msg.chat.id, report + "\\n\\nRetry blocked: tournament must be completed.", menu());
+      if (!t || t.status !== "completed") return bot.sendMessage(msg.chat.id, report + "\n\nRetry blocked: tournament must be completed.", menu());
       sessions.set(ADMIN_ID, { step: "settlement_confirm", tournamentDate: date });
-      return bot.sendMessage(msg.chat.id, report + "\\n\\nConfirm safe retry? Existing payout IDs are checked to prevent duplicate credits.", {
+      return bot.sendMessage(msg.chat.id, report + "\n\nConfirm safe retry? Existing payout IDs are checked to prevent duplicate credits.", {
         reply_markup: { inline_keyboard: [[{ text: "✅ Retry unpaid payouts", callback_data: "admin:settlement_retry" }], [{ text: "❌ Cancel", callback_data: "admin:cancel" }]] }
       });
     } catch (error) { console.error("Admin settlement retry preparation failed:", date, error); return bot.sendMessage(msg.chat.id, "Retry preparation failed. No payout was attempted."); }
@@ -182,11 +182,11 @@ if (!TOKEN || !ADMIN_ID) {
           const result = await settleTournament(date);
           sessions.delete(ADMIN_ID);
           if (!result || result.status !== "paid") return bot.sendMessage(chatId, "Settlement did not verify as paid. Check Render logs; do not manually credit players.", menu());
-          return bot.sendMessage(chatId, "✅ SETTLEMENT RETRY FINISHED\\n\\n" + await buildSettlementReport(date), menu());
+          return bot.sendMessage(chatId, "✅ SETTLEMENT RETRY FINISHED\n\n" + await buildSettlementReport(date), menu());
         } catch (error) {
           sessions.delete(ADMIN_ID);
           console.error("Admin settlement retry failed:", date, error);
-          return bot.sendMessage(chatId, "Settlement retry failed: " + String(error.message || error) + "\\nNo success is being reported. Check Render logs.", menu());
+          return bot.sendMessage(chatId, "Settlement retry failed: " + String(error.message || error) + "\nNo success is being reported. Check Render logs.", menu());
         }
       }
 
