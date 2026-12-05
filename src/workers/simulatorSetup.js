@@ -14,6 +14,41 @@ async function createSimulators() {
   }
 
   const now = Date.now();
+
+  // Read once and skip the transaction when all 75 simulator accounts
+  // already have valid simulator identity, permanent name suffixes,
+  // funding versions, and sufficient balances.
+  const existingSnapshot = await db.ref("simulators").once("value");
+  const existingAccounts = existingSnapshot.val() || {};
+  const allInitialized = SIMULATORS.every(({ id }) => {
+    const account = existingAccounts[id];
+    const balance = Number(account && account.balance);
+    return Boolean(
+      account &&
+      account.isSimulator === true &&
+      account.accountType === "simulator" &&
+      /\\d{4}$/.test(String(account.displayName || "").trim()) &&
+      Number(account.fundingVersion || 0) >= FUNDING_VERSION &&
+      Number(account.lowBalanceTopupVersion || 0) >= LOW_BALANCE_TOPUP_VERSION &&
+      Number.isFinite(balance) &&
+      balance >= MINIMUM_REGISTRATION_BALANCE
+    );
+  });
+
+  if (allInitialized) {
+    console.log("All 75 simulator accounts are already initialized; setup transaction skipped.");
+    return {
+      eligibleCount: SIMULATORS.length,
+      createdCount: 0,
+      fundedCount: 0,
+      preservedBalanceCount: 0,
+      lowBalanceTopupCount: 0,
+      balancePreservedAfterCheckCount: 0,
+      skippedCount: 0,
+      setupSkipped: true
+    };
+  }
+
   const updates = {};
 
   SIMULATORS.forEach(({ id, username, displayName }) => {
