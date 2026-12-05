@@ -172,10 +172,11 @@ function startIndependentDrawing(tournamentDate, matchId, matchLabel) {
   const key = tournamentDate + "_" + matchId;
   if (activeDrawTimers.has(key)) return;
 
-  // Draw immediately when due, then check independently every second.
+  // Draw immediately when due, then check independently every 4 seconds.
+  // This matches DRAW_INTERVAL_MS and reduces active-match Firebase reads.
   const timer = setInterval(() => {
     drawForActiveMatch(tournamentDate, matchId, matchLabel);
-  }, 1000);
+  }, DRAW_INTERVAL_MS);
 
   activeDrawTimers.set(key, timer);
   drawForActiveMatch(tournamentDate, matchId, matchLabel);
