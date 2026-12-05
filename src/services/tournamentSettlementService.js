@@ -5,6 +5,10 @@ function money(value) {
   return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 }
 
+function sameMoney(a, b) {
+  return money(a) === money(b);
+}
+
 async function creditTournamentPrize(tournamentDate, player, place, amount) {
   const playerId = String(player.telegramId || "");
   if (!playerId || !Number.isFinite(amount) || amount < 0) {
@@ -57,9 +61,9 @@ async function creditTournamentPrize(tournamentDate, player, place, amount) {
   const saved = result.snapshot && result.snapshot.val();
   const payout = saved && saved.tournamentPayouts &&
     saved.tournamentPayouts[payoutId];
-  if (!payout || payout.status !== "paid" || Number(payout.amount) !== amount) {
+  if (!payout || payout.status !== "paid" || !sameMoney(payout.amount, amount)) {
     throw new Error("Prize credit failed for " + playerId + ": " +
-      (abortReason || "transaction_not_committed"));
+      (abortReason || "transaction_not_committed_or_amount_mismatch"));
   }
   return {
     playerId,
@@ -74,7 +78,14 @@ async function settleTournament(tournamentDate) {
   const tournamentRef = db.ref("tournaments/" + tournamentDate);
   const snapshot = await tournamentRef.once("value");
   const tournament = snapshot.val();
-  if (!tournament || tournament.status !== "completed") return null;
+  if (!tournament) {
+    console.warn("Tournament settlement skipped: tournament record missing:", tournamentDate);
+    return null;
+  }
+  if (tournament.status !== "completed") {
+    console.warn("Tournament settlement waiting: tournament status is", tournament.status, tournamentDate);
+    return null;
+  }
 
   const rounds = tournament.bracket && tournament.bracket.rounds || {};
   const finalEntry = rounds.final && Object.values(rounds.final.matches || {})[0];
@@ -127,11 +138,47 @@ async function settleTournament(tournamentDate) {
     fourth: fourthRefund,
     house: money(distributablePot * PRIZE_SPLIT.house / 100)
   };
+  const totalAllocated = money(
+    amounts.first + amounts.second + amounts.third + amounts.fourth + amounts.house
+  );
+  if (!sameMoney(totalAllocated, grossPot)) {
+    throw new Error("Settlement totals do not equal gross prize pool; no settlement can be finalized.");
+  }
+
+  // Each account transaction has its own stable tournament/place payout ID.
+  // Retrying after a partial failure verifies prior credits instead of adding them again.
   const paid = [];
   paid.push(await creditTournamentPrize(tournamentDate, first, "first", amounts.first));
   paid.push(await creditTournamentPrize(tournamentDate, second, "second", amounts.second));
   paid.push(await creditTournamentPrize(tournamentDate, third, "third", amounts.third));
   paid.push(await creditTournamentPrize(tournamentDate, fourth, "fourth", amounts.fourth));
+
+  if (paid.length !== 4 || !sameMoney(
+    paid.reduce((sum, receipt) => sum + receipt.amount, 0) + amounts.house,
+    grossPot
+  )) {
+    throw new Error("Wallet payout receipts failed settlement total verification.");
+  }
+
+  // The house share is recorded once. Verify an existing ledger entry instead
+  // of silently accepting a conflicting amount from an earlier attempt.
+  const houseResult = await db.ref("houseLedger/" + tournamentDate).transaction(current => {
+    if (current) return current;
+    return {
+      tournamentDate,
+      type: "tournament_house_commission",
+      amount: amounts.house,
+      grossPot,
+      status: "recorded",
+      recordedAt: Date.now()
+    };
+  });
+  const houseLedger = houseResult.snapshot && houseResult.snapshot.val();
+  if (!houseLedger || houseLedger.status !== "recorded" ||
+      !sameMoney(houseLedger.amount, amounts.house) ||
+      !sameMoney(houseLedger.grossPot, grossPot)) {
+    throw new Error("House ledger verification failed; tournament will remain unsettled.");
+  }
 
   const settlement = {
     tournamentDate,
@@ -151,25 +198,27 @@ async function settleTournament(tournamentDate) {
     settledAt: Date.now()
   };
 
-  // The house share is recorded as a dated ledger entry; it is not mixed into
-  // any player's wallet or simulator balance.
-  await db.ref("houseLedger/" + tournamentDate).transaction(current => {
-    if (current && current.status === "recorded") return current;
-    return {
-      tournamentDate,
-      type: "tournament_house_commission",
-      amount: amounts.house,
-      grossPot,
-      status: "recorded",
-      recordedAt: Date.now()
-    };
-  });
-  await tournamentRef.child("settlement").transaction(current => {
+  const settlementResult = await tournamentRef.child("settlement").transaction(current => {
     if (current && current.status === "paid") return current;
     return settlement;
   });
-  console.log("Tournament prizes settled:", tournamentDate, amounts);
-  return settlement;
+  const savedSettlement = settlementResult.snapshot && settlementResult.snapshot.val();
+  if (!savedSettlement || savedSettlement.status !== "paid" ||
+      !sameMoney(savedSettlement.grossPot, grossPot) ||
+      !sameMoney(savedSettlement.amounts && savedSettlement.amounts.first, amounts.first) ||
+      !sameMoney(savedSettlement.amounts && savedSettlement.amounts.second, amounts.second) ||
+      !sameMoney(savedSettlement.amounts && savedSettlement.amounts.third, amounts.third) ||
+      !sameMoney(savedSettlement.amounts && savedSettlement.amounts.fourth, amounts.fourth) ||
+      !sameMoney(savedSettlement.amounts && savedSettlement.amounts.house, amounts.house)) {
+    throw new Error("Saved settlement verification failed.");
+  }
+
+  console.log("Tournament prizes settled and verified:", tournamentDate, {
+    amounts,
+    alreadyPaid: paid.filter(receipt => receipt.alreadyPaid).length,
+    newlyPaid: paid.filter(receipt => !receipt.alreadyPaid).length
+  });
+  return savedSettlement;
 }
 
 module.exports = { settleTournament };
