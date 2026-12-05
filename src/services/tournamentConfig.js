@@ -6,6 +6,39 @@ const ENTRY_FEE = 200;
 const TOTAL_GROUPS = 32;
 const GROUP_INTERVAL_MINUTES = 5;
 
+const FIXED_ROUND_STARTS = {
+  round32: { hour: 19, minute: 15 },
+  round16: { hour: 20, minute: 40 },
+  quarterfinals: { hour: 21, minute: 25 },
+  semifinals: { hour: 21, minute: 50 },
+  thirdPlace: { hour: 22, minute: 5 },
+  final: { hour: 22, minute: 15 }
+};
+
+// Convert a fixed Addis Ababa tournament time to a UTC timestamp.
+// Addis Ababa is UTC+3 and does not observe daylight-saving changes.
+function getFixedRoundStart(tournamentDate, roundKey) {
+  const match = String(tournamentDate || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const time = FIXED_ROUND_STARTS[roundKey];
+  if (!match || !time) {
+    throw new Error("Invalid tournament date or round key for fixed schedule.");
+  }
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const dateCheck = new Date(Date.UTC(year, month - 1, day));
+  if (
+    dateCheck.getUTCFullYear() !== year ||
+    dateCheck.getUTCMonth() !== month - 1 ||
+    dateCheck.getUTCDate() !== day
+  ) {
+    throw new Error("Invalid tournament date for fixed schedule.");
+  }
+
+  return Date.UTC(year, month - 1, day, time.hour - 3, time.minute, 0, 0);
+}
+
 const PRIZE_SPLIT = {
   first: 50,
   second: 30,
@@ -108,6 +141,8 @@ module.exports = {
   ENTRY_FEE,
   TOTAL_GROUPS,
   PRIZE_SPLIT,
+  FIXED_ROUND_STARTS,
+  getFixedRoundStart,
   createGroups,
   createGroupSchedule,
   createPairings,
