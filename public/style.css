@@ -5446,3 +5446,9 @@ body {
   padding-top: 0;
   padding-bottom: 0;
 }
+
+
+/* TODAY'S WINNERS PRIZE HEADING */
+.prize-heading {
+  text-align: center;
+}
