@@ -400,18 +400,27 @@ router.get("/api/tournament/daily-winners", async (req, res) => {
       ]);
       const finalMatch = finalSnap.val();
       const thirdMatch = thirdSnap.val();
-      if (!finalMatch || finalMatch.status !== "completed" || !finalMatch.winner ||
-          !thirdMatch || thirdMatch.status !== "completed" || !thirdMatch.winner) continue;
+      // Publish Grand Final places as soon as that match is confirmed.
+      // Third and fourth place are appended only after the Third Place match completes.
+      if (!finalMatch || finalMatch.status !== "completed" || !finalMatch.winner) continue;
 
       const finalPlayers = finalEntry.players || [];
-      const thirdPlayers = thirdEntry.players || [];
       const firstId = String(finalMatch.winner.telegramId);
-      const thirdId = String(thirdMatch.winner.telegramId);
       const first = finalPlayers.find(p => String(p.telegramId) === firstId);
       const second = finalPlayers.find(p => String(p.telegramId) !== firstId);
-      const third = thirdPlayers.find(p => String(p.telegramId) === thirdId);
-      const fourth = thirdPlayers.find(p => String(p.telegramId) !== thirdId);
-      if (!first || !second || !third || !fourth) continue;
+      if (!first || !second) continue;
+
+      const thirdPlayers = thirdEntry.players || [];
+      const thirdIsComplete = Boolean(
+        thirdMatch && thirdMatch.status === "completed" && thirdMatch.winner
+      );
+      const thirdId = thirdIsComplete ? String(thirdMatch.winner.telegramId) : "";
+      const third = thirdIsComplete
+        ? thirdPlayers.find(p => String(p.telegramId) === thirdId)
+        : null;
+      const fourth = thirdIsComplete
+        ? thirdPlayers.find(p => String(p.telegramId) !== thirdId)
+        : null;
 
       const registrations = Object.values(tournament.registrations || {})
         .filter(entry => entry && entry.status === "registered");
@@ -435,8 +444,10 @@ router.get("/api/tournament/daily-winners", async (req, res) => {
         places: [
           { place: 1, name: firstName, amount: amounts.first },
           { place: 2, name: secondName, amount: amounts.second },
-          { place: 3, name: thirdName, amount: amounts.third },
-          { place: 4, name: fourthName, amount: amounts.fourth }
+          ...(third && fourth ? [
+            { place: 3, name: thirdName, amount: amounts.third },
+            { place: 4, name: fourthName, amount: amounts.fourth }
+          ] : [])
         ]
       });
       if (results.length >= 30) break;
