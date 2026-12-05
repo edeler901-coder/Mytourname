@@ -176,7 +176,7 @@ function updateTournamentStats(settings) {
     const rank = ({ first: 1, second: 2, third: 3 })[place];
     const winner = yesterdayWinners?.places?.find(player => Number(player.place) === rank);
     element.textContent = showingYesterday
-      ? (winner ? `${winner.name} · ${formatPrizeAmount(winner.amount)}` : "Results pending")
+      ? (winner ? `${winner.name} · ${formatPrizeAmount(winner.amount)}` : "—")
       : formatPrizeAmount(prizes[place]);
   });
 }
@@ -411,6 +411,22 @@ setInterval(() => {
   loadTournamentStats();
   loadDailyWinners(true);
 }, 15000);
+
+// While yesterday is displayed, check for the Grand Final result until it is published.
+// Once the winner record exists, stop checking for that tournament date.
+let lastWinnersCheckDate = "";
+setInterval(() => {
+  if (!latestTournamentSettings || latestTournamentSettings.mainDisplayMode !== "yesterday") return;
+  const targetDate = latestTournamentSettings.mainDisplayDate;
+  const hasCompletedWinners = dailyWinnersData.some(day => day.tournamentDate === targetDate);
+  if (hasCompletedWinners || lastWinnersCheckDate === targetDate) return;
+  lastWinnersCheckDate = targetDate;
+  loadDailyWinners(true).finally(() => {
+    if (!dailyWinnersData.some(day => day.tournamentDate === targetDate)) {
+      lastWinnersCheckDate = "";
+    }
+  });
+}, 60000);
 
 // Statistics are otherwise refreshed only when a registration-change event arrives.
 let tournamentStatsEvents = null;
