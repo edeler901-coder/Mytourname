@@ -1247,6 +1247,12 @@ async function syncMatchStats(tournamentDate, matchId) {
       continue;
     }
 
+    // Avoid another transaction when this match was already recorded.
+    const existingAccount = beforeAccount.val();
+    if (existingAccount?.matchResults?.[matchId]) {
+      continue;
+    }
+
     const result = await accountRef.transaction(account => {
       if (!account) return;
       account.matchResults = account.matchResults || {};
@@ -1264,12 +1270,16 @@ async function syncMatchStats(tournamentDate, matchId) {
       return account;
     });
 
-    // A transaction may abort because this match was already recorded.
-    // That is successful only when the persisted idempotency marker exists.
+    // Confirm the idempotency marker and report whether Firebase committed.
     const savedAccount = result.snapshot && result.snapshot.val();
     if (!savedAccount?.matchResults?.[matchId]) {
       allSynced = false;
-      console.error("Match statistics were not confirmed saved:", playerId, matchId);
+      console.error("Match statistics transaction not confirmed:", {
+        playerId,
+        matchId,
+        committed: result.committed,
+        snapshotExists: Boolean(savedAccount)
+      });
     }
   }
 
