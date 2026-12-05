@@ -132,11 +132,11 @@ function updateTournamentStats(settings) {
   const mainPoolValue = showingYesterday
     ? settings.previousPrizePool : settings.todayPrizePool;
 
-  const title = document.getElementById("mainTournamentTitle");
+  const title = document.getElementById("mainTournamentHeading");
   const prizeHeading = document.getElementById("mainPrizeHeading");
-  if (title) title.textContent = showingYesterday
-    ? "🏆 የትላንቱ የቢንጎ ውድድር"
-    : "🏆 የዛሬው የቢንጎ ውድድር";
+  if (title && title.firstChild) title.firstChild.textContent = showingYesterday
+    ? "🏆 የትላንቱ የቢንጎ ውድድር "
+    : "🏆 የዛሬው የቢንጎ ውድድር ";
   if (prizeHeading) prizeHeading.textContent = showingYesterday
     ? "🏅 የትላንት አሸናኞች ያገኙት"
     : "🏅 የዛሬ አሸናፊዎች የሚያገኙት";
