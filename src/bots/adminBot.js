@@ -2,6 +2,8 @@ const TelegramBot = require("node-telegram-bot-api");
 const crypto = require("crypto");
 const { db } = require("../config/firebase");
 const { issueAdminPreviewToken } = require("../services/adminPreviewTokens");
+const { settleTournament } = require("../services/tournamentSettlementService");
+const { PRIZE_SPLIT } = require("../services/tournamentConfig");
 
 const TOKEN = process.env.ADMIN_BOT_TOKEN;
 const ADMIN_ID = process.env.ADMIN_ID ? String(process.env.ADMIN_ID) : "";
@@ -48,11 +50,98 @@ if (!TOKEN || !ADMIN_ID) {
     return { id: String(playerId), player };
   }
 
+
+  function validTournamentDate(value) {
+    const date = String(value || "").trim();
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return null;
+    const parsed = new Date(date + "T00:00:00Z");
+    return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date ? date : null;
+  }
+
+  async function buildSettlementReport(date) {
+    const snap = await db.ref("tournaments/" + date).once("value");
+    const t = snap.val();
+    if (!t) return "Tournament " + date + " was not found.";
+    const rounds = t.bracket && t.bracket.rounds || {};
+    const fe = rounds.final && Object.values(rounds.final.matches || {})[0];
+    const te = rounds.thirdPlace && Object.values(rounds.thirdPlace.matches || {})[0];
+    const lines = ["💰 SETTLEMENT — " + date, "Tournament: " + String(t.status || "unknown"),
+      "Settlement record: " + (t.settlement ? String(t.settlement.status || "exists") : "MISSING")];
+    if (!fe || !te) return lines.concat("Final or third-place bracket record is missing.").join("\\n");
+    const [fs, ts] = await Promise.all([
+      db.ref("tournaments/" + date + "/matches/" + fe.matchId).once("value"),
+      db.ref("tournaments/" + date + "/matches/" + te.matchId).once("value")
+    ]);
+    const fm = fs.val(), tm = ts.val();
+    if (!fm || fm.status !== "completed" || !fm.winner || !tm || tm.status !== "completed" || !tm.winner)
+      return lines.concat("Final and third-place results are not both confirmed.").join("\\n");
+    const find = (entry, id) => (entry.players || []).find(p => String(p.telegramId) === String(id));
+    const ps = [find(fe, fm.winner.telegramId),
+      (fe.players || []).find(p => String(p.telegramId) !== String(fm.winner.telegramId)),
+      find(te, tm.winner.telegramId),
+      (te.players || []).find(p => String(p.telegramId) !== String(tm.winner.telegramId))];
+    if (ps.some(p => !p)) return lines.concat("Placement participants do not match match results.").join("\\n");
+    const regs = Object.values(t.registrations || {}).filter(e => e && e.status === "registered");
+    const gross = Math.round(regs.reduce((sum, e) => sum + Number(e.entryFee || t.entryFee || 0), 0) * 100) / 100;
+    const refund = Math.round(Number(t.entryFee || 200) * 100) / 100;
+    const pot = Math.round((gross - refund) * 100) / 100;
+    const amounts = t.settlement && t.settlement.amounts || {
+      first: Math.round(pot * PRIZE_SPLIT.first) / 100,
+      second: Math.round(pot * PRIZE_SPLIT.second) / 100,
+      third: Math.round(pot * PRIZE_SPLIT.third) / 100,
+      fourth: refund,
+      house: Math.round(pot * PRIZE_SPLIT.house) / 100
+    };
+    const places = ["first", "second", "third", "fourth"];
+    for (let i = 0; i < ps.length; i++) {
+      const p = ps[i], id = String(p.telegramId);
+      const path = p.isSimulator === true ? "simulators/" + id : "players/" + id;
+      const aSnap = await db.ref(path).once("value"), a = aSnap.val();
+      const payout = a && a.tournamentPayouts && a.tournamentPayouts["tournament_" + date + "_" + places[i]];
+      const amount = Number(amounts[places[i]] || 0);
+      const paid = payout && payout.status === "paid" && Math.round(Number(payout.amount) * 100) === Math.round(amount * 100);
+      lines.push((paid ? "✅ PAID " : "❌ NOT PAID ") + (i + 1) + ". " +
+        (p.displayName || p.username || id) + " — " + amount.toFixed(2) + " Br" +
+        (a ? " | balance: " + Number(a.balance || 0).toFixed(2) + " Br" : " | account missing"));
+    }
+    const ledger = await db.ref("houseLedger/" + date).once("value");
+    lines.push("House: " + Number(amounts.house || 0).toFixed(2) + " Br | ledger: " + (ledger.exists() ? "exists" : "MISSING"));
+    lines.push("Gross pool: " + gross.toFixed(2) + " Br");
+    return lines.join("\\n");
+  }
+
   bot.setMyCommands([
     { command: "start", description: "Open admin menu" },
     { command: "menu", description: "Open admin menu" },
     { command: "cancel", description: "Cancel current action" },
+    { command: "settlement", description: "Check tournament payouts" },
+    { command: "settlement_retry", description: "Safely retry unpaid tournament payouts" },
   ]).catch(error => console.error("Admin bot commands setup failed:", error.message));
+
+
+  bot.onText(/^\\/settlement(?:@\\w+)?(?:\\s+(\\d{4}-\\d{2}-\\d{2}))?$/, async (msg, match) => {
+    if (!isAdmin(msg.from.id)) return;
+    const date = validTournamentDate(match && match[1]);
+    if (!date) return bot.sendMessage(msg.chat.id, "Usage: /settlement YYYY-MM-DD");
+    try { return bot.sendMessage(msg.chat.id, await buildSettlementReport(date), menu()); }
+    catch (error) { console.error("Admin settlement report failed:", date, error); return bot.sendMessage(msg.chat.id, "Unable to read settlement. Check server logs."); }
+  });
+
+  bot.onText(/^\\/settlement_retry(?:@\\w+)?(?:\\s+(\\d{4}-\\d{2}-\\d{2}))?$/, async (msg, match) => {
+    if (!isAdmin(msg.from.id)) return;
+    const date = validTournamentDate(match && match[1]);
+    if (!date) return bot.sendMessage(msg.chat.id, "Usage: /settlement_retry YYYY-MM-DD");
+    try {
+      const report = await buildSettlementReport(date);
+      const snap = await db.ref("tournaments/" + date).once("value");
+      const t = snap.val();
+      if (!t || t.status !== "completed") return bot.sendMessage(msg.chat.id, report + "\\n\\nRetry blocked: tournament must be completed.", menu());
+      sessions.set(ADMIN_ID, { step: "settlement_confirm", tournamentDate: date });
+      return bot.sendMessage(msg.chat.id, report + "\\n\\nConfirm safe retry? Existing payout IDs are checked to prevent duplicate credits.", {
+        reply_markup: { inline_keyboard: [[{ text: "✅ Retry unpaid payouts", callback_data: "admin:settlement_retry" }], [{ text: "❌ Cancel", callback_data: "admin:cancel" }]] }
+      });
+    } catch (error) { console.error("Admin settlement retry preparation failed:", date, error); return bot.sendMessage(msg.chat.id, "Retry preparation failed. No payout was attempted."); }
+  });
 
   bot.onText(/^\/(start|menu)(?:@\w+)?$/, async msg => {
     if (!isAdmin(msg.from.id)) return;
@@ -75,6 +164,31 @@ if (!TOKEN || !ADMIN_ID) {
     try {
       const chatId = query.message.chat.id;
       const data = String(query.data || "");
+
+
+      if (data === "admin:settlement_retry") {
+        const session = sessions.get(ADMIN_ID);
+        if (!session || session.step !== "settlement_confirm" || !validTournamentDate(session.tournamentDate)) {
+          await bot.answerCallbackQuery(query.id, { text: "Retry confirmation expired." }); return;
+        }
+        const date = session.tournamentDate;
+        await bot.answerCallbackQuery(query.id, { text: "Checking and retrying payouts..." });
+        try {
+          const snap = await db.ref("tournaments/" + date).once("value"), t = snap.val();
+          if (!t || t.status !== "completed") {
+            sessions.delete(ADMIN_ID);
+            return bot.sendMessage(chatId, "Retry stopped: tournament is not completed. No payout attempted.", menu());
+          }
+          const result = await settleTournament(date);
+          sessions.delete(ADMIN_ID);
+          if (!result || result.status !== "paid") return bot.sendMessage(chatId, "Settlement did not verify as paid. Check Render logs; do not manually credit players.", menu());
+          return bot.sendMessage(chatId, "✅ SETTLEMENT RETRY FINISHED\\n\\n" + await buildSettlementReport(date), menu());
+        } catch (error) {
+          sessions.delete(ADMIN_ID);
+          console.error("Admin settlement retry failed:", date, error);
+          return bot.sendMessage(chatId, "Settlement retry failed: " + String(error.message || error) + "\\nNo success is being reported. Check Render logs.", menu());
+        }
+      }
 
       if (data === "admin:preview") {
         await bot.answerCallbackQuery(query.id, { text: "Preparing a private preview..." });
