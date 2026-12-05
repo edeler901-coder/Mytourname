@@ -316,21 +316,14 @@ async function processTournamentProgression(tournamentDate) {
     await stageIsComplete(tournamentDate, rounds.thirdPlace);
 
   if (finalComplete && thirdPlaceComplete) {
-    const completed = await tournamentRef.transaction(current => {
-      if (!current) return;
-      if (current.status === "completed") return current;
-      current.status = "completed";
-      current.completedAt = Date.now();
-      current.bracket = current.bracket || {};
-      current.bracket.status = "completed";
-      current.bracket.thirdPlaceStatus = "completed";
-      return current;
-    });
-    if (completed.snapshot && completed.snapshot.val() &&
-        completed.snapshot.val().status === "completed") {
-      await settleTournament(tournamentDate);
+    const completed = await require("./tournamentSettlementService")
+      .ensureTournamentCompletedFromResults(tournamentDate);
+    if (!completed) {
+      console.error("Tournament completion was not saved; verified final and third-place results will be retried:", tournamentDate);
+      return;
     }
-    console.log("Tournament progression completed:", tournamentDate);
+    console.log("Tournament completion verified and saved:", tournamentDate);
+    await settleTournament(tournamentDate);
   }
 }
 
