@@ -2,7 +2,7 @@ const TelegramBot = require("node-telegram-bot-api");
 const crypto = require("crypto");
 const { db } = require("../config/firebase");
 const { issueAdminPreviewToken } = require("../services/adminPreviewTokens");
-const { settleTournament } = require("../services/tournamentSettlementService");
+const { settleTournament, ensureTournamentCompletedFromResults } = require("../services/tournamentSettlementService");
 const { PRIZE_SPLIT } = require("../services/tournamentConfig");
 
 const TOKEN = process.env.ADMIN_BOT_TOKEN;
@@ -132,10 +132,11 @@ if (!TOKEN || !ADMIN_ID) {
     const date = validTournamentDate(match && match[1]);
     if (!date) return bot.sendMessage(msg.chat.id, "Usage: /settlement_retry YYYY-MM-DD");
     try {
+      const resultsVerified = await ensureTournamentCompletedFromResults(date);
       const report = await buildSettlementReport(date);
       const snap = await db.ref("tournaments/" + date).once("value");
       const t = snap.val();
-      if (!t || t.status !== "completed") return bot.sendMessage(msg.chat.id, report + "\n\nRetry blocked: tournament must be completed.", menu());
+      if (!resultsVerified || !t || t.status !== "completed") return bot.sendMessage(msg.chat.id, report + "\n\nRetry blocked: final and third-place results must both be verified first. No payout attempted.", menu());
       sessions.set(ADMIN_ID, { step: "settlement_confirm", tournamentDate: date });
       return bot.sendMessage(msg.chat.id, report + "\n\nConfirm safe retry? Existing payout IDs are checked to prevent duplicate credits.", {
         reply_markup: { inline_keyboard: [[{ text: "✅ Retry unpaid payouts", callback_data: "admin:settlement_retry" }], [{ text: "❌ Cancel", callback_data: "admin:cancel" }]] }
@@ -174,10 +175,11 @@ if (!TOKEN || !ADMIN_ID) {
         const date = session.tournamentDate;
         await bot.answerCallbackQuery(query.id, { text: "Checking and retrying payouts..." });
         try {
+          const resultsVerified = await ensureTournamentCompletedFromResults(date);
           const snap = await db.ref("tournaments/" + date).once("value"), t = snap.val();
-          if (!t || t.status !== "completed") {
+          if (!resultsVerified || !t || t.status !== "completed") {
             sessions.delete(ADMIN_ID);
-            return bot.sendMessage(chatId, "Retry stopped: tournament is not completed. No payout attempted.", menu());
+            return bot.sendMessage(chatId, "Retry stopped: final and third-place results could not both be verified. No payout attempted.", menu());
           }
           const result = await settleTournament(date);
           sessions.delete(ADMIN_ID);
