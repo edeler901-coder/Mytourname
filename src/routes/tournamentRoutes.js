@@ -436,7 +436,10 @@ router.get("/api/tournament/daily-winners", async (req, res) => {
         fourth: Number.isFinite(Number(savedAmounts.fourth)) ? Number(savedAmounts.fourth) : 0
       };
       const [firstName, secondName, thirdName, fourthName] = await Promise.all([
-        resolveName(first), resolveName(second), resolveName(third), resolveName(fourth)
+        resolveName(first),
+        resolveName(second),
+        third ? resolveName(third) : Promise.resolve(null),
+        fourth ? resolveName(fourth) : Promise.resolve(null)
       ]);
       results.push({
         tournamentDate: date,
