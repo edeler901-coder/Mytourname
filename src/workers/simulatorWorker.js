@@ -39,7 +39,13 @@ function getRegistrationTournamentDate() {
 
 function getRegistrationDeadline(dateString) {
   const [year, month, day] = dateString.split("-").map(Number);
-  return Date.UTC(year, month - 1, day, 13, 20, 0, 0);
+  const registrationDay = new Date(Date.UTC(year, month - 1, day - 1));
+  return Date.UTC(
+    registrationDay.getUTCFullYear(),
+    registrationDay.getUTCMonth(),
+    registrationDay.getUTCDate(),
+    20, 45, 0, 0
+  );
 }
 
 function getAddisTimestamp(dateString, hour, minute) {
@@ -91,7 +97,7 @@ async function prepareDailyBatch() {
   const existingBatchSnapshot = await batchRef.once("value");
   const existingBatch = existingBatchSnapshot.val();
   if (existingBatch && existingBatch.tournamentDate === tournamentDate &&
-      existingBatch.version === 3) return existingBatch;
+      existingBatch.version === 4) return existingBatch;
 
   const tournament = await getOpenTournament(tournamentDate);
   if (!tournament) return null;
@@ -139,8 +145,8 @@ async function prepareDailyBatch() {
     const fixedTime = fixedTimes.get(id);
     entries[id] = {
       playerId: id,
-      // Spread simulator registrations across the active tournament's full
-      // 4:30 PM-to-4:20 PM registration window.
+      // Spread simulator registrations across the 4:30 PM-to-11:45 PM
+      // Addis Ababa registration window on the day before the tournament.
       runAt: alreadyRegistered ? now : now + crypto.randomInt(duration + 1),
       scheduledBatch: "random",
       nextAttemptAt: now,
@@ -152,9 +158,9 @@ async function prepareDailyBatch() {
 
   const transaction = await batchRef.transaction(current => {
     if (current && current.tournamentDate === tournamentDate &&
-        current.version === 3) return current;
+        current.version === 4) return current;
     return {
-      version: 3,
+      version: 4,
       registrationDate,
       tournamentDate,
       dailyTarget: selectedIds.length,
@@ -332,7 +338,7 @@ async function processDailyBatch() {
       processing: 0,
       registrationOpen: true,
       updatedAt: Date.now(),
-      system: "daily_batch_v3"
+      system: "daily_batch_v4"
     });
 
     if (attempted) {
