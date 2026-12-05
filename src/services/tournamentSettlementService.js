@@ -74,6 +74,64 @@ async function creditTournamentPrize(tournamentDate, player, place, amount) {
   };
 }
 
+
+async function ensureTournamentCompletedFromResults(tournamentDate) {
+  const tournamentRef = db.ref("tournaments/" + tournamentDate);
+  const tournamentSnapshot = await tournamentRef.once("value");
+  const tournament = tournamentSnapshot.val();
+  if (!tournament) return false;
+
+  const rounds = tournament.bracket && tournament.bracket.rounds || {};
+  const finalEntry = rounds.final && Object.values(rounds.final.matches || {})[0];
+  const thirdEntry = rounds.thirdPlace && Object.values(rounds.thirdPlace.matches || {})[0];
+  if (!finalEntry || !thirdEntry || !finalEntry.matchId || !thirdEntry.matchId) return false;
+
+  const [finalSnapshot, thirdSnapshot] = await Promise.all([
+    db.ref("tournaments/" + tournamentDate + "/matches/" + finalEntry.matchId).once("value"),
+    db.ref("tournaments/" + tournamentDate + "/matches/" + thirdEntry.matchId).once("value")
+  ]);
+  const finalMatch = finalSnapshot.val();
+  const thirdMatch = thirdSnapshot.val();
+  if (!finalMatch || finalMatch.status !== "completed" || !finalMatch.winner ||
+      !thirdMatch || thirdMatch.status !== "completed" || !thirdMatch.winner) return false;
+
+  const participantIds = [
+    ...(finalEntry.players || []).map(player => String(player.telegramId)),
+    ...(thirdEntry.players || []).map(player => String(player.telegramId))
+  ];
+  const finalWinnerId = String(finalMatch.winner.telegramId || "");
+  const thirdWinnerId = String(thirdMatch.winner.telegramId || "");
+  if (participantIds.length !== 4 || participantIds.some(id => !id) ||
+      new Set(participantIds).size !== 4 ||
+      !participantIds.slice(0, 2).includes(finalWinnerId) ||
+      !participantIds.slice(2, 4).includes(thirdWinnerId)) return false;
+
+  const statusRef = tournamentRef.child("status");
+  const statusSnapshot = await statusRef.once("value");
+  const currentStatus = statusSnapshot.val();
+  if (currentStatus !== "completed" && currentStatus !== "assigned") return false;
+
+  if (currentStatus !== "completed") {
+    const result = await statusRef.transaction(current => {
+      if (current === "completed") return current;
+      if (current === "assigned") return "completed";
+      if (current === null) return null;
+      return;
+    });
+    const savedStatus = result.snapshot && result.snapshot.val();
+    if ((!result.committed && savedStatus !== "completed") || savedStatus !== "completed") {
+      return false;
+    }
+  }
+
+  await tournamentRef.update({
+    completedAt: tournament.completedAt || Date.now(),
+    "bracket/status": "completed",
+    "bracket/thirdPlaceStatus": "completed"
+  });
+  return true;
+}
+
 async function settleTournament(tournamentDate) {
   const tournamentRef = db.ref("tournaments/" + tournamentDate);
   const snapshot = await tournamentRef.once("value");
@@ -83,8 +141,11 @@ async function settleTournament(tournamentDate) {
     return null;
   }
   if (tournament.status !== "completed") {
-    console.warn("Tournament settlement waiting: tournament status is", tournament.status, tournamentDate);
-    return null;
+    const completedFromResults = await ensureTournamentCompletedFromResults(tournamentDate);
+    if (!completedFromResults) {
+      console.warn("Tournament settlement waiting: final and third-place results are not both verified, or tournament status cannot be completed:", tournament.status, tournamentDate);
+      return null;
+    }
   }
 
   const rounds = tournament.bracket && tournament.bracket.rounds || {};
@@ -221,4 +282,4 @@ async function settleTournament(tournamentDate) {
   return savedSettlement;
 }
 
-module.exports = { settleTournament };
+module.exports = { settleTournament, ensureTournamentCompletedFromResults };
