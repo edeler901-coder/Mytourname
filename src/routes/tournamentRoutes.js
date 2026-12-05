@@ -416,14 +416,8 @@ router.get("/api/tournament/brackets", async (req, res) => {
     let snapshot = await db.ref("tournaments/" + tournamentDate).once("value");
     let tournament = snapshot.val();
 
-    // Before today's tournament has been assigned, show tomorrow's registration.
-    if (!tournament || !tournament.groups) {
-      const [year, month, day] = tournamentDate.split("-").map(Number);
-      tournamentDate = new Date(Date.UTC(year, month - 1, day + 1))
-        .toISOString().slice(0, 10);
-      snapshot = await db.ref("tournaments/" + tournamentDate).once("value");
-      tournament = snapshot.val();
-    }
+    // Brackets always belong to today's tournament. Do not switch to
+    // tomorrow merely because today's groups have not been assigned yet.
 
     if (!tournament) {
       return res.json({
