@@ -250,7 +250,6 @@ async function processDailyBatch() {
   cycleRunning = true;
 
   try {
-    const registrationDate = getAddisDate();
     const tournamentDate = getRegistrationTournamentDate();
     const batchKey = tournamentDate;
     let batch = await prepareDailyBatch();
