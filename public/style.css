@@ -5425,6 +5425,13 @@ body {
   transform-origin:center;
 }
 
+/* Enlarge only today's closed padlock to twice its normal size. */
+.tournament-live-stats .today-stats-group .status-lock-icon {
+  display:inline-block;
+  transform:scale(2);
+  transform-origin:center;
+}
+
 
 /* BRACKETS — keep exactly 5px between stacked player rows */
 .tab-content .group-player-list {
