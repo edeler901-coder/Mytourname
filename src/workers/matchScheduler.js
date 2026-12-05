@@ -29,6 +29,26 @@ const activeDrawTimers = new Map();
 const activeDrawLocks = new Set();
 const simulatorSelectionTimes = new Map();
 const sentNotificationFlags = new Set();
+const completedStatsSynced = new Set();
+const statsSyncRetryAt = new Map();
+
+async function syncCompletedMatchStats(tournamentDate, matchId) {
+  const key = `${tournamentDate}_${matchId}`;
+  if (completedStatsSynced.has(key)) return true;
+
+  const retryAt = statsSyncRetryAt.get(key) || 0;
+  if (Date.now() < retryAt) return false;
+
+  // Retry incomplete or temporarily failed syncs at most once every 30 seconds.
+  // Both in-memory guards reset on restart, so startup recovery remains intact.
+  statsSyncRetryAt.set(key, Date.now() + 30000);
+  const synced = await syncMatchStats(tournamentDate, matchId);
+  if (synced) {
+    completedStatsSynced.add(key);
+    statsSyncRetryAt.delete(key);
+  }
+  return synced;
+}
 
 function stopIndependentDrawing(key) {
   const timer = activeDrawTimers.get(key);
@@ -275,7 +295,7 @@ async function processScheduledMatches() {
         }
 
         if (state.status === "completed") {
-          await syncMatchStats(tournamentDate, group.matchId);
+          await syncCompletedMatchStats(tournamentDate, group.matchId);
           continue;
         }
 
@@ -411,7 +431,7 @@ async function processScheduledMatches() {
 
         // Retry completed-match statistics safely after any process restart.
         if (state && state.status === "completed") {
-          await syncMatchStats(tournamentDate, group.matchId);
+          await syncCompletedMatchStats(tournamentDate, group.matchId);
           continue;
         }
 
