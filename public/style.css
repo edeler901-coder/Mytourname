@@ -5355,12 +5355,17 @@ body {
   letter-spacing:.45px;
 }
 .tournament-live-stats .next-stats-group .stats-group-heading { color:#c7c0e5; }
-.tournament-live-stats .stats-group-heading span {
+.tournament-live-stats .stats-group-heading > span {
   color:#bdb4cf;
-  font-size:8px;
+  font-size:16px;
   font-weight:800;
   letter-spacing:.25px;
   text-align:right;
+}
+
+/* Keep each padlock at its existing 2x size while status text doubles. */
+.tournament-live-stats .stats-group-heading .status-lock-icon {
+  font-size:8px;
 }
 .tournament-live-stats .stats-group-grid {
   display:grid;
