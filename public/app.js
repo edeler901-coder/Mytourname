@@ -796,15 +796,46 @@ async function showBrackets() {
             </article>
           `;
         }).join("")
-      : Array.from({length:32},(_,index)=>`
-          <article class="group-card" data-group-card>
-            <button type="button" class="group-card-toggle" aria-expanded="false">
-              <span class="group-card-top"><strong>Match #${index+1}</strong><span class="group-scheduled-date">Schedule pending</span></span>
-              <span class="group-card-meta"><span class="group-status status-scheduled">Scheduled</span><span class="group-player-count">0P</span><span class="group-chevron" aria-hidden="true">⌄</span></span>
-            </button>
-            <div class="group-card-details" hidden><p class="group-empty">Players will appear after assignments.</p></div>
-          </article>
-        `).join("");
+      : Array.from({ length: 32 }, (_, index) => {
+          const tournamentDate = String(data.tournamentDate || "");
+          const dateParts = tournamentDate.split("-").map(Number);
+          const hasValidDate = /^\d{4}-\d{2}-\d{2}$/.test(tournamentDate) &&
+            dateParts.length === 3 && dateParts.every(Number.isFinite);
+          // 4:30 PM Addis Ababa is 13:30 UTC; each following match is five minutes later.
+          const scheduledAt = hasValidDate
+            ? new Date(Date.UTC(dateParts[0], dateParts[1] - 1, dateParts[2], 13, 30 + index * 5)).toISOString()
+            : "";
+          const scheduledDate = scheduledAt
+            ? new Date(scheduledAt).toLocaleString("en-US", {
+                timeZone: "Africa/Addis_Ababa",
+                month: "short",
+                day: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+                hour12: true
+              })
+            : "Schedule pending";
+          return \`
+            <article class="group-card" data-group-card>
+              <button type="button" class="group-card-toggle" aria-expanded="false">
+                <span class="group-card-top">
+                  <strong>Match #\${index + 1}</strong>
+                  <span class="group-card-time">
+                    <span class="group-clock-icon" aria-hidden="true">◷</span>
+                    <span class="group-scheduled-date">\${safe(scheduledDate)}</span>
+                    <b class="group-countdown" data-group-countdown data-start-at="\${safe(scheduledAt)}" data-status="scheduled">Loading...</b>
+                  </span>
+                </span>
+                <span class="group-card-meta">
+                  <span class="group-status status-scheduled">Scheduled</span>
+                  <span class="group-player-count">0P</span>
+                  <span class="group-chevron" aria-hidden="true">⌄</span>
+                </span>
+              </button>
+              <div class="group-card-details" hidden><p class="group-empty">Players will appear after assignments.</p></div>
+            </article>
+          \`;
+        }).join("");
 
     const stageDefinitions = [
       ["round32", "ROUND OF 32", "16 MATCHES", "round-blue"],
