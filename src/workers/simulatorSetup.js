@@ -1,5 +1,4 @@
 const { db } = require("../config/firebase");
-const crypto = require("crypto");
 
 const STARTING_BALANCE = 10000;
 const FUNDING_VERSION = 2;
@@ -16,7 +15,6 @@ async function createSimulators() {
   const now = Date.now();
 
   // Read once and skip the transaction when all 75 simulator accounts
-  // already have valid simulator identity, permanent name suffixes,
   // funding versions, and sufficient balances.
   const existingSnapshot = await db.ref("simulators").once("value");
   const existingAccounts = existingSnapshot.val() || {};
@@ -27,7 +25,6 @@ async function createSimulators() {
       account &&
       account.isSimulator === true &&
       account.accountType === "simulator" &&
-      /\\d{4}$/.test(String(account.displayName || "").trim()) &&
       Number(account.fundingVersion || 0) >= FUNDING_VERSION &&
       Number(account.lowBalanceTopupVersion || 0) >= LOW_BALANCE_TOPUP_VERSION &&
       Number.isFinite(balance) &&
@@ -89,30 +86,11 @@ async function createSimulators() {
     balancePreservedAfterCheckCount = 0;
     skippedCount = 0;
 
-    const usedNameSuffixes = new Set(
-      Object.values(existing)
-        .filter(account => account && account.isSimulator === true && account.accountType === "simulator")
-        .map(account => String(account.displayName || "").match(/(\d{4})$/)?.[1])
-        .filter(Boolean)
-    );
-    function assignNameSuffix() {
-      let suffix;
-      do {
-        suffix = String(crypto.randomInt(1000, 10000));
-      } while (usedNameSuffixes.has(suffix));
-      usedNameSuffixes.add(suffix);
-      return suffix;
-    }
-
     for (const [id, newAccount] of Object.entries(updates)) {
       const current = existing[id];
 
       if (!current) {
-        const suffix = assignNameSuffix();
-        existing[id] = {
-          ...newAccount,
-          displayName: String(newAccount.displayName || newAccount.username || "Simulator") + " " + suffix
-        };
+        existing[id] = { ...newAccount };
         createdCount++;
         continue;
       }
@@ -126,14 +104,8 @@ async function createSimulators() {
         continue;
       }
 
-      // The four-digit identifier lives in displayName; no separate number field.
-      const currentName = String(current.displayName || current.username || "Simulator").trim();
-      if (!/\d{4}$/.test(currentName)) {
-        current.displayName = currentName + " " + assignNameSuffix();
-      } else {
-        current.displayName = currentName;
-        usedNameSuffixes.add(currentName.match(/(\d{4})$/)[1]);
-      }
+      // Keep the configured simulator name; no numeric suffix is required.
+      current.displayName = String(current.displayName || current.username || "Simulator").trim();
       delete current.simulatorNumber;
 
       const currentBalance =
