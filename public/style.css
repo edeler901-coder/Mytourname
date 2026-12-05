@@ -5419,8 +5419,27 @@ body {
 
 /* TODAY'S WINNERS PRIZE HEADING */
 .prize-heading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
   text-align: center;
-  color: #c4bdd5;
+  color: #f3d17d;
+  font-weight: 800;
+  text-shadow: 0 0 10px #f5c75a55;
+}
+
+.prize-heading::before,
+.prize-heading::after {
+  content: "";
+  flex: 1 1 auto;
+  max-width: 70px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #d6ad55);
+}
+
+.prize-heading::after {
+  background: linear-gradient(90deg, #d6ad55, transparent);
 }
 
 
