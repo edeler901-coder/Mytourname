@@ -5715,3 +5715,15 @@ body {
     font-size: 13px;
   }
 }
+
+
+/* HOME PRIZE HEADING — equal spacing above and below the Amharic heading. */
+.prize-heading {
+  margin-top: 16px;
+}
+
+@media (max-width: 480px) {
+  body:has(.bottom-nav button[data-tab="home"].active) .prize-heading {
+    margin-top: 12px;
+  }
+}
