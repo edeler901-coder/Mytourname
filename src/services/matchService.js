@@ -9,7 +9,7 @@ const {
 // =====================================
 
 const TOTAL_NUMBERS = 75;
-const DRAW_INTERVAL_MS = 5000;
+const DRAW_INTERVAL_MS = 4000;
 const BOARD_SELECTION_MS = 100000;
 
 const COLUMNS = ["B", "I", "N", "G", "O"];
