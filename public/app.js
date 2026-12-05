@@ -618,7 +618,7 @@ function parseBracketTimestamp(value) {
   if (value === null || value === undefined || value === "") return null;
   if (typeof value === "number" && Number.isFinite(value)) return value;
   const text = String(value).trim();
-  if (/^\\d{10,13}$/.test(text)) {
+  if (/^\d{10,13}$/.test(text)) {
     const numeric = Number(text);
     return text.length === 10 ? numeric * 1000 : numeric;
   }
