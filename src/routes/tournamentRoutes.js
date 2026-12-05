@@ -250,39 +250,63 @@ router.get("/api/tournament/settings", async (req, res) => {
     clockParts.forEach(part => { if (part.type !== "literal") clock[part.type] = Number(part.value); });
     const activeRegistrationDate = clock.hour * 60 + clock.minute >= 16 * 60 + 30 ? tomorrow : today;
 
-    const [todaySnapshot, activeRegistrationSnapshot] = await Promise.all([
+    const [todaySnapshot, nextSnapshot, activeRegistrationSnapshot] = await Promise.all([
       db.ref(`tournaments/${today}`).once("value"),
+      db.ref(`tournaments/${tomorrow}`).once("value"),
       db.ref(`tournaments/${activeRegistrationDate}`).once("value")
     ]);
-    const registrationTournament = activeRegistrationSnapshot.val() || {};
-    const registrationEntries = Object.values(registrationTournament.registrations || {}).filter(
+    const todayTournament = todaySnapshot.val() || {};
+    const nextTournament = nextSnapshot.val() || {};
+    const activeTournament = activeRegistrationSnapshot.val() || {};
+    const todayEntries = Object.values(todayTournament.registrations || {}).filter(
       entry => entry && entry.status === "registered"
     );
-
-    const entryFee = Number(registrationTournament.entryFee || ENTRY_FEE);
+    const nextEntries = Object.values(nextTournament.registrations || {}).filter(
+      entry => entry && entry.status === "registered"
+    );
+    const activeEntries = Object.values(activeTournament.registrations || {}).filter(
+      entry => entry && entry.status === "registered"
+    );
     const money = value => Math.round((Number(value) + Number.EPSILON) * 100) / 100;
-    // Homepage statistics always follow the tournament currently accepting
-    // registrations. At 4:30 PM this switches to tomorrow's fresh record,
-    // leaving today's locked prize snapshot untouched in its own record.
-    const lockedPool = registrationTournament.prizePoolSnapshot || null;
-    const prizePool = lockedPool
-      ? Number(lockedPool.grossPot || 0)
-      : money(registrationEntries.reduce(
-          (total, entry) => total + Number(entry.entryFee || entryFee), 0
-        ));
-    const fourthRefund = lockedPool
-      ? Number(lockedPool.amounts?.fourth || 0)
-      : (prizePool > 0 ? entryFee : 0);
-    const distributablePot = lockedPool
-      ? Number(lockedPool.distributablePot || 0)
-      : Math.max(0, money(prizePool - fourthRefund));
-    const calculatedPrizes = lockedPool && lockedPool.amounts
+
+    // Today's figures are frozen from today's assignment snapshot once available.
+    const todayLockedPool = todayTournament.prizePoolSnapshot || null;
+    const todayEntryFee = Number(todayTournament.entryFee || ENTRY_FEE);
+    const todayRegisteredPlayers = todayLockedPool
+      ? Number(todayLockedPool.registeredPlayers || 0) : todayEntries.length;
+    const todayPrizePool = todayLockedPool
+      ? Number(todayLockedPool.grossPot || 0)
+      : money(todayEntries.reduce((total, entry) =>
+          total + Number(entry.entryFee || todayEntryFee), 0));
+
+    // The lower row always reports tomorrow's registration record, independently
+    // of the active registration window and today's fixed bracket figures.
+    const nextEntryFee = Number(nextTournament.entryFee || ENTRY_FEE);
+    const nextRegisteredPlayers = nextEntries.length;
+    const nextPrizePool = money(nextEntries.reduce((total, entry) =>
+      total + Number(entry.entryFee || nextEntryFee), 0));
+
+    // Keep the existing registration button tied to the currently active window.
+    const activeEntryFee = Number(activeTournament.entryFee || ENTRY_FEE);
+    const registeredPlayers = activeEntries.length;
+    const simulatorPlayers = activeEntries.filter(entry => entry.isSimulator === true).length;
+    const grossContributions = money(activeEntries.reduce(
+      (total, entry) => total + Number(entry.entryFee || activeEntryFee), 0
+    ));
+
+    const fourthRefund = todayLockedPool
+      ? Number(todayLockedPool.amounts?.fourth || 0)
+      : (todayPrizePool > 0 ? todayEntryFee : 0);
+    const distributablePot = todayLockedPool
+      ? Number(todayLockedPool.distributablePot || 0)
+      : Math.max(0, money(todayPrizePool - fourthRefund));
+    const calculatedPrizes = todayLockedPool && todayLockedPool.amounts
       ? {
-          first: Number(lockedPool.amounts.first || 0),
-          second: Number(lockedPool.amounts.second || 0),
-          third: Number(lockedPool.amounts.third || 0),
-          fourth: Number(lockedPool.amounts.fourth || 0),
-          house: Number(lockedPool.amounts.house || 0)
+          first: Number(todayLockedPool.amounts.first || 0),
+          second: Number(todayLockedPool.amounts.second || 0),
+          third: Number(todayLockedPool.amounts.third || 0),
+          fourth: Number(todayLockedPool.amounts.fourth || 0),
+          house: Number(todayLockedPool.amounts.house || 0)
         }
       : {
           first: money(distributablePot * PRIZE_SPLIT.first / 100),
@@ -291,9 +315,8 @@ router.get("/api/tournament/settings", async (req, res) => {
           fourth: fourthRefund,
           house: money(distributablePot * PRIZE_SPLIT.house / 100)
         };
-    const savedAmounts = registrationTournament.settlement && registrationTournament.settlement.status === "paid"
-      ? registrationTournament.settlement.amounts
-      : null;
+    const savedAmounts = todayTournament.settlement && todayTournament.settlement.status === "paid"
+      ? todayTournament.settlement.amounts : null;
     const prizes = savedAmounts ? {
       first: Number(savedAmounts.first || 0),
       second: Number(savedAmounts.second || 0),
@@ -302,14 +325,8 @@ router.get("/api/tournament/settings", async (req, res) => {
       house: Number(savedAmounts.house || 0)
     } : calculatedPrizes;
 
-    const registeredPlayers = registrationEntries.length;
-    const simulatorPlayers = registrationEntries.filter(entry => entry.isSimulator === true).length;
-    const grossContributions = money(registrationEntries.reduce(
-      (total, entry) => total + Number(entry.entryFee || entryFee), 0
-    ));
-
     return res.json({
-      entryFee,
+      entryFee: activeEntryFee,
       totalGroups: TOTAL_GROUPS,
       prizeSplit: PRIZE_SPLIT,
       tournamentDate: activeRegistrationDate,
@@ -317,9 +334,14 @@ router.get("/api/tournament/settings", async (req, res) => {
       simulatorPlayers,
       humanPlayers: registeredPlayers - simulatorPlayers,
       grossContributions,
-      prizeTournamentDate: activeRegistrationDate,
-      prizeRegisteredPlayers: lockedPool ? Number(lockedPool.registeredPlayers || 0) : registrationEntries.length,
-      prizePool,
+      prizeTournamentDate: today,
+      prizeRegisteredPlayers: todayRegisteredPlayers,
+      prizePool: todayPrizePool,
+      todayRegisteredPlayers,
+      todayPrizePool,
+      nextRegisteredPlayers,
+      nextPrizePool,
+      nextTournamentDate: tomorrow,
       distributablePot,
       prizes
     });
@@ -328,7 +350,6 @@ router.get("/api/tournament/settings", async (req, res) => {
     return res.status(500).json({ error: "Unable to load tournament statistics." });
   }
 });
-
 
 // Public daily winners archive. Only confirmed Grand Final and third-place results are shown.
 
