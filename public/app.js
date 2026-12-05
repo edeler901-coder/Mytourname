@@ -135,7 +135,7 @@ function updateTournamentStats(settings) {
 
   const todayMeta = document.getElementById("todayPrizePoolMeta");
   const nextMeta = document.getElementById("nextPrizePoolMeta");
-  if (todayMeta) todayMeta.textContent = `${formatCount(settings.todayRegisteredPlayers)} PLAYERS · TODAY'S BRACKETS`;
+  if (todayMeta) todayMeta.textContent = `${formatCount(settings.todayRegisteredPlayers)} ተጫዋቾች · የዛሬው የውድር ሰንጠረዥ`;
   if (nextMeta) nextMeta.textContent = `${formatCount(settings.nextRegisteredPlayers)} PLAYERS · REGISTRATION`;
 
   // Keep the existing prize breakdown connected to today's tournament,
