@@ -136,7 +136,7 @@ function updateTournamentStats(settings) {
   const todayMeta = document.getElementById("todayPrizePoolMeta");
   const nextMeta = document.getElementById("nextPrizePoolMeta");
   if (todayMeta) todayMeta.textContent = `${formatCount(settings.todayRegisteredPlayers)} ተጫዋቾች · የዛሬው የውድር ሰንጠረዥ`;
-  if (nextMeta) nextMeta.textContent = `${formatCount(settings.nextRegisteredPlayers)} ተጫዋቾች · ምዝገባ`;
+  if (nextMeta) nextMeta.textContent = `${formatCount(settings.nextRegisteredPlayers)} ተጫዋቾች · ምዝገባ በመካሄድ ላይ`;
 
   // Keep the existing prize breakdown connected to today's tournament,
   // not the next tournament's live registration pool.
