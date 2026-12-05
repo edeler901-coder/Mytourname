@@ -5424,3 +5424,13 @@ body {
   transform:scale(2);
   transform-origin:center;
 }
+
+
+/* BRACKETS — keep exactly 5px between stacked player rows */
+.tab-content .group-player-list {
+  row-gap: 5px;
+}
+.tab-content .group-player-list .group-player-name {
+  padding-top: 0;
+  padding-bottom: 0;
+}
