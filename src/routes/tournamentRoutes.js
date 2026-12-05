@@ -254,27 +254,25 @@ router.get("/api/tournament/settings", async (req, res) => {
       db.ref(`tournaments/${today}`).once("value"),
       db.ref(`tournaments/${activeRegistrationDate}`).once("value")
     ]);
-    const todayTournament = todaySnapshot.val() || {};
     const registrationTournament = activeRegistrationSnapshot.val() || {};
-    const todayRegistrations = Object.values(todayTournament.registrations || {}).filter(
-      entry => entry && entry.status === "registered"
-    );
     const registrationEntries = Object.values(registrationTournament.registrations || {}).filter(
       entry => entry && entry.status === "registered"
     );
 
-    const todayEntryFee = Number(todayTournament.entryFee || ENTRY_FEE);
     const entryFee = Number(registrationTournament.entryFee || ENTRY_FEE);
     const money = value => Math.round((Number(value) + Number.EPSILON) * 100) / 100;
-    const lockedPool = todayTournament.prizePoolSnapshot || null;
+    // Homepage statistics always follow the tournament currently accepting
+    // registrations. At 4:30 PM this switches to tomorrow's fresh record,
+    // leaving today's locked prize snapshot untouched in its own record.
+    const lockedPool = registrationTournament.prizePoolSnapshot || null;
     const prizePool = lockedPool
       ? Number(lockedPool.grossPot || 0)
-      : money(todayRegistrations.reduce(
-          (total, entry) => total + Number(entry.entryFee || todayEntryFee), 0
+      : money(registrationEntries.reduce(
+          (total, entry) => total + Number(entry.entryFee || entryFee), 0
         ));
     const fourthRefund = lockedPool
       ? Number(lockedPool.amounts?.fourth || 0)
-      : (prizePool > 0 ? todayEntryFee : 0);
+      : (prizePool > 0 ? entryFee : 0);
     const distributablePot = lockedPool
       ? Number(lockedPool.distributablePot || 0)
       : Math.max(0, money(prizePool - fourthRefund));
@@ -293,8 +291,8 @@ router.get("/api/tournament/settings", async (req, res) => {
           fourth: fourthRefund,
           house: money(distributablePot * PRIZE_SPLIT.house / 100)
         };
-    const savedAmounts = todayTournament.settlement && todayTournament.settlement.status === "paid"
-      ? todayTournament.settlement.amounts
+    const savedAmounts = registrationTournament.settlement && registrationTournament.settlement.status === "paid"
+      ? registrationTournament.settlement.amounts
       : null;
     const prizes = savedAmounts ? {
       first: Number(savedAmounts.first || 0),
@@ -319,8 +317,8 @@ router.get("/api/tournament/settings", async (req, res) => {
       simulatorPlayers,
       humanPlayers: registeredPlayers - simulatorPlayers,
       grossContributions,
-      prizeTournamentDate: today,
-      prizeRegisteredPlayers: lockedPool ? Number(lockedPool.registeredPlayers || 0) : todayRegistrations.length,
+      prizeTournamentDate: activeRegistrationDate,
+      prizeRegisteredPlayers: lockedPool ? Number(lockedPool.registeredPlayers || 0) : registrationEntries.length,
       prizePool,
       distributablePot,
       prizes
