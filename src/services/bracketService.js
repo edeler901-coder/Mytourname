@@ -77,16 +77,8 @@ async function assignTournamentPlayers(tournamentDate) {
   // exposing credentials or changing any tournament data.
   const preflight = await tournamentRef.once("value");
   if (!preflight.exists()) {
-    const rootSnapshot = await db.ref("tournaments").once("value");
-    const root = rootSnapshot.val() || {};
     console.error("ASSIGNMENT READ DIAGNOSTIC", JSON.stringify({
       expectedPath: `tournaments/${tournamentDate}`,
-      databaseURLHost: (() => {
-        try { return new URL(process.env.FIREBASE_DATABASE_URL).host; }
-        catch (_) { return "missing-or-invalid-database-url"; }
-      })(),
-      tournamentsRootExists: rootSnapshot.exists(),
-      availableTournamentDates: Object.keys(root).slice(0, 30),
       exactTournamentExists: false
     }));
     return null;
