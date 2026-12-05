@@ -182,12 +182,19 @@ function getAddisDate() {
 async function processScheduledMatches() {
   // Do not poll Firebase before the 4:20 PM Addis Ababa assignment deadline.
   // This still resumes automatically after a restart at or after the deadline.
-  const addisNow = new Date(new Date().toLocaleString("en-US", {
-    timeZone: "Africa/Addis_Ababa"
-  }));
+  const addisTimeParts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Addis_Ababa",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23"
+  }).formatToParts(new Date());
+  const addisTime = {};
+  for (const part of addisTimeParts) {
+    if (part.type !== "literal") addisTime[part.type] = Number(part.value);
+  }
   if (
-    addisNow.getHours() < 16 ||
-    (addisNow.getHours() === 16 && addisNow.getMinutes() < 20)
+    addisTime.hour < 16 ||
+    (addisTime.hour === 16 && addisTime.minute < 20)
   ) {
     return;
   }
