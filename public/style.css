@@ -5417,3 +5417,10 @@ body {
   .tournament-live-stats .stats-group-grid > div { min-height:76px; padding:7px 6px; }
   .tournament-live-stats .stats-group-heading { font-size:9px; }
 }
+
+/* Enlarge only the live-registration unlock icon without changing layout size. */
+.tournament-live-stats .next-stats-group .status-lock-icon {
+  display:inline-block;
+  transform:scale(2);
+  transform-origin:center;
+}
