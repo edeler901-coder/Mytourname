@@ -119,23 +119,43 @@ function setRegisteredButton() {
 }
 
 // Update the public tournament player count and prize pool
+let latestTournamentSettings = null;
+let dailyWinnersData = [];
+
 function updateTournamentStats(settings) {
+  latestTournamentSettings = settings;
   const formatCount = value => Number(value || 0).toLocaleString("en-US");
   const formatAmount = value => `${Number(value || 0).toLocaleString("en-US")} <small>BR</small>`;
+  const showingYesterday = settings.mainDisplayMode === "yesterday";
+  const mainPlayersValue = showingYesterday
+    ? settings.previousRegisteredPlayers : settings.todayRegisteredPlayers;
+  const mainPoolValue = showingYesterday
+    ? settings.previousPrizePool : settings.todayPrizePool;
+
+  const title = document.getElementById("mainTournamentTitle");
+  const prizeHeading = document.getElementById("mainPrizeHeading");
+  if (title) title.textContent = showingYesterday
+    ? "🏆 የትላንቱ የቢንጎ ውድድር"
+    : "🏆 የዛሬው የቢንጎ ውድድር";
+  if (prizeHeading) prizeHeading.textContent = showingYesterday
+    ? "🏅 የትላንት አሸናኞች ያገኙት"
+    : "🏅 የዛሬ አሸናፊዎች የሚያገኙት";
 
   const todayPlayers = document.getElementById("todayPlayers");
   const todayPool = document.getElementById("todayPrizePool");
   const nextPlayers = document.getElementById("nextPlayers");
   const nextPool = document.getElementById("nextPrizePool");
 
-  if (todayPlayers) todayPlayers.textContent = formatCount(settings.todayRegisteredPlayers);
-  if (todayPool) todayPool.innerHTML = formatAmount(settings.todayPrizePool);
+  if (todayPlayers) todayPlayers.textContent = formatCount(mainPlayersValue);
+  if (todayPool) todayPool.innerHTML = formatAmount(mainPoolValue);
   if (nextPlayers) nextPlayers.textContent = formatCount(settings.nextRegisteredPlayers);
   if (nextPool) nextPool.innerHTML = formatAmount(settings.nextPrizePool);
 
   const todayMeta = document.getElementById("todayPrizePoolMeta");
   const nextMeta = document.getElementById("nextPrizePoolMeta");
-  if (todayMeta) todayMeta.textContent = `${formatCount(settings.todayRegisteredPlayers)} ተጫዋቾች · የዛሬው የውድር ሰንጠረዥ`;
+  if (todayMeta) todayMeta.textContent = showingYesterday
+    ? `${formatCount(mainPlayersValue)} ተጫዋቾች · የትላንቱ የውድድር ሰንጠረዥ`
+    : `${formatCount(mainPlayersValue)} ተጫዋቾች · የዛሬው የውድር ሰንጠረዥ`;
   if (nextMeta) nextMeta.textContent = `${formatCount(settings.nextRegisteredPlayers)} ተጫዋቾች · ምዝገባ በመካሄድ ላይ`;
 
   // Keep the existing prize breakdown connected to today's tournament,
@@ -147,9 +167,17 @@ function updateTournamentStats(settings) {
   const amountElements = {
     first: "firstPrizeAmount", second: "secondPrizeAmount", third: "thirdPrizeAmount"
   };
+  const yesterdayWinners = showingYesterday
+    ? dailyWinnersData.find(day => day.tournamentDate === settings.mainDisplayDate)
+    : null;
   Object.entries(amountElements).forEach(([place, elementId]) => {
     const element = document.getElementById(elementId);
-    if (element) element.textContent = formatPrizeAmount(prizes[place]);
+    if (!element) return;
+    const rank = ({ first: 1, second: 2, third: 3 })[place];
+    const winner = yesterdayWinners?.places?.find(player => Number(player.place) === rank);
+    element.textContent = showingYesterday
+      ? (winner ? `${winner.name} · ${formatPrizeAmount(winner.amount)}` : "Results pending")
+      : formatPrizeAmount(prizes[place]);
   });
 }
 
@@ -222,7 +250,7 @@ function renderDailyWinners(container, winners) {
     </article>`).join("");
 }
 
-async function loadDailyWinners() {
+async function loadDailyWinners(forceRefresh = false) {
   const container = document.getElementById("dailyWinnersList");
   if (!container) return;
 
@@ -242,7 +270,11 @@ async function loadDailyWinners() {
   }
 
   const cacheIsFresh = cached && Date.now() - cached.savedAt < DAILY_WINNERS_CACHE_TTL;
-  if (cacheIsFresh) return;
+  if (cacheIsFresh && !forceRefresh) {
+    dailyWinnersData = cached.winners;
+    if (latestTournamentSettings) updateTournamentStats(latestTournamentSettings);
+    return;
+  }
   if (dailyWinnersRequest) return dailyWinnersRequest;
 
   dailyWinnersRequest = (async () => {
@@ -254,6 +286,8 @@ async function loadDailyWinners() {
       }
 
       const updatedCache = { savedAt: Date.now(), winners: data.winners };
+      dailyWinnersData = data.winners;
+      if (latestTournamentSettings) updateTournamentStats(latestTournamentSettings);
       try {
         localStorage.setItem(DAILY_WINNERS_CACHE_KEY, JSON.stringify(updatedCache));
       } catch (error) {
@@ -357,7 +391,28 @@ async function registerTournament() {
 loadTournament();
 loadPlayerBalance();
 loadDailyWinners();
-// Statistics are refreshed only when a registration-change event arrives.
+// Refresh the main card only when the Addis Ababa display period changes.
+function getAddisMainDisplayKey() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Addis_Ababa",
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+  }).formatToParts(new Date());
+  const values = {};
+  parts.forEach(part => { values[part.type] = part.value; });
+  const minutes = Number(values.hour) * 60 + Number(values.minute);
+  return `${values.year}-${values.month}-${values.day}-${minutes >= 16 * 60 + 20 ? "today" : "yesterday"}`;
+}
+let lastAddisMainDisplayKey = getAddisMainDisplayKey();
+setInterval(() => {
+  const nextKey = getAddisMainDisplayKey();
+  if (nextKey === lastAddisMainDisplayKey) return;
+  lastAddisMainDisplayKey = nextKey;
+  loadTournamentStats();
+  loadDailyWinners(true);
+}, 15000);
+
+// Statistics are otherwise refreshed only when a registration-change event arrives.
 let tournamentStatsEvents = null;
 function startTournamentStatsEvents() {
   if (tournamentStatsEvents || !window.EventSource) return;
