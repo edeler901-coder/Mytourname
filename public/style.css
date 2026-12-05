@@ -5493,3 +5493,35 @@ body {
     font-size: 17px;
   }
 }
+
+
+/* HOME PRIZE ROWS — FIX THE FULL FIRST/SECOND/THIRD ROW HEIGHT */
+.prizes .prize-row {
+  box-sizing: border-box;
+  height: 40px;
+  min-height: 40px;
+  max-height: 40px;
+  padding: 4px 15px;
+}
+
+.prizes .prize-row .prize-rank {
+  flex-basis: 30px;
+  width: 30px;
+  height: 30px;
+}
+
+@media (max-width: 480px) {
+  body:has(.bottom-nav button[data-tab="home"].active) .prizes .prize-row {
+    box-sizing: border-box;
+    height: 40px;
+    min-height: 40px;
+    max-height: 40px;
+    padding: 4px 12px;
+  }
+
+  body:has(.bottom-nav button[data-tab="home"].active) .prizes .prize-row .prize-rank {
+    flex-basis: 30px;
+    width: 30px;
+    height: 30px;
+  }
+}
