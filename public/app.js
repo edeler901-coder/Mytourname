@@ -666,7 +666,8 @@ let bracketResponseCacheAt = 0;
 let bracketAssignmentCache = null;
 let bracketAssignmentCacheAt = 0;
 let bracketsRendered = false;
-const BRACKET_CACHE_TTL = 60 * 60 * 1000;
+const BRACKET_CACHE_TTL = 30 * 1000;
+const BRACKET_ASSIGNMENT_CACHE_TTL = 60 * 1000;
 
 async function showBrackets() {
   if (bracketsRendered &&
@@ -693,7 +694,7 @@ async function showBrackets() {
     const bracketCacheValid = bracketResponseCache &&
       now - bracketResponseCacheAt < BRACKET_CACHE_TTL;
     const assignmentCacheValid = !tg || !tg.initData ||
-      (bracketAssignmentCache && now - bracketAssignmentCacheAt < BRACKET_CACHE_TTL);
+      (bracketAssignmentCache && now - bracketAssignmentCacheAt < BRACKET_ASSIGNMENT_CACHE_TTL);
 
     let data;
     if (bracketCacheValid) {
