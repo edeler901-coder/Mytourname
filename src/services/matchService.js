@@ -1227,9 +1227,15 @@ async function syncMatchStats(tournamentDate, matchId) {
       !Array.isArray(match.players)) return false;
 
   const winnerId = String(match.winner.telegramId);
+  let allSynced = true;
+
   for (const participant of match.players) {
     const playerId = String(participant.telegramId || "");
-    if (!playerId) continue;
+    if (!playerId) {
+      allSynced = false;
+      continue;
+    }
+
     const accountPath = participant.isSimulator === true
       ? "simulators/" + playerId
       : "players/" + playerId;
@@ -1237,12 +1243,15 @@ async function syncMatchStats(tournamentDate, matchId) {
     const beforeAccount = await accountRef.once("value");
     if (!beforeAccount.exists()) {
       console.error("Match statistics account missing:", playerId, accountPath);
+      allSynced = false;
       continue;
     }
-    await accountRef.transaction(account => {
+
+    const result = await accountRef.transaction(account => {
       if (!account) return;
       account.matchResults = account.matchResults || {};
       if (account.matchResults[matchId]) return account;
+
       const won = playerId === winnerId;
       account.gamesPlayed = Number(account.gamesPlayed || 0) + 1;
       if (won) account.gamesWon = Number(account.gamesWon || 0) + 1;
@@ -1254,8 +1263,17 @@ async function syncMatchStats(tournamentDate, matchId) {
       };
       return account;
     });
+
+    // A transaction may abort because this match was already recorded.
+    // That is successful only when the persisted idempotency marker exists.
+    const savedAccount = result.snapshot && result.snapshot.val();
+    if (!savedAccount?.matchResults?.[matchId]) {
+      allSynced = false;
+      console.error("Match statistics were not confirmed saved:", playerId, matchId);
+    }
   }
-  return true;
+
+  return allSynced;
 }
 
 // =====================================
