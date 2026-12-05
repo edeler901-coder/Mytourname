@@ -145,8 +145,7 @@ function updateTournamentStats(settings) {
   })} BR`;
   const prizes = settings.prizes || {};
   const amountElements = {
-    first: "firstPrizeAmount", second: "secondPrizeAmount", third: "thirdPrizeAmount",
-    fourth: "fourthPrizeAmount", house: "housePrizeAmount"
+    first: "firstPrizeAmount", second: "secondPrizeAmount", third: "thirdPrizeAmount"
   };
   Object.entries(amountElements).forEach(([place, elementId]) => {
     const element = document.getElementById(elementId);
