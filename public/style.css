@@ -5728,3 +5728,57 @@ body {
   }
 }
 
+
+
+/* MAIN TOURNAMENT — compact paired entry-fee banner */
+.entry-fee-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 14px auto 16px;
+  padding: 9px 15px;
+  border: 1px solid #ffffff18;
+  border-radius: 14px;
+  background: #292238;
+}
+.entry-fee-banner .entry-fee-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--gold);
+  color: #241b2c;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.entry-fee-banner h1 {
+  margin: 0;
+  color: var(--gold);
+  font-size: 34px;
+  line-height: 1;
+  font-weight: 900;
+  white-space: nowrap;
+}
+.entry-fee-banner h1 small {
+  font-size: 13px;
+}
+@media (max-width: 480px) {
+  .entry-fee-banner {
+    margin: 11px auto 13px;
+    padding: 8px 12px;
+    gap: 9px;
+  }
+  .entry-fee-banner .entry-fee-label {
+    padding: 6px 9px;
+    font-size: 14px;
+  }
+  .entry-fee-banner h1 {
+    font-size: 31px;
+  }
+}
