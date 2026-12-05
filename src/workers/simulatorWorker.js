@@ -315,34 +315,10 @@ async function processDailyBatch() {
       }
     }
 
-    const latest = await db.ref(
-      "simulatorBatches/" + batchKey
-    ).once("value");
-    const latestBatch = latest.val() || batch;
-    const values = Object.values(latestBatch.entries || {});
-    const counts = {
-      total: values.length,
-      registered: values.filter(item => item.status === "registered").length,
-      insufficientFunds: values.filter(item => item.status === "insufficient_funds").length,
-      pending: values.filter(item => item.status === "pending").length
-    };
-
-    await db.ref("simulatorRegistrationReports/" + tournamentDate).update({
-      registrationDate,
-      tournamentDate,
-      entryFee: tournament.entryFee,
-      totalSimulators: counts.total,
-      registered: counts.registered,
-      skippedForInsufficientFunds: counts.insufficientFunds,
-      pending: counts.pending,
-      processing: 0,
-      registrationOpen: true,
-      updatedAt: Date.now(),
-      system: "daily_batch_v4"
-    });
-
+    // Registration reports are disabled to avoid recurring Firebase writes.
+    // Registration state remains available in simulatorBatches/{date}/entries.
     if (attempted) {
-      console.log("Simulator batch cycle completed:", { ...counts, attempted });
+      console.log("Simulator batch cycle completed:", { attempted });
     }
   } catch (error) {
     console.error("Simulator daily batch failed:", error);
