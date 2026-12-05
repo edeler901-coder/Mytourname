@@ -5727,3 +5727,9 @@ body {
     margin-top: 12px;
   }
 }
+
+
+/* HOME TOURNAMENT SLOGAN — match the existing Amharic prize heading style. */
+.tournament-slogan {
+  margin: 7px 0;
+}
