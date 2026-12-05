@@ -44,18 +44,38 @@
       <h1>200 <small>BR</small></h1>
 
       <div class="tournament-live-stats">
-        <div class="live-stat-players">
-          <div class="live-stat-icon">👥</div>
-          <span class="live-stat-amharic">የተመዘገበ ተጫዋች</span>
-          <span id="registrationCountLabel" class="live-stat-label">TODAY REGISTRATIONS</span>
-          <strong id="players">0</strong>
-        </div>
-        <div class="live-stat-pool">
-          <div class="live-stat-icon">🏆</div>
-          <span class="live-stat-label">TODAY'S PRIZE POOL</span>
-          <strong id="prizePool">0 <small>BR</small></strong>
-          <small id="prizePoolMeta">COLLECTED FOR TODAY'S TOURNAMENT</small>
-        </div>
+        <section class="stats-group today-stats-group">
+          <div class="stats-group-heading">🏆 TODAY'S TOURNAMENT <span>BRACKETS LOCKED</span></div>
+          <div class="stats-group-grid">
+            <div class="live-stat-players">
+              <div class="live-stat-icon">👥</div>
+              <span class="live-stat-label">REGISTERED PLAYERS</span>
+              <strong id="todayPlayers">0</strong>
+            </div>
+            <div class="live-stat-pool">
+              <div class="live-stat-icon">🏆</div>
+              <span class="live-stat-label">PRIZE POOL</span>
+              <strong id="todayPrizePool">0 <small>BR</small></strong>
+              <small id="todayPrizePoolMeta">TODAY'S CONFIRMED TOTAL</small>
+            </div>
+          </div>
+        </section>
+        <section class="stats-group next-stats-group">
+          <div class="stats-group-heading">⏳ NEXT TOURNAMENT <span>LIVE REGISTRATION</span></div>
+          <div class="stats-group-grid">
+            <div class="live-stat-players">
+              <div class="live-stat-icon">👥</div>
+              <span class="live-stat-label">REGISTERED PLAYERS</span>
+              <strong id="nextPlayers">0</strong>
+            </div>
+            <div class="live-stat-pool">
+              <div class="live-stat-icon">💰</div>
+              <span class="live-stat-label">PRIZE POOL</span>
+              <strong id="nextPrizePool">0 <small>BR</small></strong>
+              <small id="nextPrizePoolMeta">NEW REGISTRATION TOTAL</small>
+            </div>
+          </div>
+        </section>
       </div>
 
       <div class="prizes">
