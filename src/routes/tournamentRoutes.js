@@ -427,14 +427,36 @@ router.get("/api/tournament/daily-winners", async (req, res) => {
       const grossPot = Number(tournament.settlement && tournament.settlement.grossPot) ||
         registrations.reduce((sum, entry) =>
           sum + Number(entry.entryFee || tournament.entryFee || ENTRY_FEE), 0);
-      const savedAmounts = tournament.settlement && tournament.settlement.amounts || {};
+      const settlement = tournament.settlement || {};
+      const savedAmounts = settlement.amounts || {};
       const money = value => Math.round((Number(value) + Number.EPSILON) * 100) / 100;
-      const amounts = {
-        first: Number.isFinite(Number(savedAmounts.first)) ? Number(savedAmounts.first) : money(grossPot * 0.50),
-        second: Number.isFinite(Number(savedAmounts.second)) ? Number(savedAmounts.second) : money(grossPot * 0.30),
-        third: Number.isFinite(Number(savedAmounts.third)) ? Number(savedAmounts.third) : money(grossPot * 0.10),
-        fourth: Number.isFinite(Number(savedAmounts.fourth)) ? Number(savedAmounts.fourth) : 0
-      };
+      const fourthRefund = grossPot > 0
+        ? money(Number(tournament.entryFee || ENTRY_FEE || 200))
+        : 0;
+      const distributablePot = Math.max(0, money(grossPot - fourthRefund));
+
+      // Trust saved payouts only when the settlement records the fourth-place
+      // refund and the reduced pot. Older settlements may contain the old
+      // full-pot percentages and must use the corrected display calculation.
+      const hasCorrectSavedSettlement =
+        settlement.status === "paid" &&
+        money(settlement.fourthRefund || 0) === fourthRefund &&
+        money(settlement.distributablePot || 0) === distributablePot &&
+        money(savedAmounts.fourth || 0) === fourthRefund;
+
+      const amounts = hasCorrectSavedSettlement
+        ? {
+            first: Number(savedAmounts.first || 0),
+            second: Number(savedAmounts.second || 0),
+            third: Number(savedAmounts.third || 0),
+            fourth: Number(savedAmounts.fourth || 0)
+          }
+        : {
+            first: money(distributablePot * PRIZE_SPLIT.first / 100),
+            second: money(distributablePot * PRIZE_SPLIT.second / 100),
+            third: money(distributablePot * PRIZE_SPLIT.third / 100),
+            fourth: fourthRefund
+          };
       const [firstName, secondName, thirdName, fourthName] = await Promise.all([
         resolveName(first),
         resolveName(second),
