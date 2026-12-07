@@ -93,7 +93,12 @@ function createPhoneReadOnlyRoutes({ db, requireTelegramAuth }) {
     const now = Date.now();
     try {
       const consumed = await challengeRef.transaction(current => {
-        if (!current || current.consumedAt || Number(current.expiresAt) <= now ||
+        // RTDB may first invoke the updater with its empty local cache (null).
+        // Returning undefined aborts immediately, before it reads the server value.
+        // Return null so RTDB can compare against the server and retry with the
+        // actual challenge if one exists; a genuinely missing challenge stays null.
+        if (current === null) return null;
+        if (current.consumedAt || Number(current.expiresAt) <= now ||
             current.codeHash !== suppliedHash || !current.playerId) return;
         return { ...current, consumedAt: now };
       });
