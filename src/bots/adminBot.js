@@ -119,6 +119,28 @@ if (!TOKEN || !ADMIN_ID) {
   ]).catch(error => console.error("Admin bot commands setup failed:", error.message));
 
 
+  // One-time authorization for the single central database phone.
+  // No player is asked to pair or generate a code.
+  bot.onText(/^\/phone_pair(?:@\w+)?$/, async msg => {
+    if (!isAdmin(msg.from.id)) return;
+    try {
+      const challengeId = crypto.randomBytes(16).toString("hex");
+      const code = crypto.randomBytes(5).toString("hex").toUpperCase();
+      const now = Date.now();
+      await db.ref("centralPhoneChallenges/" + challengeId).set({
+        codeHash: crypto.createHash("sha256").update(code).digest("hex"),
+        createdAt: now, expiresAt: now + 5 * 60 * 1000, consumedAt: null
+      });
+      await bot.sendMessage(msg.chat.id,
+        "CENTRAL PHONE AUTHORIZATION\n\nEnter this code in the Database Server app:\n" +
+        challengeId + "." + code +
+        "\n\nValid for 5 minutes. One use only. Authorizes this central phone to read all player and simulator records.");
+    } catch (error) {
+      console.error("Central phone pairing code failed:", error);
+      await bot.sendMessage(msg.chat.id, "Could not create the central phone code. No device was paired.");
+    }
+  });
+
   bot.onText(/^\/settlement(?:@\w+)?(?:\s+(\d{4}-\d{2}-\d{2}))?$/, async (msg, match) => {
     if (!isAdmin(msg.from.id)) return;
     const date = validTournamentDate(match && match[1]);
