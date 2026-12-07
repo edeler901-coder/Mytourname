@@ -63,6 +63,19 @@ function createCentralPhoneRoutes({ db, feed }) {
     const ref = db.ref("centralPhoneChallenges/" + id);
     const now = Date.now();
     try {
+      const devices = await db.ref("centralPhoneDevices").once("value");
+      let anotherPhoneActive = false;
+      devices.forEach(child => {
+        const device = child.val() || {};
+        if (device.revoked !== true &&
+            !(device.expiresAt && Number(device.expiresAt) <= now)) anotherPhoneActive = true;
+      });
+      if (anotherPhoneActive) {
+        return res.status(409).json({
+          success: false,
+          error: "A central phone is already authorized. Revoke it with the admin bot before pairing a replacement."
+        });
+      }
       const result = await ref.transaction(current => {
         if (current === null) return null;
         if (current.consumedAt || Number(current.expiresAt) <= now || current.codeHash !== codeHash) return;
