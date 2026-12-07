@@ -1,7 +1,7 @@
 const crypto = require("crypto");
 
 const COLLECTIONS = ["players", "simulators"];
-const MAX_EVENTS = 50000;
+const MAX_EVENTS = 5000;
 
 class CentralPhoneChangeFeed {
   constructor(db) {
