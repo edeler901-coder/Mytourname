@@ -12,6 +12,7 @@ const { createRoutes: createStatsRoutes } = require("./routes/statsRoutes");
 const { createRoutes: createMatchRoutes } = require("./routes/matchRoutes");
 const { createRoutes: createWebhookRoutes } = require("./routes/webhookRoutes");
 const { createPhoneReadOnlyRoutes } = require("./routes/phoneReadOnlyRoutes");
+const { createCentralPhoneRoutes } = require("./routes/centralPhoneRoutes");
 
 const {
   getMatchState,
@@ -227,5 +228,7 @@ app.use(createMatchRoutes(routeDependencies));
 app.use(createWebhookRoutes(routeDependencies));
 // Separate, revocable GET-only credentials for the Android player-data cache.
 app.use(createPhoneReadOnlyRoutes({ db, requireTelegramAuth }));
+// Admin-only central phone database export; independent of player account linking.
+app.use(createCentralPhoneRoutes({ db }));
 
 module.exports = app;
