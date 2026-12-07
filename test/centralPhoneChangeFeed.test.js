@@ -22,6 +22,7 @@ function createFakeDatabase(initial) {
     const collection = parts[0];
     const id = parts[1];
     return {
+      child(childId) { return ref(collection + "/" + childId); },
       on(event, callback) {
         const key = collection + ":" + event;
         if (!listeners.has(key)) listeners.set(key, []);
