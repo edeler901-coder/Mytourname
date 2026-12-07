@@ -122,7 +122,7 @@ function createCentralPhoneRoutes({ db }) {
     }
     try {
       let query = db.ref(collection).orderByKey();
-      if (cursor) query = query.startAt(cursor).limitToFirst(limit + 1);
+      if (cursor) query = query.startAt(cursor).limitToFirst(limit + 2);
       else query = query.limitToFirst(limit + 1);
       const snap = await query.once("value");
       const entries = [];
