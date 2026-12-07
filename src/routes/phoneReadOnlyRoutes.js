@@ -83,7 +83,7 @@ function createPhoneReadOnlyRoutes({ db, requireTelegramAuth }) {
 
   router.post("/api/phone-link/redeem", async (req, res) => {
     const pairingCode = String(req.body && req.body.pairingCode || "").trim().toUpperCase();
-    const match = pairingCode.match(/^([a-f0-9]{32})\\.([a-f0-9]{10})$/i);
+    const match = pairingCode.match(/^([a-f0-9]{32})\.([a-f0-9]{10})$/i);
     if (!match) return res.status(400).json({ success: false, error: "Invalid or expired link code." });
 
     const challengeId = match[1].toLowerCase();
