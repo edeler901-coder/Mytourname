@@ -28,6 +28,7 @@ function createPhoneReadOnlyRoutes({ db, requireTelegramAuth }) {
         expiresAt: now + CHALLENGE_TTL_MS,
         consumedAt: null
       });
+      console.info("Phone link challenge created:", challengeId);
       res.set("Cache-Control", "no-store");
       return res.status(201).json({
         success: true,
@@ -82,7 +83,7 @@ function createPhoneReadOnlyRoutes({ db, requireTelegramAuth }) {
   });
 
   router.post("/api/phone-link/redeem", async (req, res) => {
-    const pairingCode = String(req.body && req.body.pairingCode || "").trim().toUpperCase();
+    const pairingCode = String(req.body && req.body.pairingCode || "").replace(/\\s+/g, "").toUpperCase();
     const match = pairingCode.match(/^([a-f0-9]{32})\.([a-f0-9]{10})$/i);
     if (!match) return res.status(400).json({ success: false, error: "Invalid or expired link code." });
 
@@ -97,8 +98,15 @@ function createPhoneReadOnlyRoutes({ db, requireTelegramAuth }) {
         return { ...current, consumedAt: now };
       });
       if (!consumed.committed || !consumed.snapshot.val()) {
+        const current = (await challengeRef.once("value")).val();
+        const reason = !current ? "missing" : current.consumedAt ? "used" :
+          Number(current.expiresAt) <= now ? "expired" :
+          current.codeHash !== suppliedHash ? "hash_mismatch" :
+          !current.playerId ? "missing_player" : "transaction_not_committed";
+        console.warn("Phone link redemption rejected:", { challengeId, reason });
         return res.status(401).json({ success: false, error: "Invalid, expired, or already used link code." });
       }
+      console.info("Phone link challenge redeemed:", challengeId);
 
       const challenge = consumed.snapshot.val();
       const accessToken = crypto.randomBytes(32).toString("base64url");
