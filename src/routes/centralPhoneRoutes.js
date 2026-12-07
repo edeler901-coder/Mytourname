@@ -2,7 +2,6 @@ const crypto = require("crypto");
 const express = require("express");
 
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
-const DEVICE_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 const PAGE_SIZE_MAX = 250;
 
 function sha256(value) {
@@ -75,13 +74,12 @@ function createCentralPhoneRoutes({ db, feed }) {
       const token = crypto.randomBytes(32).toString("base64url");
       const tokenHash = sha256(token);
       const createdAt = Date.now();
-      const expiresAt = createdAt + DEVICE_TTL_MS;
       await db.ref("centralPhoneDevices/" + tokenHash).set({
-        createdAt, expiresAt, revoked: false, scope: "central:read"
+        createdAt, revoked: false, scope: "central:read"
       });
       await ref.remove();
       res.set("Cache-Control", "no-store");
-      return res.status(201).json({ success: true, accessToken: token, expiresAt });
+      return res.status(201).json({ success: true, accessToken: token, expiresAt: null });
     } catch (error) {
       console.error("Central phone redemption failed:", error);
       return res.status(503).json({ success: false, error: "Unable to authorize central phone." });
@@ -98,7 +96,7 @@ function createCentralPhoneRoutes({ db, feed }) {
       const snap = await db.ref("centralPhoneDevices/" + sha256(token)).once("value");
       const device = snap.val();
       if (!device || device.revoked === true || device.scope !== "central:read" ||
-          Number(device.expiresAt) <= Date.now()) {
+          (device.expiresAt && Number(device.expiresAt) <= Date.now())) {
         return res.status(401).json({ success: false, error: "Central phone authorization expired or revoked." });
       }
       res.set("Cache-Control", "no-store");
