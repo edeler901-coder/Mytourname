@@ -116,6 +116,7 @@ if (!TOKEN || !ADMIN_ID) {
     { command: "cancel", description: "Cancel current action" },
     { command: "settlement", description: "Check tournament payouts" },
     { command: "settlement_retry", description: "Safely retry unpaid tournament payouts" },
+    { command: "phone_pair", description: "Authorize the central database phone" },
   ]).catch(error => console.error("Admin bot commands setup failed:", error.message));
 
 
