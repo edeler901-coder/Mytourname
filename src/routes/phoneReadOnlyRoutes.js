@@ -9,11 +9,11 @@ function sha256(value) {
 }
 
 function safeDeviceName(value) {
-  const name = String(value || "Android phone").trim().replace(/[<>\\u0000-\\u001f]/g, "").slice(0, 60);
+  const name = String(value || "Android phone").trim().replace(/[<>\x00-\x1f]/g, "").slice(0, 60);
   return name || "Android phone";
 }
 
-function createPhoneReadOnlyRoutes({ db, requireTelegramAuth, getPlayerMatch }) {
+function createPhoneReadOnlyRoutes({ db, requireTelegramAuth }) {
   const router = express.Router();
 
   router.post("/api/phone-link/challenge", requireTelegramAuth, async (req, res) => {
