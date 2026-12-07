@@ -11,6 +11,7 @@ const { createRoutes: createTournamentRoutes } = require("./routes/tournamentRou
 const { createRoutes: createStatsRoutes } = require("./routes/statsRoutes");
 const { createRoutes: createMatchRoutes } = require("./routes/matchRoutes");
 const { createRoutes: createWebhookRoutes } = require("./routes/webhookRoutes");
+const { createPhoneReadOnlyRoutes } = require("./routes/phoneReadOnlyRoutes");
 
 const {
   getMatchState,
@@ -224,5 +225,7 @@ app.use(createTournamentRoutes(routeDependencies));
 app.use(createStatsRoutes(routeDependencies));
 app.use(createMatchRoutes(routeDependencies));
 app.use(createWebhookRoutes(routeDependencies));
+// Separate, revocable GET-only credentials for the Android player-data cache.
+app.use(createPhoneReadOnlyRoutes({ db, requireTelegramAuth }));
 
 module.exports = app;
