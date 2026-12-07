@@ -36,7 +36,16 @@ class CentralPhoneChangeFeed {
         if (this.initializing) this.pendingKeys.add(this.key(collection, snapshot.key));
         else this.queueRefresh(collection, snapshot.key);
       };
-      ref.on("child_added", capture, error => console.error("Central feed child_added listener:", error));
+      const captureAdded = snapshot => {
+        if (this.initializing) {
+          this.pendingKeys.add(this.key(collection, snapshot.key));
+        } else if (!this.records[collection].has(snapshot.key)) {
+          // Ignore delayed initial child_added callbacks already represented
+          // by the baseline snapshot; process genuinely new account keys.
+          this.queueRefresh(collection, snapshot.key);
+        }
+      };
+      ref.on("child_added", captureAdded, error => console.error("Central feed child_added listener:", error));
       ref.on("child_changed", capture, error => console.error("Central feed child_changed listener:", error));
       ref.on("child_removed", capture, error => console.error("Central feed child_removed listener:", error));
     }
