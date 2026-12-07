@@ -33,7 +33,8 @@ class CentralPhoneChangeFeed {
       const ref = this.db.ref(collection);
       refs[collection] = ref;
       const capture = snapshot => {
-        this.pendingKeys.add(this.key(collection, snapshot.key));
+        if (this.initializing) this.pendingKeys.add(this.key(collection, snapshot.key));
+        else this.queueRefresh(collection, snapshot.key);
       };
       ref.on("child_added", capture, error => console.error("Central feed child_added listener:", error));
       ref.on("child_changed", capture, error => console.error("Central feed child_changed listener:", error));
@@ -157,27 +158,10 @@ class CentralPhoneChangeFeed {
     };
   }
 
-  startListeners() {
-    for (const collection of COLLECTIONS) {
-      const ref = this.db.ref(collection);
-      const onChange = snapshot => {
-        if (this.initializing) {
-          this.pendingKeys.add(this.key(collection, snapshot.key));
-          return;
-        }
-        this.queueRefresh(collection, snapshot.key);
-      };
-      ref.on("child_added", onChange, error => console.error("Central feed listener:", error));
-      ref.on("child_changed", onChange, error => console.error("Central feed listener:", error));
-      ref.on("child_removed", onChange, error => console.error("Central feed listener:", error));
-    }
-  }
 }
 
 function createCentralPhoneChangeFeed({ db }) {
-  const feed = new CentralPhoneChangeFeed(db);
-  feed.startListeners();
-  return feed;
+  return new CentralPhoneChangeFeed(db);
 }
 
 module.exports = { createCentralPhoneChangeFeed };
