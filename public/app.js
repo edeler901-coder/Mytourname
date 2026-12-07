@@ -552,8 +552,70 @@ async function loadProfile(forceRefresh = false) {
           <button type="button" class="profile-edit-button" id="editProfileName" ${canEdit ? "" : "disabled"}>${canEdit ? "EDIT DISPLAY NAME" : "NAME CHANGE AVAILABLE LATER"}</button>
           ${canEdit ? "" : `<p class="profile-cooldown">You can change your name after ${esc(nextChange)}.</p>`}
         </section>
+        <section class="profile-panel">
+          <h3>LINK DATABASE PHONE</h3>
+          <p>Connect this Android database app to your player account. Access is read-only and can be revoked here. Your existing gateway pairing is not changed.</p>
+          <button type="button" class="profile-edit-button" id="createPhoneLink">GENERATE ONE-TIME LINK CODE</button>
+          <div id="phoneLinkCode" class="profile-message" aria-live="polite"></div>
+          <div id="linkedPhoneDevices" class="profile-message">Loading linked phones...</div>
+        </section>
       </div>
     `;
+    const phoneLinkButton = document.getElementById("createPhoneLink");
+    const phoneLinkCode = document.getElementById("phoneLinkCode");
+    const linkedPhoneDevices = document.getElementById("linkedPhoneDevices");
+    async function loadLinkedPhones() {
+      try {
+        const response = await fetch(`${API_URL}/api/phone-link/devices`, {
+          headers: { "X-Telegram-Init-Data": tg.initData }
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Unable to load linked phones.");
+        linkedPhoneDevices.innerHTML = result.devices.length
+          ? result.devices.map(device => `<div class="profile-detail"><span>${esc(device.deviceName)}</span><button type="button" class="profile-edit-button" data-revoke-phone="${esc(device.id)}">REVOKE</button></div>`).join("")
+          : "No linked phones.";
+      } catch (error) {
+        linkedPhoneDevices.textContent = error.message;
+      }
+    }
+    if (phoneLinkButton) phoneLinkButton.addEventListener("click", async () => {
+      phoneLinkButton.disabled = true;
+      phoneLinkCode.textContent = "Creating secure one-time code...";
+      try {
+        const response = await fetch(`${API_URL}/api/phone-link/challenge`, {
+          method: "POST",
+          headers: { "X-Telegram-Init-Data": tg.initData }
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Unable to create link code.");
+        phoneLinkCode.textContent = "Enter this code in the Android app (valid for 5 minutes): " + result.pairingCode;
+      } catch (error) {
+        phoneLinkCode.textContent = error.message;
+      } finally {
+        phoneLinkButton.disabled = false;
+      }
+    });
+    if (linkedPhoneDevices) {
+      linkedPhoneDevices.addEventListener("click", async event => {
+        const button = event.target.closest("[data-revoke-phone]");
+        if (!button || !confirm("Revoke this phone's read-only player access?")) return;
+        button.disabled = true;
+        try {
+          const response = await fetch(`${API_URL}/api/phone-link/revoke`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": tg.initData },
+            body: JSON.stringify({ deviceId: button.dataset.revokePhone })
+          });
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.error || "Unable to revoke phone.");
+          await loadLinkedPhones();
+        } catch (error) {
+          alert(error.message);
+          button.disabled = false;
+        }
+      });
+      loadLinkedPhones();
+    }
     const editButton = document.getElementById("editProfileName");
     if (editButton) editButton.addEventListener("click", async () => {
       const currentName = String(data.displayName || "").replace(/\s+\d{4}$/, "");
