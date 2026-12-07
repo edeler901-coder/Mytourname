@@ -35,7 +35,7 @@ function verifyAdminInitData(initData) {
   }
 }
 
-function createCentralPhoneRoutes({ db }) {
+function createCentralPhoneRoutes({ db, feed }) {
   const router = express.Router();
 
   router.post("/api/central-phone/challenge", (req, res) => {
@@ -110,6 +110,32 @@ function createCentralPhoneRoutes({ db }) {
     }
   }
 
+  router.get("/api/central-phone/v1/state", requireCentralPhone, async (req, res) => {
+    try {
+      const state = await feed.state();
+      return res.json({ success: true, ...state });
+    } catch (error) {
+      console.error("Central phone sync state failed:", error);
+      return res.status(503).json({ success: false, error: "Central change feed is not ready." });
+    }
+  });
+
+  router.get("/api/central-phone/v1/changes", requireCentralPhone, async (req, res) => {
+    const epoch = String(req.query.epoch || "");
+    const since = Number.parseInt(req.query.since, 10);
+    const limit = Math.min(500, Math.max(1, Number.parseInt(req.query.limit, 10) || 250));
+    if (!/^[a-f0-9]{32}$/.test(epoch) || !Number.isSafeInteger(since) || since < 0) {
+      return res.status(400).json({ success: false, error: "A valid sync epoch and sequence are required." });
+    }
+    try {
+      const result = await feed.changes(epoch, since, limit);
+      return res.json({ success: true, ...result });
+    } catch (error) {
+      console.error("Central phone incremental changes failed:", error);
+      return res.status(503).json({ success: false, error: "Central change feed is not ready." });
+    }
+  });
+
   router.get("/api/central-phone/v1/records", requireCentralPhone, async (req, res) => {
     const collection = String(req.query.collection || "");
     if (collection !== "players" && collection !== "simulators") {
@@ -121,20 +147,11 @@ function createCentralPhoneRoutes({ db }) {
       return res.status(400).json({ success: false, error: "Invalid page cursor." });
     }
     try {
-      let query = db.ref(collection).orderByKey();
-      if (cursor) query = query.startAt(cursor).limitToFirst(limit + 2);
-      else query = query.limitToFirst(limit + 1);
-      const snap = await query.once("value");
-      const entries = [];
-      snap.forEach(child => {
-        if (cursor && child.key === cursor) return;
-        if (entries.length < limit) entries.push({ id: child.key, data: child.val() });
-      });
-      const hasMore = snap.numChildren() > (cursor ? limit + 1 : limit);
-      const nextCursor = hasMore && entries.length ? entries[entries.length - 1].id : null;
+      const result = await feed.page(collection, cursor, limit);
       return res.json({
-        success: true, collection, records: entries, count: entries.length,
-        nextCursor, hasMore, fetchedAt: Date.now()
+        success: true, collection, records: result.records, count: result.records.length,
+        nextCursor: result.nextCursor, hasMore: result.hasMore,
+        epoch: result.epoch, sequence: result.sequence, fetchedAt: Date.now()
       });
     } catch (error) {
       console.error("Central phone record page failed:", { collection, error });
