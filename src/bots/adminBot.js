@@ -117,11 +117,31 @@ if (!TOKEN || !ADMIN_ID) {
     { command: "settlement", description: "Check tournament payouts" },
     { command: "settlement_retry", description: "Safely retry unpaid tournament payouts" },
     { command: "phone_pair", description: "Authorize the central database phone" },
+    { command: "phone_revoke", description: "Revoke central database phone access" },
   ]).catch(error => console.error("Admin bot commands setup failed:", error.message));
 
 
   // One-time authorization for the single central database phone.
   // No player is asked to pair or generate a code.
+  bot.onText(/^\/phone_revoke(?:@\w+)?$/, async msg => {
+    if (!isAdmin(msg.from.id)) return;
+    try {
+      const snapshot = await db.ref("centralPhoneDevices").once("value");
+      const updates = {};
+      snapshot.forEach(child => {
+        updates[child.key + "/revoked"] = true;
+      });
+      if (!Object.keys(updates).length) {
+        return bot.sendMessage(msg.chat.id, "No central phone is currently authorized.");
+      }
+      await db.ref("centralPhoneDevices").update(updates);
+      return bot.sendMessage(msg.chat.id, "Central phone access revoked. The phone must be authorized again by the admin.");
+    } catch (error) {
+      console.error("Central phone revocation failed:", error);
+      return bot.sendMessage(msg.chat.id, "Could not revoke central phone access.");
+    }
+  });
+
   bot.onText(/^\/phone_pair(?:@\w+)?$/, async msg => {
     if (!isAdmin(msg.from.id)) return;
     try {
