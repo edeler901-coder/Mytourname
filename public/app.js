@@ -603,9 +603,6 @@ function showTab(tab, options = {}) {
   const supportsTournamentMode = ["home", "matches", "brackets", "history"].includes(tab);
   const showWeeklyPane = selectedTournamentMode === "weekly" && supportsTournamentMode;
   if (tournamentModeSwitch) {
-    if (tournamentModeSwitch.parentElement !== appRoot) {
-      appRoot.insertBefore(tournamentModeSwitch, appRoot.firstChild);
-    }
     tournamentModeSwitch.style.display = supportsTournamentMode ? "" : "none";
   }
   if (showWeeklyPane) {
