@@ -193,8 +193,6 @@ router.get("/api/tournament/settings", async (req, res) => {
     clockParts.forEach(part => { if (part.type !== "literal") clock[part.type] = Number(part.value); });
     const currentMinutes = clock.hour * 60 + clock.minute;
     const activeRegistrationDate = currentMinutes >= 16 * 60 + 30 ? tomorrow : today;
-    const mainDisplayMode = currentMinutes >= 4 * 60 + 20 ? "today" : "yesterday";
-    const mainDisplayDate = mainDisplayMode === "today" ? today : yesterday;
 
     const [todaySnapshot, nextSnapshot, activeRegistrationSnapshot, previousSnapshot] = await Promise.all([
       db.ref(`tournaments/${today}`).once("value"),
@@ -206,6 +204,21 @@ router.get("/api/tournament/settings", async (req, res) => {
     const nextTournament = nextSnapshot.val() || {};
     const activeTournament = activeRegistrationSnapshot.val() || {};
     const previousTournament = previousSnapshot.val() || {};
+
+    // Rotate the two Home panels by tournament lifecycle:
+    // before 4:30 PM show Previous + Today; after 4:30 PM show Today + Next.
+    // Once today's Grand Final is complete, show Previous + Today again.
+    const todayCompleted = Boolean(
+      todayTournament.knockout && todayTournament.knockout.status === "completed"
+    );
+    const mainDisplayMode = todayCompleted
+      ? "previous"
+      : currentMinutes >= 16 * 60 + 30 ? "today" : "previous";
+    const secondaryDisplayMode = todayCompleted
+      ? "today"
+      : currentMinutes >= 16 * 60 + 30 ? "next" : "today";
+    const mainDisplayDate = mainDisplayMode === "today" ? today : todayCompleted ? today : yesterday;
+    const secondaryDisplayDate = secondaryDisplayMode === "next" ? tomorrow : today;
     const todayEntries = Object.values(todayTournament.registrations || {}).filter(
       entry => entry && entry.status === "registered"
     );
@@ -299,6 +312,22 @@ router.get("/api/tournament/settings", async (req, res) => {
       prizePool: todayPrizePool,
       mainDisplayMode,
       mainDisplayDate,
+      secondaryDisplayMode,
+      secondaryDisplayDate,
+      mainRegisteredPlayers: mainDisplayMode === "today" ? todayRegisteredPlayers
+        : todayCompleted ? todayRegisteredPlayers : previousRegisteredPlayers,
+      mainPrizePool: mainDisplayMode === "today" ? todayPrizePool
+        : todayCompleted ? todayPrizePool : previousPrizePool,
+      secondaryRegisteredPlayers: secondaryDisplayMode === "next" ? nextRegisteredPlayers : todayRegisteredPlayers,
+      secondaryPrizePool: secondaryDisplayMode === "next" ? nextPrizePool : todayPrizePool,
+      mainRegistrationClosed: mainDisplayMode === "today"
+        ? Boolean(todayTournament.registrationClosedAt || todayTournament.assignmentsCreatedAt || todayTournament.assignmentAttemptedAt)
+        : Boolean((todayCompleted ? todayTournament : previousTournament).registrationClosedAt ||
+          (todayCompleted ? todayTournament : previousTournament).assignmentsCreatedAt ||
+          (todayCompleted ? todayTournament : previousTournament).assignmentAttemptedAt),
+      secondaryRegistrationClosed: secondaryDisplayMode === "today"
+        ? Boolean(todayTournament.registrationClosedAt || todayTournament.assignmentsCreatedAt || todayTournament.assignmentAttemptedAt)
+        : Boolean(nextTournament.registrationClosedAt || nextTournament.assignmentsCreatedAt || nextTournament.assignmentAttemptedAt),
       previousRegisteredPlayers,
       previousPrizePool,
       todayRegisteredPlayers,
