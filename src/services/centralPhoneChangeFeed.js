@@ -4,15 +4,14 @@ const COLLECTIONS = ["players", "simulators"];
 const MAX_EVENTS = 5000;
 
 class CentralPhoneChangeFeed {
-  constructor(db) {
+  constructor({ db, pgPool }) {
+    if (!pgPool) throw new Error("DATABASE_URL is required for the durable central phone change feed.");
     this.db = db;
-    this.epoch = crypto.randomBytes(16).toString("hex");
+    this.pg = pgPool;
+    this.epoch = null;
     this.sequence = 0;
     this.events = [];
-    this.records = {
-      players: new Map(),
-      simulators: new Map()
-    };
+    this.records = { players: new Map(), simulators: new Map() };
     this.initializing = true;
     this.pendingKeys = new Set();
     this.queue = Promise.resolve();
@@ -20,14 +19,42 @@ class CentralPhoneChangeFeed {
     this.ready = this.initialize().catch(error => {
       this.error = error;
       console.error("Central phone change feed initialization failed:", error);
+      throw error;
     });
   }
 
-  key(collection, id) {
-    return collection + "/" + id;
-  }
+  key(collection, id) { return collection + "/" + id; }
 
   async initialize() {
+    await this.pg.query(`
+      CREATE TABLE IF NOT EXISTS central_phone_sync_state (
+        singleton_id SMALLINT PRIMARY KEY CHECK (singleton_id = 1),
+        epoch TEXT NOT NULL,
+        sequence BIGINT NOT NULL DEFAULT 0
+      )
+    `);
+    await this.pg.query(`
+      CREATE TABLE IF NOT EXISTS central_phone_sync_changes (
+        epoch TEXT NOT NULL,
+        sequence BIGINT NOT NULL,
+        collection TEXT NOT NULL CHECK (collection IN ('players', 'simulators')),
+        record_id TEXT NOT NULL,
+        deleted BOOLEAN NOT NULL,
+        data JSONB,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (epoch, sequence)
+      )
+    `);
+    await this.pg.query(`
+      INSERT INTO central_phone_sync_state (singleton_id, epoch, sequence)
+      VALUES (1, $1, 0) ON CONFLICT (singleton_id) DO NOTHING
+    `, [crypto.randomBytes(16).toString("hex")]);
+    const state = await this.pg.query(
+      "SELECT epoch, sequence FROM central_phone_sync_state WHERE singleton_id = 1"
+    );
+    this.epoch = state.rows[0].epoch;
+    this.sequence = Number(state.rows[0].sequence);
+
     const refs = {};
     for (const collection of COLLECTIONS) {
       const ref = this.db.ref(collection);
@@ -37,33 +64,18 @@ class CentralPhoneChangeFeed {
         else this.queueRefresh(collection, snapshot.key);
       };
       const captureAdded = snapshot => {
-        if (this.initializing) {
-          this.pendingKeys.add(this.key(collection, snapshot.key));
-        } else if (!this.records[collection].has(snapshot.key)) {
-          // Ignore delayed initial child_added callbacks already represented
-          // by the baseline snapshot; process genuinely new account keys.
-          this.queueRefresh(collection, snapshot.key);
-        }
+        if (this.initializing) this.pendingKeys.add(this.key(collection, snapshot.key));
+        else if (!this.records[collection].has(snapshot.key)) this.queueRefresh(collection, snapshot.key);
       };
       ref.on("child_added", captureAdded, error => console.error("Central feed child_added listener:", error));
       ref.on("child_changed", capture, error => console.error("Central feed child_changed listener:", error));
       ref.on("child_removed", capture, error => console.error("Central feed child_removed listener:", error));
     }
 
-    const snapshots = await Promise.all(COLLECTIONS.map(collection =>
-      refs[collection].once("value")
-    ));
+    const snapshots = await Promise.all(COLLECTIONS.map(collection => refs[collection].once("value")));
     for (let i = 0; i < COLLECTIONS.length; i++) {
-      const collection = COLLECTIONS[i];
-      const snapshot = snapshots[i];
-      snapshot.forEach(child => {
-        this.records[collection].set(child.key, child.val());
-      });
+      snapshots[i].forEach(child => this.records[COLLECTIONS[i]].set(child.key, child.val()));
     }
-
-    // Re-read every key observed while the initial snapshot was loading.
-    // This closes the snapshot/listener race without treating initial records
-    // as new changes; only differences from the baseline become feed events.
     while (this.pendingKeys.size) {
       const keys = Array.from(this.pendingKeys);
       this.pendingKeys.clear();
@@ -72,56 +84,90 @@ class CentralPhoneChangeFeed {
         const collection = compound.slice(0, split);
         const id = compound.slice(split + 1);
         const current = await refs[collection].child(id).once("value");
-        this.applyCurrent(collection, id, current.exists() ? current.val() : null);
+        await this.applyCurrent(collection, id, current.exists() ? current.val() : null);
       }
     }
     this.initializing = false;
+    // Recover the in-memory cache from the durable journal. A restarted process
+    // keeps the same epoch and sequence, so phones can continue incrementally.
+    const recent = await this.pg.query(
+      "SELECT sequence, collection, record_id, deleted, data FROM central_phone_sync_changes WHERE epoch = $1 ORDER BY sequence DESC LIMIT $2",
+      [this.epoch, MAX_EVENTS]
+    );
+    this.events = recent.rows.reverse().map(row => ({
+      sequence: Number(row.sequence), collection: row.collection, id: row.record_id,
+      deleted: row.deleted, ...(row.deleted ? {} : { data: row.data })
+    }));
   }
 
   queueRefresh(collection, id) {
     this.queue = this.queue.then(async () => {
       const snapshot = await this.db.ref(collection + "/" + id).once("value");
-      this.applyCurrent(collection, id, snapshot.exists() ? snapshot.val() : null);
+      await this.applyCurrent(collection, id, snapshot.exists() ? snapshot.val() : null);
     }).catch(error => {
       console.error("Central phone change feed refresh failed:", collection, id, error);
+      this.error = error;
     });
   }
 
-  applyCurrent(collection, id, value) {
+  async applyCurrent(collection, id, value) {
     const map = this.records[collection];
     const existed = map.has(id);
     const previous = existed ? JSON.stringify(map.get(id)) : null;
     if (value === null) {
       if (!existed) return;
       map.delete(id);
-      this.appendEvent({ collection, id, deleted: true });
+      await this.appendEvent({ collection, id, deleted: true });
       return;
     }
     const next = JSON.stringify(value);
     if (existed && previous === next) return;
     map.set(id, value);
-    this.appendEvent({ collection, id, deleted: false, data: value });
+    await this.appendEvent({ collection, id, deleted: false, data: value });
   }
 
-  appendEvent(event) {
-    this.sequence += 1;
-    this.events.push({
-      sequence: this.sequence,
-      collection: event.collection,
-      id: event.id,
-      deleted: event.deleted,
-      ...(event.deleted ? {} : { data: JSON.parse(JSON.stringify(event.data)) })
-    });
-    if (this.events.length > MAX_EVENTS) this.events.splice(0, this.events.length - MAX_EVENTS);
+  async appendEvent(event) {
+    const client = await this.pg.connect();
+    try {
+      await client.query("BEGIN");
+      const updated = await client.query(
+        "UPDATE central_phone_sync_state SET sequence = sequence + 1 WHERE singleton_id = 1 AND epoch = $1 RETURNING sequence",
+        [this.epoch]
+      );
+      if (!updated.rowCount) throw new Error("Central phone sync epoch changed unexpectedly.");
+      const sequence = Number(updated.rows[0].sequence);
+      await client.query(
+        "INSERT INTO central_phone_sync_changes (epoch, sequence, collection, record_id, deleted, data) VALUES ($1, $2, $3, $4, $5, $6)",
+        [this.epoch, sequence, event.collection, event.id, event.deleted, event.deleted ? null : JSON.stringify(event.data)]
+      );
+      await client.query("COMMIT");
+      this.sequence = sequence;
+      this.events.push({
+        sequence, collection: event.collection, id: event.id, deleted: event.deleted,
+        ...(event.deleted ? {} : { data: JSON.parse(JSON.stringify(event.data)) })
+      });
+      if (this.events.length > MAX_EVENTS) this.events.splice(0, this.events.length - MAX_EVENTS);
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   async ensureReady() {
     await this.ready;
+    await this.queue;
     if (this.error) throw new Error("Central phone data feed is not ready.");
   }
 
   async state() {
     await this.ensureReady();
+    const result = await this.pg.query(
+      "SELECT epoch, sequence FROM central_phone_sync_state WHERE singleton_id = 1"
+    );
+    this.epoch = result.rows[0].epoch;
+    this.sequence = Number(result.rows[0].sequence);
     return { epoch: this.epoch, sequence: this.sequence };
   }
 
@@ -133,44 +179,49 @@ class CentralPhoneChangeFeed {
     const offset = start < 0 ? ids.length : start;
     const selected = ids.slice(offset, offset + limit);
     const records = selected.map(id => ({
-      id,
-      data: JSON.parse(JSON.stringify(this.records[collection].get(id)))
+      id, data: JSON.parse(JSON.stringify(this.records[collection].get(id)))
     }));
+    const state = await this.state();
     const hasMore = offset + selected.length < ids.length;
     return {
-      records,
-      nextCursor: hasMore && selected.length ? selected[selected.length - 1] : null,
-      hasMore,
-      epoch: this.epoch,
-      sequence: this.sequence
+      records, nextCursor: hasMore && selected.length ? selected[selected.length - 1] : null,
+      hasMore, epoch: state.epoch, sequence: state.sequence
     };
   }
 
   async changes(epoch, since, limit) {
     await this.ensureReady();
-    if (epoch !== this.epoch) {
-      return { resetRequired: true, epoch: this.epoch, sequence: this.sequence, changes: [] };
+    const state = await this.state();
+    if (epoch !== state.epoch) {
+      return { resetRequired: true, epoch: state.epoch, sequence: state.sequence, changes: [] };
     }
-    const oldest = this.events.length ? this.events[0].sequence : this.sequence + 1;
-    if (since < oldest - 1 || since > this.sequence) {
-      return { resetRequired: true, epoch: this.epoch, sequence: this.sequence, changes: [] };
+    const oldestResult = await this.pg.query(
+      "SELECT MIN(sequence) AS oldest FROM central_phone_sync_changes WHERE epoch = $1",
+      [epoch]
+    );
+    const oldest = oldestResult.rows[0].oldest == null ? state.sequence + 1 : Number(oldestResult.rows[0].oldest);
+    if (since < oldest - 1 || since > state.sequence) {
+      return { resetRequired: true, epoch: state.epoch, sequence: state.sequence, changes: [] };
     }
-    const available = this.events.filter(event => event.sequence > since);
-    const changes = available.slice(0, limit);
-    const hasMore = available.length > changes.length;
+    const result = await this.pg.query(
+      "SELECT sequence, collection, record_id, deleted, data FROM central_phone_sync_changes WHERE epoch = $1 AND sequence > $2 ORDER BY sequence ASC LIMIT $3",
+      [epoch, since, limit]
+    );
+    const changes = result.rows.map(row => ({
+      sequence: Number(row.sequence), collection: row.collection, id: row.record_id,
+      deleted: row.deleted, ...(row.deleted ? {} : { data: row.data })
+    }));
     return {
-      resetRequired: false,
-      epoch: this.epoch,
+      resetRequired: false, epoch: state.epoch,
       sequence: changes.length ? changes[changes.length - 1].sequence : since,
-      hasMore,
+      hasMore: changes.length === limit && (changes[changes.length - 1].sequence < state.sequence),
       changes
     };
   }
-
 }
 
-function createCentralPhoneChangeFeed({ db }) {
-  return new CentralPhoneChangeFeed(db);
+function createCentralPhoneChangeFeed({ db, pgPool }) {
+  return new CentralPhoneChangeFeed({ db, pgPool });
 }
 
 module.exports = { createCentralPhoneChangeFeed };
