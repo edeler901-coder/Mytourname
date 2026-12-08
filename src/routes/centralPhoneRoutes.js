@@ -63,19 +63,8 @@ function createCentralPhoneRoutes({ db, feed }) {
     const ref = db.ref("centralPhoneChallenges/" + id);
     const now = Date.now();
     try {
-      const devices = await db.ref("centralPhoneDevices").once("value");
-      let anotherPhoneActive = false;
-      devices.forEach(child => {
-        const device = child.val() || {};
-        if (device.revoked !== true &&
-            !(device.expiresAt && Number(device.expiresAt) <= now)) anotherPhoneActive = true;
-      });
-      if (anotherPhoneActive) {
-        return res.status(409).json({
-          success: false,
-          error: "A central phone is already authorized. Revoke it with the admin bot before pairing a replacement."
-        });
-      }
+      const token = crypto.randomBytes(32).toString("base64url");
+      const tokenHash = sha256(token);
       const result = await ref.transaction(current => {
         if (current === null) return null;
         if (current.consumedAt || Number(current.expiresAt) <= now || current.codeHash !== codeHash) return;
@@ -84,12 +73,25 @@ function createCentralPhoneRoutes({ db, feed }) {
       if (!result.committed || !result.snapshot.val()) {
         return res.status(401).json({ success: false, error: "Invalid, expired, or already used admin link." });
       }
-      const token = crypto.randomBytes(32).toString("base64url");
-      const tokenHash = sha256(token);
-      const createdAt = Date.now();
-      await db.ref("centralPhoneDevices/" + tokenHash).set({
-        createdAt, revoked: false, scope: "central:read"
-      });
+
+      // Claim the single device slot atomically; concurrent redemptions cannot both win.
+      const lockRef = db.ref("centralPhoneControl/activeDeviceHash");
+      const lock = await lockRef.transaction(current => current == null ? tokenHash : undefined);
+      if (!lock.committed || lock.snapshot.val() !== tokenHash) {
+        await ref.remove();
+        return res.status(409).json({
+          success: false,
+          error: "A central phone is already authorized. Revoke it with the admin bot before pairing a replacement."
+        });
+      }
+      try {
+        await db.ref("centralPhoneDevices/" + tokenHash).set({
+          createdAt: Date.now(), revoked: false, scope: "central:read"
+        });
+      } catch (writeError) {
+        await lockRef.transaction(current => current === tokenHash ? null : current);
+        throw writeError;
+      }
       await ref.remove();
       res.set("Cache-Control", "no-store");
       return res.status(201).json({ success: true, accessToken: token, expiresAt: null });
