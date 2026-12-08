@@ -127,7 +127,8 @@ async function ensureTournamentCompletedFromResults(tournamentDate) {
   await tournamentRef.update({
     completedAt: tournament.completedAt || Date.now(),
     "bracket/status": "completed",
-    "bracket/thirdPlaceStatus": "completed"
+    "bracket/thirdPlaceStatus": "completed",
+    "bracket/finalStatus": "completed"
   });
   return true;
 }
