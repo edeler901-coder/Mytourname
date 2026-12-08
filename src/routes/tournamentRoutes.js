@@ -383,51 +383,89 @@ router.get("/api/tournament/daily-winners", async (req, res) => {
     const dates = Object.keys(tournaments).sort().reverse();
     const results = [];
 
-    async function resolveName(player) {
-      return getPlayerDisplayName(player);
-    }
+    const getWinnerId = match => {
+      const winner = match && match.winner;
+      if (typeof winner === "string") return winner;
+      return String(winner && (winner.telegramId || winner.playerId) || "");
+    };
+    const getPlayers = players => Array.isArray(players)
+      ? players
+      : Object.entries(players || {}).map(([id, player]) => ({
+          ...player,
+          telegramId: String(player && (player.telegramId || player.playerId) || id)
+        }));
 
     for (const date of dates) {
       const tournament = tournaments[date] || {};
-      const rounds = tournament.bracket && tournament.bracket.rounds || {};
-      const finalEntry = rounds.final && Object.values(rounds.final.matches || {})[0];
-      const thirdEntry = rounds.thirdPlace && Object.values(rounds.thirdPlace.matches || {})[0];
-      if (!finalEntry || !thirdEntry || !finalEntry.matchId || !thirdEntry.matchId) continue;
+      const legacyRounds = tournament.bracket && tournament.bracket.rounds || {};
+      const knockoutRounds = tournament.knockout && tournament.knockout.rounds || {};
 
-      const [finalSnap, thirdSnap] = await Promise.all([
-        db.ref("tournaments/" + date + "/matches/" + finalEntry.matchId).once("value"),
-        db.ref("tournaments/" + date + "/matches/" + thirdEntry.matchId).once("value")
-      ]);
-      const finalMatch = finalSnap.val();
-      const thirdMatch = thirdSnap.val();
-      // Publish Grand Final places as soon as that match is confirmed.
-      // Third and fourth place are appended only after the Third Place match completes.
-      if (!finalMatch || finalMatch.status !== "completed" || !finalMatch.winner) continue;
+      // Support both persisted tournament generations. Legacy brackets keep
+      // match metadata under bracket.rounds; knockout stores match IDs in
+      // knockout.rounds and the actual match records in tournament.matches.
+      const legacyFinal = legacyRounds.final && Object.values(legacyRounds.final.matches || {})[0];
+      const legacyThird = legacyRounds.thirdPlace && Object.values(legacyRounds.thirdPlace.matches || {})[0];
+      const knockoutFinalId = knockoutRounds.grand_final &&
+        (knockoutRounds.grand_final.matches || [])[0];
+      const knockoutThirdId = knockoutRounds.third_place &&
+        (knockoutRounds.third_place.matches || [])[0];
 
-      const finalPlayers = finalEntry.players || [];
-      const firstId = String(finalMatch.winner.telegramId);
-      const first = finalPlayers.find(p => String(p.telegramId) === firstId);
-      const second = finalPlayers.find(p => String(p.telegramId) !== firstId);
+      let finalMatch;
+      let thirdMatch;
+      let finalPlayers;
+      let thirdPlayers;
+
+      if (legacyFinal && legacyThird && legacyFinal.matchId && legacyThird.matchId) {
+        const [finalSnap, thirdSnap] = await Promise.all([
+          db.ref("tournaments/" + date + "/matches/" + legacyFinal.matchId).once("value"),
+          db.ref("tournaments/" + date + "/matches/" + legacyThird.matchId).once("value")
+        ]);
+        finalMatch = finalSnap.val();
+        thirdMatch = thirdSnap.val();
+        finalPlayers = getPlayers(legacyFinal.players);
+        thirdPlayers = getPlayers(legacyThird.players);
+      } else if (knockoutFinalId && knockoutThirdId) {
+        const matches = tournament.matches || {};
+        finalMatch = matches[knockoutFinalId] || null;
+        thirdMatch = matches[knockoutThirdId] || null;
+        finalPlayers = getPlayers(finalMatch && finalMatch.players);
+        thirdPlayers = getPlayers(thirdMatch && thirdMatch.players);
+      } else {
+        continue;
+      }
+
+      if (!finalMatch || finalMatch.status !== "completed" || !getWinnerId(finalMatch)) continue;
+      const firstId = getWinnerId(finalMatch);
+      const first = finalPlayers.find(player =>
+        String(player.telegramId || player.playerId || "") === firstId
+      );
+      const second = finalPlayers.find(player =>
+        String(player.telegramId || player.playerId || "") !== firstId
+      );
       if (!first || !second) continue;
 
-      const thirdPlayers = thirdEntry.players || [];
       const thirdIsComplete = Boolean(
-        thirdMatch && thirdMatch.status === "completed" && thirdMatch.winner
+        thirdMatch && thirdMatch.status === "completed" && getWinnerId(thirdMatch)
       );
-      const thirdId = thirdIsComplete ? String(thirdMatch.winner.telegramId) : "";
+      const thirdId = thirdIsComplete ? getWinnerId(thirdMatch) : "";
       const third = thirdIsComplete
-        ? thirdPlayers.find(p => String(p.telegramId) === thirdId)
+        ? thirdPlayers.find(player =>
+            String(player.telegramId || player.playerId || "") === thirdId
+          )
         : null;
       const fourth = thirdIsComplete
-        ? thirdPlayers.find(p => String(p.telegramId) !== thirdId)
+        ? thirdPlayers.find(player =>
+            String(player.telegramId || player.playerId || "") !== thirdId
+          )
         : null;
 
       const registrations = Object.values(tournament.registrations || {})
         .filter(entry => entry && entry.status === "registered");
-      const grossPot = Number(tournament.settlement && tournament.settlement.grossPot) ||
+      const settlement = tournament.settlement || {};
+      const knockoutSettlement = tournament.prizeSettlement || {};
+      const grossPot = Number(settlement.grossPot || knockoutSettlement.totalPool) ||
         registrations.reduce((sum, entry) =>
           sum + Number(entry.entryFee || tournament.entryFee || ENTRY_FEE), 0);
-      const settlement = tournament.settlement || {};
       const savedAmounts = settlement.amounts || {};
       const money = value => Math.round((Number(value) + Number.EPSILON) * 100) / 100;
       const fourthRefund = grossPot > 0
@@ -435,9 +473,6 @@ router.get("/api/tournament/daily-winners", async (req, res) => {
         : 0;
       const distributablePot = Math.max(0, money(grossPot - fourthRefund));
 
-      // Trust saved payouts only when the settlement records the fourth-place
-      // refund and the reduced pot. Older settlements may contain the old
-      // full-pot percentages and must use the corrected display calculation.
       const hasCorrectSavedSettlement =
         settlement.status === "paid" &&
         money(settlement.fourthRefund || 0) === fourthRefund &&
@@ -457,11 +492,12 @@ router.get("/api/tournament/daily-winners", async (req, res) => {
             third: money(distributablePot * PRIZE_SPLIT.third / 100),
             fourth: fourthRefund
           };
+
       const [firstName, secondName, thirdName, fourthName] = await Promise.all([
-        resolveName(first),
-        resolveName(second),
-        third ? resolveName(third) : Promise.resolve(null),
-        fourth ? resolveName(fourth) : Promise.resolve(null)
+        getPlayerDisplayName(first),
+        getPlayerDisplayName(second),
+        third ? getPlayerDisplayName(third) : Promise.resolve(null),
+        fourth ? getPlayerDisplayName(fourth) : Promise.resolve(null)
       ]);
       results.push({
         tournamentDate: date,
