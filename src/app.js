@@ -12,6 +12,16 @@ const { createRoutes: createStatsRoutes } = require("./routes/statsRoutes");
 const { createRoutes: createMatchRoutes } = require("./routes/matchRoutes");
 const { createRoutes: createWebhookRoutes } = require("./routes/webhookRoutes");
 const { createPhoneReadOnlyRoutes } = require("./routes/phoneReadOnlyRoutes");
+const { createCentralPhoneRoutes } = require("./routes/centralPhoneRoutes");
+const { Pool } = require("pg");
+const { createCentralPhoneChangeFeed } = require("./services/centralPhoneChangeFeed");
+const centralPhonePgPool = process.env.DATABASE_URL
+  ? new Pool({ connectionString: process.env.DATABASE_URL, max: 5, idleTimeoutMillis: 30000 })
+  : null;
+if (centralPhonePgPool) {
+  centralPhonePgPool.on("error", error => console.error("Central phone PostgreSQL pool error:", error));
+}
+const centralPhoneChangeFeed = createCentralPhoneChangeFeed({ db, pgPool: centralPhonePgPool });
 
 const {
   getMatchState,
@@ -227,5 +237,7 @@ app.use(createMatchRoutes(routeDependencies));
 app.use(createWebhookRoutes(routeDependencies));
 // Separate, revocable GET-only credentials for the Android player-data cache.
 app.use(createPhoneReadOnlyRoutes({ db, requireTelegramAuth }));
+// Admin-only central phone database export; independent of player account linking.
+app.use(createCentralPhoneRoutes({ db, feed: centralPhoneChangeFeed }));
 
 module.exports = app;

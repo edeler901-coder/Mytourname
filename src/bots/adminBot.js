@@ -116,8 +116,56 @@ if (!TOKEN || !ADMIN_ID) {
     { command: "cancel", description: "Cancel current action" },
     { command: "settlement", description: "Check tournament payouts" },
     { command: "settlement_retry", description: "Safely retry unpaid tournament payouts" },
+    { command: "phone_pair", description: "Authorize the central database phone" },
+    { command: "phone_revoke", description: "Revoke central database phone access" },
   ]).catch(error => console.error("Admin bot commands setup failed:", error.message));
 
+
+  // One-time authorization for the single central database phone.
+  // No player is asked to pair or generate a code.
+  bot.onText(/^\/phone_revoke(?:@\w+)?$/, async msg => {
+    if (!isAdmin(msg.from.id)) return;
+    try {
+      const snapshot = await db.ref("centralPhoneDevices").once("value");
+      const updates = {};
+      snapshot.forEach(child => {
+        updates[child.key + "/revoked"] = true;
+      });
+      if (!Object.keys(updates).length) {
+        return bot.sendMessage(msg.chat.id, "No central phone is currently authorized.");
+      }
+      await db.ref("centralPhoneDevices").update(updates);
+      await db.ref("centralPhoneControl/activeDeviceHash").set(null);
+      return bot.sendMessage(msg.chat.id, "Central phone access revoked. The phone must be authorized again by the admin.");
+    } catch (error) {
+      console.error("Central phone revocation failed:", error);
+      return bot.sendMessage(msg.chat.id, "Could not revoke central phone access.");
+    }
+  });
+
+  bot.onText(/^\/phone_pair(?:@\w+)?$/, async msg => {
+    if (!isAdmin(msg.from.id)) return;
+    // Never issue a database authorization secret in a group or channel.
+    if (msg.chat.type !== "private" || String(msg.chat.id) !== ADMIN_ID) {
+      return bot.sendMessage(msg.chat.id, "For security, send /phone_pair directly to this admin bot in a private chat.");
+    }
+    try {
+      const challengeId = crypto.randomBytes(16).toString("hex");
+      const code = crypto.randomBytes(5).toString("hex").toUpperCase();
+      const now = Date.now();
+      await db.ref("centralPhoneChallenges/" + challengeId).set({
+        codeHash: crypto.createHash("sha256").update(code).digest("hex"),
+        createdAt: now, expiresAt: now + 5 * 60 * 1000, consumedAt: null
+      });
+      await bot.sendMessage(msg.chat.id,
+        "CENTRAL PHONE AUTHORIZATION\n\nEnter this code in the Database Server app:\n" +
+        challengeId + "." + code +
+        "\n\nValid for 5 minutes. One use only. Authorizes this central phone to read all player and simulator records.");
+    } catch (error) {
+      console.error("Central phone pairing code failed:", error);
+      await bot.sendMessage(msg.chat.id, "Could not create the central phone code. No device was paired.");
+    }
+  });
 
   bot.onText(/^\/settlement(?:@\w+)?(?:\s+(\d{4}-\d{2}-\d{2}))?$/, async (msg, match) => {
     if (!isAdmin(msg.from.id)) return;
