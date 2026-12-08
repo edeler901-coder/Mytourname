@@ -109,12 +109,12 @@ async function ensureTournamentCompletedFromResults(tournamentDate) {
   const statusRef = tournamentRef.child("status");
   const statusSnapshot = await statusRef.once("value");
   const currentStatus = statusSnapshot.val();
-  if (currentStatus !== "completed" && currentStatus !== "assigned") return false;
+  if (!["completed", "assigned", "in_progress"].includes(currentStatus)) return false;
 
   if (currentStatus !== "completed") {
     const result = await statusRef.transaction(current => {
       if (current === "completed") return current;
-      if (current === "assigned") return "completed";
+      if (current === "assigned" || current === "in_progress") return "completed";
       if (current === null) return null;
       return;
     });
