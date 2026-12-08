@@ -139,6 +139,16 @@ async function syncTournamentStatusSafely(tournamentDate, matchId, status) {
   }
 }
 
+async function triggerTournamentProgressionSafely(tournamentDate) {
+  try {
+    // Lazy-load to avoid the matchService <-> bracketProgressionService import cycle.
+    const { processTournamentProgression } = require("./bracketProgressionService");
+    await processTournamentProgression(tournamentDate);
+  } catch (error) {
+    console.error("Tournament progression trigger failed:", tournamentDate, error.message);
+  }
+}
+
 function isAssignedPlayer(match, telegramId) {
   return Array.isArray(match.players) &&
     match.players.some(
@@ -1084,6 +1094,7 @@ async function evaluateMatchWinner(tournamentDate, matchId) {
   const savedWinner = resolvedWinner || result.snapshot.val()?.winner || null;
   if (savedWinner) {
     await syncTournamentStatusSafely(tournamentDate, matchId, "completed");
+    await triggerTournamentProgressionSafely(tournamentDate);
   }
   return savedWinner;
 }
@@ -1293,6 +1304,7 @@ async function claimWinner(
   }
 
   await syncTournamentStatusSafely(tournamentDate, matchId, "completed");
+  await triggerTournamentProgressionSafely(tournamentDate);
   console.log(
     `Winner confirmed: ${resolvedWinner.telegramId} - Match ${matchId}`
   );
