@@ -426,6 +426,22 @@ const homeHeaderWallet = document.querySelector(".header > .wallet");
 if (homeHeaderWallet) homeHeaderWallet.style.display = "none";
 
 const navButtons = document.querySelectorAll(".bottom-nav button");
+const tournamentModeButtons = document.querySelectorAll("[data-tournament-mode]");
+const weeklyTournamentPane = document.getElementById("weeklyTournamentPane");
+let selectedTournamentMode = "daily";
+let activeMainTab = "home";
+
+tournamentModeButtons.forEach(button => {
+  button.addEventListener("click", () => {
+    selectedTournamentMode = button.dataset.tournamentMode === "weekly" ? "weekly" : "daily";
+    tournamentModeButtons.forEach(item => {
+      const active = item.dataset.tournamentMode === selectedTournamentMode;
+      item.classList.toggle("active", active);
+      item.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+    showTab(activeMainTab, { skipLoad: selectedTournamentMode === "weekly" });
+  });
+});
 
 // Each tab keeps its own permanent content area.
 const homeTabPane = document.createElement("section");
@@ -568,6 +584,7 @@ async function loadProfile(forceRefresh = false) {
 }
 
 function showTab(tab, options = {}) {
+  activeMainTab = tab;
   if (tab !== "matches") {
     stopMyMatchesRefresh();
     stopSpectatorRefresh();
@@ -581,17 +598,28 @@ function showTab(tab, options = {}) {
     button.classList.toggle("active", button.dataset.tab === tab);
   });
 
-  // Only the selected tab is visible; all other tab contents remain untouched.
-  homeTabPane.style.display = tab === "home" ? "block" : "none";
-  Object.entries(tabPanes).forEach(([name, pane]) => {
-    pane.hidden = name !== tab;
-  });
+  // Only the selected tournament and page are visible.
+  if (selectedTournamentMode === "weekly") {
+    homeTabPane.style.display = "none";
+    Object.values(tabPanes).forEach(pane => { pane.hidden = true; });
+    if (weeklyTournamentPane) weeklyTournamentPane.hidden = false;
+  } else {
+    if (weeklyTournamentPane) weeklyTournamentPane.hidden = true;
+    homeTabPane.style.display = tab === "home" ? "block" : "none";
+    Object.entries(tabPanes).forEach(([name, pane]) => {
+      pane.hidden = name !== tab;
+    });
+  }
 
   if (sharedHeader) {
-    sharedHeader.style.display = tab === "home" || tab === "info" ? "" : "none";
+    sharedHeader.style.display = selectedTournamentMode === "daily" && tab === "home" ? "" : "none";
   }
   if (homeHeaderWallet) {
     homeHeaderWallet.style.display = "none";
+  }
+
+  if (selectedTournamentMode === "weekly") {
+    return;
   }
 
   if (tab === "home") {
