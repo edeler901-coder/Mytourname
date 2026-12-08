@@ -15,6 +15,11 @@
 
   <div class="app">
 
+    <div class="tournament-mode-switch" role="group" aria-label="Choose tournament">
+      <button type="button" class="active" data-tournament-mode="daily" aria-pressed="true">🔥 Daily</button>
+      <button type="button" data-tournament-mode="weekly" aria-pressed="false">🏆 Weekly</button>
+    </div>
+
     <header class="header">
       <div class="header-top">
         <div class="logo">🏆</div>
@@ -32,10 +37,6 @@
       </div>
     </header>
 
-    <div class="tournament-mode-switch" role="group" aria-label="Choose tournament">
-      <button type="button" class="active" data-tournament-mode="daily" aria-pressed="true">🔥 Daily</button>
-      <button type="button" data-tournament-mode="weekly" aria-pressed="false">🏆 Weekly</button>
-    </div>
     <section id="weeklyTournamentPane" class="weekly-coming-soon" hidden>
       <h2>🏆 WEEKLY CHAMPIONSHIP</h2>
       <p>The weekly tournament is being prepared. Your Daily Tournament remains available.</p>
