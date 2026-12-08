@@ -45,6 +45,15 @@ class CentralPhoneChangeFeed {
       )
     `);
     await this.pg.query(`
+      CREATE TABLE IF NOT EXISTS central_phone_sync_records (
+        collection TEXT NOT NULL CHECK (collection IN ('players', 'simulators')),
+        record_id TEXT NOT NULL,
+        data JSONB NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (collection, record_id)
+      )
+    `);
+    await this.pg.query(`
       INSERT INTO central_phone_sync_state (singleton_id, epoch, sequence)
       VALUES (1, $1, 0) ON CONFLICT (singleton_id) DO NOTHING
     `, [crypto.randomBytes(16).toString("hex")]);
@@ -54,7 +63,19 @@ class CentralPhoneChangeFeed {
     this.epoch = state.rows[0].epoch;
     this.sequence = Number(state.rows[0].sequence);
 
+    const mirror = await this.pg.query(
+      "SELECT collection, record_id, data FROM central_phone_sync_records"
+    );
+    for (const row of mirror.rows) this.records[row.collection].set(row.record_id, row.data);
+
     const refs = {};
+    const connectedRef = this.db.ref(".info/connected");
+    connectedRef.on("value", snapshot => {
+      if (snapshot.val() === true) {
+        if (this.initializing) this.reconcileAfterInitialization = true;
+        else this.queueReconcile();
+      }
+    }, error => console.error("Central feed connection listener:", error));
     for (const collection of COLLECTIONS) {
       const ref = this.db.ref(collection);
       refs[collection] = ref;
@@ -73,7 +94,13 @@ class CentralPhoneChangeFeed {
 
     const snapshots = await Promise.all(COLLECTIONS.map(collection => refs[collection].once("value")));
     for (let i = 0; i < COLLECTIONS.length; i++) {
-      snapshots[i].forEach(child => this.records[COLLECTIONS[i]].set(child.key, child.val()));
+      const collection = COLLECTIONS[i];
+      const currentRecords = new Map();
+      snapshots[i].forEach(child => currentRecords.set(child.key, child.val()));
+      const ids = new Set([...this.records[collection].keys(), ...currentRecords.keys()]);
+      for (const id of ids) {
+        await this.applyCurrent(collection, id, currentRecords.has(id) ? currentRecords.get(id) : null);
+      }
     }
     while (this.pendingKeys.size) {
       const keys = Array.from(this.pendingKeys);
@@ -87,6 +114,12 @@ class CentralPhoneChangeFeed {
       }
     }
     this.initializing = false;
+    // Firebase does not replay child_changed events missed during disconnection.
+    // Reconcile all records against the durable mirror after each reconnect.
+    if (this.reconcileAfterInitialization) {
+      this.reconcileAfterInitialization = false;
+      await this.reconcileFromFirebase();
+    }
     // Recover the in-memory cache from the durable journal. A restarted process
     // keeps the same epoch and sequence, so phones can continue incrementally.
     const recent = await this.pg.query(
@@ -97,6 +130,26 @@ class CentralPhoneChangeFeed {
       sequence: Number(row.sequence), collection: row.collection, id: row.record_id,
       deleted: row.deleted, ...(row.deleted ? {} : { data: row.data })
     }));
+  }
+
+  queueReconcile() {
+    this.queue = this.queue.then(() => this.reconcileFromFirebase()).catch(error => {
+      console.error("Central phone reconnect reconciliation failed:", error);
+      this.error = error;
+    });
+  }
+
+  async reconcileFromFirebase() {
+    for (const collection of COLLECTIONS) {
+      const snapshot = await this.db.ref(collection).once("value");
+      const currentRecords = new Map();
+      snapshot.forEach(child => currentRecords.set(child.key, child.val()));
+      const ids = new Set([...this.records[collection].keys(), ...currentRecords.keys()]);
+      for (const id of ids) {
+        await this.applyCurrent(collection, id, currentRecords.has(id) ? currentRecords.get(id) : null);
+      }
+    }
+    this.error = null;
   }
 
   queueRefresh(collection, id) {
@@ -139,6 +192,17 @@ class CentralPhoneChangeFeed {
         "INSERT INTO central_phone_sync_changes (epoch, sequence, collection, record_id, deleted, data) VALUES ($1, $2, $3, $4, $5, $6)",
         [this.epoch, sequence, event.collection, event.id, event.deleted, event.deleted ? null : JSON.stringify(event.data)]
       );
+      if (event.deleted) {
+        await client.query(
+          "DELETE FROM central_phone_sync_records WHERE collection = $1 AND record_id = $2",
+          [event.collection, event.id]
+        );
+      } else {
+        await client.query(
+          "INSERT INTO central_phone_sync_records (collection, record_id, data) VALUES ($1, $2, $3) ON CONFLICT (collection, record_id) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()",
+          [event.collection, event.id, JSON.stringify(event.data)]
+        );
+      }
       await client.query("COMMIT");
       this.sequence = sequence;
       this.events.push({
