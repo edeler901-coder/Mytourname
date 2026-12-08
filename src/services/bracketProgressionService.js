@@ -176,7 +176,7 @@ async function processTournamentProgression(tournamentDate) {
     await settleTournament(tournamentDate);
     return;
   }
-  if (tournament.status !== "assigned" ||
+  if (!["assigned", "in_progress"].includes(tournament.status) ||
       !tournament.assignmentsCreatedAt || !tournament.groups) return;
 
   let bracket = tournament.bracket || {};
