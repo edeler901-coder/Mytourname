@@ -5,7 +5,6 @@ const MAX_EVENTS = 5000;
 
 class CentralPhoneChangeFeed {
   constructor({ db, pgPool }) {
-    if (!pgPool) throw new Error("DATABASE_URL is required for the durable central phone change feed.");
     this.db = db;
     this.pg = pgPool;
     this.epoch = null;
@@ -16,7 +15,7 @@ class CentralPhoneChangeFeed {
     this.pendingKeys = new Set();
     this.queue = Promise.resolve();
     this.error = null;
-    this.ready = this.initialize().catch(error => {
+    this.ready = (this.pg ? this.initialize() : Promise.resolve()).catch(error => {
       this.error = error;
       console.error("Central phone change feed initialization failed:", error);
       throw error;
@@ -156,6 +155,7 @@ class CentralPhoneChangeFeed {
   }
 
   async ensureReady() {
+    if (!this.pg) throw new Error("DATABASE_URL is required for central phone synchronization.");
     await this.ready;
     await this.queue;
     if (this.error) throw new Error("Central phone data feed is not ready.");
