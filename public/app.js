@@ -7,6 +7,7 @@ const balanceElement = document.getElementById("balance");
 const playersElement = document.getElementById("players");
 const prizePoolElement = document.getElementById("prizePool");
 const registerButton = document.getElementById("registerBtn");
+const refreshTournamentStatsButton = document.getElementById("refreshTournamentStatsBtn");
 
 // Board browsing stays local until JOIN NOW is pressed.
 let confirmedBoardNumber = null;
@@ -190,6 +191,16 @@ async function loadTournamentStats() {
   } catch (error) {
     console.error("Tournament statistics error:", error);
   }
+}
+
+if (refreshTournamentStatsButton) {
+  refreshTournamentStatsButton.addEventListener("click", async () => {
+    refreshTournamentStatsButton.disabled = true;
+    refreshTournamentStatsButton.textContent = "REFRESHING...";
+    await loadTournamentStats();
+    refreshTournamentStatsButton.disabled = false;
+    refreshTournamentStatsButton.textContent = "↻ REFRESH STATS";
+  });
 }
 
 
@@ -391,45 +402,7 @@ async function registerTournament() {
 loadTournament();
 loadPlayerBalance();
 loadDailyWinners();
-// Refresh the main card only when the Addis Ababa display period changes.
-function getAddisMainDisplayKey() {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Africa/Addis_Ababa",
-    year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", hourCycle: "h23"
-  }).formatToParts(new Date());
-  const values = {};
-  parts.forEach(part => { values[part.type] = part.value; });
-  const minutes = Number(values.hour) * 60 + Number(values.minute);
-  return `${values.year}-${values.month}-${values.day}-${minutes >= 16 * 60 + 20 ? "today" : "yesterday"}`;
-}
-let lastAddisMainDisplayKey = getAddisMainDisplayKey();
-setInterval(() => {
-  const nextKey = getAddisMainDisplayKey();
-  if (nextKey === lastAddisMainDisplayKey) return;
-  lastAddisMainDisplayKey = nextKey;
-  // Winner data is loaded once at app startup (or when the user opens its tab).
-  // Do not poll the winners endpoint automatically.
-  loadTournamentStats();
-}, 15000);
-
-// Statistics are otherwise refreshed only when a registration-change event arrives.
-let tournamentStatsEvents = null;
-function startTournamentStatsEvents() {
-  if (tournamentStatsEvents || !window.EventSource) return;
-  tournamentStatsEvents = new EventSource(`${API_URL}/api/tournament/stats/stream`);
-  tournamentStatsEvents.addEventListener("registrations-changed", () => {
-    loadTournamentStats();
-  });
-  tournamentStatsEvents.onerror = () => {
-    // EventSource automatically reconnects; no polling fallback is started.
-  };
-}
-startTournamentStatsEvents();
-window.addEventListener("pagehide", () => {
-  if (tournamentStatsEvents) tournamentStatsEvents.close();
-  tournamentStatsEvents = null;
-});
+// Tournament statistics refresh on app load, Home tab entry, or manual refresh.
 // ===================================
 // BINGO CHAMPIONS - BOTTOM NAVIGATION
 // ===================================
@@ -612,7 +585,9 @@ function showTab(tab, options = {}) {
     homeHeaderWallet.style.display = "none";
   }
 
-  if (tab === "brackets") {
+  if (tab === "home") {
+    loadTournamentStats();
+  } else if (tab === "brackets") {
     showBrackets();
   } else if (tab === "matches") {
     if (!options.skipLoad) loadMyMatch();
