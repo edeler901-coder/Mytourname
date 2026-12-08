@@ -116,14 +116,14 @@ class CentralPhoneChangeFeed {
     const previous = existed ? JSON.stringify(map.get(id)) : null;
     if (value === null) {
       if (!existed) return;
-      map.delete(id);
       await this.appendEvent({ collection, id, deleted: true });
+      map.delete(id);
       return;
     }
     const next = JSON.stringify(value);
     if (existed && previous === next) return;
-    map.set(id, value);
     await this.appendEvent({ collection, id, deleted: false, data: value });
+    map.set(id, value);
   }
 
   async appendEvent(event) {
