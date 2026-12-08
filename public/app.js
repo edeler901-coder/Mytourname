@@ -127,40 +127,49 @@ function updateTournamentStats(settings) {
   latestTournamentSettings = settings;
   const formatCount = value => Number(value || 0).toLocaleString("en-US");
   const formatAmount = value => `${Number(value || 0).toLocaleString("en-US")} <small>BR</small>`;
-  const showingYesterday = settings.mainDisplayMode === "yesterday";
-  const mainPlayersValue = showingYesterday
-    ? settings.previousRegisteredPlayers : settings.todayRegisteredPlayers;
-  const mainPoolValue = showingYesterday
-    ? settings.previousPrizePool : settings.todayPrizePool;
+  const mainIsToday = settings.mainDisplayMode === "today";
+  const secondaryIsNext = settings.secondaryDisplayMode === "next";
 
-  const title = document.getElementById("mainTournamentHeading");
-  const prizeHeading = document.getElementById("mainPrizeHeading");
-  if (title && title.firstChild) title.firstChild.textContent = showingYesterday
-    ? "🏆 የትላንቱ የቢንጎ ውድድር "
-    : "🏆 የዛሬው የቢንጎ ውድድር ";
-  if (prizeHeading) prizeHeading.textContent = showingYesterday
-    ? "🏅 የትላንት አሸናኞች ያገኙት"
-    : "🏅 የዛሬ አሸናፊዎች የሚያገኙት";
+  const mainHeading = document.getElementById("mainTournamentHeading");
+  const secondaryHeading = document.getElementById("secondaryTournamentHeading");
+  const mainPrizeHeading = document.getElementById("mainPrizeHeading");
+  const mainLock = document.getElementById("mainRegistrationClosed");
+  const secondaryLock = document.getElementById("secondaryRegistrationClosed");
 
-  const todayPlayers = document.getElementById("todayPlayers");
-  const todayPool = document.getElementById("todayPrizePool");
-  const nextPlayers = document.getElementById("nextPlayers");
-  const nextPool = document.getElementById("nextPrizePool");
+  if (mainHeading && mainHeading.firstChild) {
+    mainHeading.firstChild.textContent = mainIsToday
+      ? "🏆 የዛሬው የቢንጎ ውድድር "
+      : "🏆 የትላንቱ የቢንጎ ውድድር ";
+  }
+  if (secondaryHeading && secondaryHeading.firstChild) {
+    secondaryHeading.firstChild.textContent = secondaryIsNext
+      ? "⏳ ቀጣዩ የቢንጎ ውድድር "
+      : "🏆 የዛሬው የቢንጎ ውድድር ";
+  }
+  if (mainLock) mainLock.hidden = !settings.mainRegistrationClosed;
+  if (secondaryLock) secondaryLock.hidden = !settings.secondaryRegistrationClosed;
 
-  if (todayPlayers) todayPlayers.textContent = formatCount(mainPlayersValue);
-  if (todayPool) todayPool.innerHTML = formatAmount(mainPoolValue);
-  if (nextPlayers) nextPlayers.textContent = formatCount(settings.nextRegisteredPlayers);
-  if (nextPool) nextPool.innerHTML = formatAmount(settings.nextPrizePool);
+  if (mainPrizeHeading) mainPrizeHeading.textContent = mainIsToday
+    ? "🏅 የዛሬ አሸናፊዎች የሚያገኙት"
+    : "🏅 የትላንት አሸናኞች ያገኙት";
 
-  const todayMeta = document.getElementById("todayPrizePoolMeta");
-  const nextMeta = document.getElementById("nextPrizePoolMeta");
-  if (todayMeta) todayMeta.textContent = showingYesterday
-    ? `${formatCount(mainPlayersValue)} ተጫዋቾች · የትላንቱ የውድድር ሰንጠረዥ`
-    : `${formatCount(mainPlayersValue)} ተጫዋቾች · የዛሬው የውድር ሰንጠረዥ`;
-  if (nextMeta) nextMeta.textContent = `${formatCount(settings.nextRegisteredPlayers)} ተጫዋቾች · ምዝገባ በመካሄድ ላይ`;
+  const mainPlayers = document.getElementById("todayPlayers");
+  const mainPool = document.getElementById("todayPrizePool");
+  const secondaryPlayers = document.getElementById("nextPlayers");
+  const secondaryPool = document.getElementById("nextPrizePool");
 
-  // Keep the existing prize breakdown connected to today's tournament,
-  // not the next tournament's live registration pool.
+  if (mainPlayers) mainPlayers.textContent = formatCount(settings.mainRegisteredPlayers);
+  if (mainPool) mainPool.innerHTML = formatAmount(settings.mainPrizePool);
+  if (secondaryPlayers) secondaryPlayers.textContent = formatCount(settings.secondaryRegisteredPlayers);
+  if (secondaryPool) secondaryPool.innerHTML = formatAmount(settings.secondaryPrizePool);
+
+  const mainMeta = document.getElementById("todayPrizePoolMeta");
+  const secondaryMeta = document.getElementById("nextPrizePoolMeta");
+  if (mainMeta) mainMeta.textContent = `${formatCount(settings.mainRegisteredPlayers)} ተጫዋቾች · ${mainIsToday ? "የዛሬው" : "የትላንቱ"} የውድድር ሰንጠረዥ`;
+  if (secondaryMeta) secondaryMeta.textContent = secondaryIsNext
+    ? `${formatCount(settings.secondaryRegisteredPlayers)} ተጫዋቾች · ምዝገባ በመካሄድ ላይ`
+    : `${formatCount(settings.secondaryRegisteredPlayers)} ተጫዋቾች · የዛሬው የውድድር ሰንጠረዥ`;
+
   const formatPrizeAmount = amount => `${Number(amount || 0).toLocaleString("en-US", {
     minimumFractionDigits: 0, maximumFractionDigits: 2
   })} BR`;
@@ -168,17 +177,17 @@ function updateTournamentStats(settings) {
   const amountElements = {
     first: "firstPrizeAmount", second: "secondPrizeAmount", third: "thirdPrizeAmount"
   };
-  const yesterdayWinners = showingYesterday
+  const previousWinners = !mainIsToday
     ? dailyWinnersData.find(day => day.tournamentDate === settings.mainDisplayDate)
     : null;
   Object.entries(amountElements).forEach(([place, elementId]) => {
     const element = document.getElementById(elementId);
     if (!element) return;
     const rank = ({ first: 1, second: 2, third: 3 })[place];
-    const winner = yesterdayWinners?.places?.find(player => Number(player.place) === rank);
-    element.textContent = showingYesterday
-      ? (winner ? `${winner.name} · ${formatPrizeAmount(winner.amount)}` : "—")
-      : formatPrizeAmount(prizes[place]);
+    const winner = previousWinners?.places?.find(player => Number(player.place) === rank);
+    element.textContent = mainIsToday
+      ? formatPrizeAmount(prizes[place])
+      : (winner ? `${winner.name} · ${formatPrizeAmount(winner.amount)}` : "—");
   });
 }
 
