@@ -69,6 +69,69 @@ function getMatchRef(tournamentDate, matchId) {
   );
 }
 
+async function syncTournamentStatusForMatch(tournamentDate, matchId, status) {
+  const tournamentRef = db.ref("tournaments/" + tournamentDate);
+  const snapshot = await tournamentRef.once("value");
+  const tournament = snapshot.val();
+  if (!tournament) return;
+
+  const updates = {};
+  const groups = tournament.groups || {};
+  const groupEntry = Object.entries(groups).find(([, entry]) =>
+    entry && String(entry.matchId) === String(matchId)
+  );
+
+  if (groupEntry) {
+    updates["groups/" + groupEntry[0] + "/status"] = status;
+  }
+
+  const rounds = tournament.bracket?.rounds || {};
+  for (const [roundKey, stage] of Object.entries(rounds)) {
+    const matches = stage?.matches || {};
+    const stageEntry = Object.entries(matches).find(([, entry]) =>
+      entry && String(entry.matchId) === String(matchId)
+    );
+    if (!stageEntry) continue;
+
+    updates["bracket/rounds/" + roundKey + "/matches/" + stageEntry[0] + "/status"] = status;
+
+    const entries = Object.values(matches);
+    const states = await Promise.all(entries.map(async entry => {
+      const matchSnapshot = await getMatchRef(tournamentDate, entry.matchId).once("value");
+      return matchSnapshot.val()?.status || "scheduled";
+    }));
+
+    let stageStatus = "scheduled";
+    if (states.length && states.every(value => value === "completed")) {
+      stageStatus = "completed";
+    } else if (states.includes("in_progress")) {
+      stageStatus = "in_progress";
+    } else if (states.includes("board_selection")) {
+      stageStatus = "board_selection";
+    }
+
+    updates["bracket/rounds/" + roundKey + "/status"] = stageStatus;
+    if (roundKey === "thirdPlace") {
+      updates["bracket/thirdPlaceStatus"] = stageStatus;
+    } else if (roundKey === "final") {
+      updates["bracket/finalStatus"] = stageStatus;
+    }
+    break;
+  }
+
+  if (Object.keys(updates).length) {
+    await tournamentRef.update(updates);
+  }
+}
+
+async function syncTournamentStatusSafely(tournamentDate, matchId, status) {
+  try {
+    await syncTournamentStatusForMatch(tournamentDate, matchId, status);
+  } catch (error) {
+    console.error("Tournament status sync failed:", tournamentDate, matchId, error.message);
+  }
+}
+
 function isAssignedPlayer(match, telegramId) {
   return Array.isArray(match.players) &&
     match.players.some(
@@ -257,7 +320,10 @@ async function openBoardSelection(tournamentDate, matchId) {
 
   const saved = result.snapshot && result.snapshot.val();
   if (saved && ["board_selection", "in_progress", "completed"].includes(saved.status)) {
-    if (result.committed) console.log("Board selection opened: " + matchId);
+    if (result.committed) {
+      await syncTournamentStatusSafely(tournamentDate, matchId, saved.status);
+      console.log("Board selection opened: " + matchId);
+    }
     return true;
   }
   if (!result.committed && rejectionReason !== "not_due_yet") {
@@ -686,6 +752,9 @@ async function startMatch(tournamentDate, matchId) {
     );
   }
 
+  if (result.committed) {
+    await syncTournamentStatusSafely(tournamentDate, matchId, finalMatch.status);
+  }
   console.log(`Match started: ${matchId}`);
 
   return true;
@@ -1005,7 +1074,11 @@ async function evaluateMatchWinner(tournamentDate, matchId) {
   });
 
   if (!result.committed) return null;
-  return resolvedWinner || result.snapshot.val()?.winner || null;
+  const savedWinner = resolvedWinner || result.snapshot.val()?.winner || null;
+  if (savedWinner) {
+    await syncTournamentStatusSafely(tournamentDate, matchId, "completed");
+  }
+  return savedWinner;
 }
 
 // =====================================
@@ -1212,6 +1285,7 @@ async function claimWinner(
     throw new Error(rejectionReason || "BINGO could not be confirmed.");
   }
 
+  await syncTournamentStatusSafely(tournamentDate, matchId, "completed");
   console.log(
     `Winner confirmed: ${resolvedWinner.telegramId} - Match ${matchId}`
   );
