@@ -135,6 +135,7 @@ if (!TOKEN || !ADMIN_ID) {
         return bot.sendMessage(msg.chat.id, "No central phone is currently authorized.");
       }
       await db.ref("centralPhoneDevices").update(updates);
+      await db.ref("centralPhoneControl/activeDeviceHash").set(null);
       return bot.sendMessage(msg.chat.id, "Central phone access revoked. The phone must be authorized again by the admin.");
     } catch (error) {
       console.error("Central phone revocation failed:", error);
@@ -144,6 +145,10 @@ if (!TOKEN || !ADMIN_ID) {
 
   bot.onText(/^\/phone_pair(?:@\w+)?$/, async msg => {
     if (!isAdmin(msg.from.id)) return;
+    // Never issue a database authorization secret in a group or channel.
+    if (msg.chat.type !== "private" || String(msg.chat.id) !== ADMIN_ID) {
+      return bot.sendMessage(msg.chat.id, "For security, send /phone_pair directly to this admin bot in a private chat.");
+    }
     try {
       const challengeId = crypto.randomBytes(16).toString("hex");
       const code = crypto.randomBytes(5).toString("hex").toUpperCase();
