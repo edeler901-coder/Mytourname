@@ -114,6 +114,7 @@ test("central phone pairing is one-device-only and read API requires its bearer 
   for (const [hash, device] of Object.entries(revoke)) {
     await db.ref("centralPhoneDevices/" + hash).set({ ...device, revoked: true });
   }
+  await db.ref("centralPhoneControl/activeDeviceHash").set(null);
   const replacement = await fetch(base + "/api/central-phone/redeem", {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ pairingCode: code2 })
