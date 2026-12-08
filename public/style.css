@@ -5785,9 +5785,9 @@ body {
 
 
 /* DAILY / WEEKLY SWITCH — MATCH SCREEN TAB STYLE */
-.tournament-mode-switch{position:relative;z-index:5;display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 16px 28px;padding:0;background:transparent;border:0}
-.tournament-mode-switch button{min-width:0;padding:17px 8px;border:1px solid #303650;border-radius:16px;background:#1b2038;color:#f0f2f8;font-size:16px;font-weight:800}
-.tournament-mode-switch button.active{background:#397ff0;border-color:#397ff0;color:#fff}
+.tournament-mode-switch{position:relative;z-index:5;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 16px 16px;padding:0;background:transparent;border:0}
+.tournament-mode-switch button{min-width:0;min-height:42px;padding:10px 8px;border:1px solid #49385f;border-radius:12px;background:#241a35;color:#d8cde8;font-size:14px;line-height:1.15;font-weight:800;letter-spacing:.2px}
+.tournament-mode-switch button.active{border-color:#d6a849;background:linear-gradient(135deg,#e4bd63,#c99535);color:#21172a;box-shadow:0 2px 8px rgba(214,168,73,.18)}
 .weekly-coming-soon{margin:22px 16px;padding:24px 18px;border:1px solid #303650;border-radius:20px;background:#1b2038;color:#f0f2f8;text-align:center}
 .weekly-coming-soon h2{margin:0 0 12px;color:#e8c66b;font-size:22px;font-weight:900}
 .weekly-coming-soon p{margin:0;color:#aab3c8;font-size:14px;line-height:1.6}
