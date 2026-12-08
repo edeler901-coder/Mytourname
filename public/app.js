@@ -427,6 +427,7 @@ if (homeHeaderWallet) homeHeaderWallet.style.display = "none";
 
 const navButtons = document.querySelectorAll(".bottom-nav button");
 const tournamentModeButtons = document.querySelectorAll("[data-tournament-mode]");
+const tournamentModeSwitch = document.querySelector(".tournament-mode-switch");
 const weeklyTournamentPane = document.getElementById("weeklyTournamentPane");
 let selectedTournamentMode = "daily";
 let activeMainTab = "home";
@@ -598,8 +599,13 @@ function showTab(tab, options = {}) {
     button.classList.toggle("active", button.dataset.tab === tab);
   });
 
-  // Only the selected tournament and page are visible.
-  if (selectedTournamentMode === "weekly") {
+  // Daily/Weekly applies only to Home, My Matches, Brackets and History.
+  const supportsTournamentMode = ["home", "matches", "brackets", "history"].includes(tab);
+  const showWeeklyPane = selectedTournamentMode === "weekly" && supportsTournamentMode;
+  if (tournamentModeSwitch) {
+    tournamentModeSwitch.style.display = supportsTournamentMode ? "" : "none";
+  }
+  if (showWeeklyPane) {
     homeTabPane.style.display = "none";
     Object.values(tabPanes).forEach(pane => { pane.hidden = true; });
     if (weeklyTournamentPane) weeklyTournamentPane.hidden = false;
@@ -612,13 +618,13 @@ function showTab(tab, options = {}) {
   }
 
   if (sharedHeader) {
-    sharedHeader.style.display = selectedTournamentMode === "daily" && tab === "home" ? "" : "none";
+    sharedHeader.style.display = tab === "home" && !showWeeklyPane ? "" : "none";
   }
   if (homeHeaderWallet) {
     homeHeaderWallet.style.display = "none";
   }
 
-  if (selectedTournamentMode === "weekly") {
+  if (showWeeklyPane) {
     return;
   }
 
