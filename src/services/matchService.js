@@ -76,6 +76,13 @@ async function syncTournamentStatusForMatch(tournamentDate, matchId, status) {
   if (!tournament) return;
 
   const updates = {};
+  if (
+    ["board_selection", "in_progress"].includes(status) &&
+    tournament.status === "assigned"
+  ) {
+    updates.status = "in_progress";
+    updates["bracket/status"] = "in_progress";
+  }
   const groups = tournament.groups || {};
   const groupEntry = Object.entries(groups).find(([, entry]) =>
     entry && String(entry.matchId) === String(matchId)
