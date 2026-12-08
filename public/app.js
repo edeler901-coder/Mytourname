@@ -599,17 +599,14 @@ function showTab(tab, options = {}) {
     button.classList.toggle("active", button.dataset.tab === tab);
   });
 
-  // Keep the Daily/Weekly switch at the top of each supported screen.
+  // Daily/Weekly is an independent top-level selector, not part of any tab pane.
   const supportsTournamentMode = ["home", "matches", "brackets", "history"].includes(tab);
   const showWeeklyPane = selectedTournamentMode === "weekly" && supportsTournamentMode;
   if (tournamentModeSwitch) {
-    const activePane = tab === "home" ? homeTabPane : tabPanes[tab];
-    if (supportsTournamentMode && activePane) {
-      activePane.insertBefore(tournamentModeSwitch, activePane.firstChild);
-      tournamentModeSwitch.style.display = "";
-    } else {
-      tournamentModeSwitch.style.display = "none";
+    if (tournamentModeSwitch.parentElement !== appRoot) {
+      appRoot.insertBefore(tournamentModeSwitch, appRoot.firstChild);
     }
+    tournamentModeSwitch.style.display = supportsTournamentMode ? "" : "none";
   }
   if (showWeeklyPane) {
     homeTabPane.style.display = "none";
