@@ -65,25 +65,28 @@ function createCentralPhoneRoutes({ db, feed }) {
     try {
       const token = crypto.randomBytes(32).toString("base64url");
       const tokenHash = sha256(token);
+
+      // Reserve the single phone slot before consuming the challenge. If a phone
+      // is already active, the admin's new code remains usable after revocation.
+      const lockRef = db.ref("centralPhoneControl/activeDeviceHash");
+      const lock = await lockRef.transaction(current => current == null ? tokenHash : undefined);
+      if (!lock.committed || lock.snapshot.val() !== tokenHash) {
+        return res.status(409).json({
+          success: false,
+          error: "A central phone is already authorized. Revoke it with the admin bot before pairing a replacement."
+        });
+      }
+
       const result = await ref.transaction(current => {
         if (current === null) return null;
         if (current.consumedAt || Number(current.expiresAt) <= now || current.codeHash !== codeHash) return;
         return { ...current, consumedAt: now };
       });
       if (!result.committed || !result.snapshot.val()) {
+        await lockRef.transaction(current => current === tokenHash ? null : current);
         return res.status(401).json({ success: false, error: "Invalid, expired, or already used admin link." });
       }
 
-      // Claim the single device slot atomically; concurrent redemptions cannot both win.
-      const lockRef = db.ref("centralPhoneControl/activeDeviceHash");
-      const lock = await lockRef.transaction(current => current == null ? tokenHash : undefined);
-      if (!lock.committed || lock.snapshot.val() !== tokenHash) {
-        await ref.remove();
-        return res.status(409).json({
-          success: false,
-          error: "A central phone is already authorized. Revoke it with the admin bot before pairing a replacement."
-        });
-      }
       try {
         await db.ref("centralPhoneDevices/" + tokenHash).set({
           createdAt: Date.now(), revoked: false, scope: "central:read"
