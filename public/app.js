@@ -603,7 +603,7 @@ function showTab(tab, options = {}) {
   const supportsTournamentMode = ["home", "matches", "brackets", "history"].includes(tab);
   const showWeeklyPane = selectedTournamentMode === "weekly" && supportsTournamentMode;
   if (tournamentModeSwitch) {
-    tournamentModeSwitch.style.display = supportsTournamentMode ? "" : "none";
+    tournamentModeSwitch.style.display = supportsTournamentMode && !activeSpectatorMatchId ? "" : "none";
   }
   if (showWeeklyPane) {
     homeTabPane.style.display = "none";
