@@ -30,6 +30,7 @@ const activeDrawLocks = new Set();
 const simulatorSelectionTimes = new Map();
 const sentNotificationFlags = new Set();
 const completedStatsSynced = new Set();
+const progressionRecoveryDates = new Set();
 const statsSyncRetryAt = new Map();
 
 async function syncCompletedMatchStats(tournamentDate, matchId) {
@@ -451,9 +452,12 @@ async function processScheduledMatches() {
       }
     }
 
-    // Create the next knockout stage only after every match in the
-    // current stage has a confirmed winner.
-    await processTournamentProgression(tournamentDate);
+    // One-time recovery for stages whose final match completed before
+    // this server process started. New completions trigger progression directly.
+    if (!progressionRecoveryDates.has(tournamentDate)) {
+      progressionRecoveryDates.add(tournamentDate);
+      await processTournamentProgression(tournamentDate);
+    }
 
   } catch (error) {
     console.error("Game scheduler error:", error);
