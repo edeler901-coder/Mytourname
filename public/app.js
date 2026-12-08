@@ -1858,7 +1858,7 @@ function renderSpectatorMatch(match) {
         );
         if (called.has(number) && newestCalledNumber === number) {
           cell.classList.add("is-new-call");
-          setTimeout(() => cell.classList.remove("is-new-call"), 3000);
+          setTimeout(() => cell.classList.remove("is-new-call"), 4000);
         }
         numbersElement.appendChild(cell);
       }
@@ -2426,7 +2426,7 @@ function renderCalledNumbers(drawnNumbers) {
       const newestCalledNumber = Number((drawnNumbers || []).slice(-1)[0]);
       if (called.has(number) && newestCalledNumber === number) {
         cell.classList.add("is-new-call");
-        setTimeout(() => cell.classList.remove("is-new-call"), 3000);
+        setTimeout(() => cell.classList.remove("is-new-call"), 4000);
       }
       board.appendChild(cell);
     }
