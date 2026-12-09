@@ -151,7 +151,7 @@ function updateTournamentStats(settings) {
 
   if (mainPrizeHeading) mainPrizeHeading.textContent = mainIsToday
     ? "🏅 የዛሬ አሸናፊዎች የሚያገኙት"
-    : "🏅 የትላንት አሸናኞች ያገኙት";
+    : "🏅 የትላንት አሸናፊዎች ያገኙት";
 
   const mainPlayers = document.getElementById("todayPlayers");
   const mainPool = document.getElementById("todayPrizePool");
