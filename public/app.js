@@ -75,7 +75,7 @@ async function loadRegistrationStatus(entryFee, tournamentDate) {
   const cacheKey = registrationCacheKey(tournamentDate);
   activeRegistrationCacheKey = cacheKey;
   if (cacheKey && localStorage.getItem(cacheKey) === "1") {
-    setRegisteredButton();
+    setRegisteredButton(latestTournamentSettings);
     return;
   }
 
@@ -99,7 +99,7 @@ async function loadRegistrationStatus(entryFee, tournamentDate) {
 
     if (status.registered) {
       if (cacheKey) localStorage.setItem(cacheKey, "1");
-      setRegisteredButton();
+      setRegisteredButton(latestTournamentSettings);
     } else {
       registerButton.disabled = false;
       registerButton.classList.remove("registered");
@@ -113,10 +113,15 @@ async function loadRegistrationStatus(entryFee, tournamentDate) {
   }
 }
 
-function setRegisteredButton() {
+function setRegisteredButton(settings = latestTournamentSettings) {
   registerButton.disabled = true;
   registerButton.classList.add("registered");
-  registerButton.textContent = "REGISTERED ✓";
+
+  const tournamentDetail = settings?.secondaryDisplayMode === "next"
+    ? "ለነገ ውድድር ተመዝግበዋል"
+    : "ለዛሬ ውድድር ተመዝግበዋል";
+
+  registerButton.innerHTML = `<span class="register-button-title">REGISTERED ✓</span><span class="register-button-detail">${tournamentDetail}</span>`;
 }
 
 // Update the public tournament player count and prize pool
@@ -125,6 +130,9 @@ let dailyWinnersData = [];
 
 function updateTournamentStats(settings) {
   latestTournamentSettings = settings;
+  if (registerButton.classList.contains("registered")) {
+    setRegisteredButton(settings);
+  }
   const formatCount = value => Number(value || 0).toLocaleString("en-US");
   const formatAmount = value => `${Number(value || 0).toLocaleString("en-US")} <small>BR</small>`;
   const mainIsToday = settings.mainDisplayMode === "today";
@@ -391,7 +399,7 @@ async function registerTournament() {
 
     const cacheKey = activeRegistrationCacheKey || registrationCacheKey();
     if (cacheKey) localStorage.setItem(cacheKey, "1");
-    setRegisteredButton();
+    setRegisteredButton(latestTournamentSettings);
     await loadTournamentStats();
 
     // Registration success is shown by the registered button state.
