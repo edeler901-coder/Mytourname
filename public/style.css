@@ -5948,3 +5948,9 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .stats-refresh-button { transition: none; }
 }
+
+
+/* BRACKETS — slightly lighter player-name area, without changing match cards. */
+.tab-content .group-card-details {
+  background: #2b1d40;
+}
