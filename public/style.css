@@ -4137,6 +4137,13 @@ body {
 }
 
 
+/* Keep the same 30px bottom clearance on every main bottom-nav page. */
+@media (max-width: 480px) {
+  body:has(.bottom-nav button.active) .app {
+    padding-bottom: calc(30px + env(safe-area-inset-bottom));
+  }
+}
+
 /* HOME PAGE — compact mobile layout (design only) */
 @media (max-width: 480px) {
   body:has(.bottom-nav button[data-tab="home"].active) .app {
