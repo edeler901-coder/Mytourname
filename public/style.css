@@ -6007,3 +6007,23 @@ body {
 .app.brackets-active #bracketsTabContent > p {
   margin: 0 0 8px;
 }
+
+
+/* WATCH LIVE — style only the latest drawn B-I-N-G-O number like the game-room call ball. */
+.tab-content .spectator-current-call-stat #spectatorLatestCall {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  min-width:48px;
+  min-height:34px;
+  width:max-content;
+  margin:0 auto;
+  padding:2px 9px;
+  border-radius:18px;
+  background:#20b26b;
+  color:#fff;
+  font-size:clamp(19px,5.2vw,29px);
+  font-weight:900;
+  line-height:1;
+  white-space:nowrap;
+}
