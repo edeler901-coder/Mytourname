@@ -1,4 +1,7 @@
 
+// Prevent the browser from restoring a stale scroll offset while app sections are rebuilt.
+if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+
 const tg = window.Telegram?.WebApp;
 
 const API_URL = window.location.origin;
@@ -440,6 +443,20 @@ const weeklyTournamentPane = document.getElementById("weeklyTournamentPane");
 let selectedTournamentMode = "daily";
 let activeMainTab = "home";
 
+const APP_VIEW_STATE_KEY = "bingoChampionsAppView";
+
+function saveAppViewState() {
+  try {
+    sessionStorage.setItem(APP_VIEW_STATE_KEY, JSON.stringify({
+      tab: activeMainTab,
+      mode: selectedTournamentMode,
+      spectatorMatchId: activeMainTab === "matches" ? activeSpectatorMatchId : null
+    }));
+  } catch (error) {
+    console.warn("App view state could not be saved:", error);
+  }
+}
+
 tournamentModeButtons.forEach(button => {
   button.addEventListener("click", () => {
     selectedTournamentMode = button.dataset.tournamentMode === "weekly" ? "weekly" : "daily";
@@ -595,6 +612,7 @@ async function loadProfile(forceRefresh = false) {
 function showTab(tab, options = {}) {
   activeMainTab = tab;
   appRoot.classList.toggle("brackets-active", tab === "brackets");
+  saveAppViewState();
   if (tab !== "matches") {
     stopMyMatchesRefresh();
     stopSpectatorRefresh();
@@ -1632,10 +1650,10 @@ function showWinnerPopup(winner, drawnNumbers, isWinner) {
 }
 
 async function openSpectatorMatch(matchId) {
-  showTab("matches", { skipLoad: true });
   stopMyMatchesRefresh();
   stopSpectatorRefresh();
   activeSpectatorMatchId = String(matchId);
+  showTab("matches", { skipLoad: true });
 
   matchesTab.innerHTML = `
     <section class="spectator-screen">
@@ -2600,4 +2618,36 @@ async function startAdminGameRoomPreview() {
   }
 }
 
+// Restore the last screen for this browser tab after a refresh.
+function restoreAppViewState() {
+  if (new URLSearchParams(window.location.search).has("adminPreview")) return;
+
+  let savedState = null;
+  try {
+    savedState = JSON.parse(sessionStorage.getItem(APP_VIEW_STATE_KEY) || "null");
+  } catch (error) {
+    console.warn("Saved app view state could not be read:", error);
+  }
+
+  const validTabs = ["home", "matches", "brackets", "history", "info", "profile"];
+  const tab = validTabs.includes(savedState?.tab) ? savedState.tab : "home";
+  selectedTournamentMode = savedState?.mode === "weekly" ? "weekly" : "daily";
+
+  tournamentModeButtons.forEach(button => {
+    const active = button.dataset.tournamentMode === selectedTournamentMode;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+
+  // Always begin at the top; do not inherit a browser-restored mid-page offset.
+  window.scrollTo(0, 0);
+
+  if (tab === "matches" && savedState?.spectatorMatchId) {
+    openSpectatorMatch(String(savedState.spectatorMatchId));
+  } else {
+    showTab(tab);
+  }
+}
+
+restoreAppViewState();
 startAdminGameRoomPreview();
