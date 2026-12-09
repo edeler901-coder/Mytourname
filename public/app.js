@@ -594,6 +594,7 @@ async function loadProfile(forceRefresh = false) {
 
 function showTab(tab, options = {}) {
   activeMainTab = tab;
+  appRoot.classList.toggle("brackets-active", tab === "brackets");
   if (tab !== "matches") {
     stopMyMatchesRefresh();
     stopSpectatorRefresh();
