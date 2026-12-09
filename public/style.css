@@ -4140,7 +4140,7 @@ body {
 /* HOME PAGE — compact mobile layout (design only) */
 @media (max-width: 480px) {
   body:has(.bottom-nav button[data-tab="home"].active) .app {
-    padding: 8px 7px calc(1px + env(safe-area-inset-bottom));
+    padding: 8px 7px calc(30px + env(safe-area-inset-bottom));
   }
 
   body:has(.bottom-nav button[data-tab="home"].active) .header {
