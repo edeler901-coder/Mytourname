@@ -4155,6 +4155,10 @@ body {
     margin-bottom: 8px;
   }
 
+  body:has(.bottom-nav button[data-tab="history"].active) .tournament-mode-switch {
+    margin-bottom: 8px;
+  }
+
   body:has(.bottom-nav button[data-tab="home"].active) .header {
     gap: 8px;
     padding: 9px 10px;
