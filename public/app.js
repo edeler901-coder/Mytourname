@@ -480,7 +480,7 @@ const companyFooter = document.createElement("footer");
 companyFooter.className = "company-footer";
 companyFooter.innerHTML = `
   <div>© 2026 Bingo Champions. All rights reserved.</div>
-  <div>Powered by Bingo Champions</div>
+  <div>Powered by Taurus Technologies</div>
 `;
 appRoot.appendChild(companyFooter);
 
