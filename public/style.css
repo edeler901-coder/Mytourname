@@ -5973,3 +5973,9 @@ body {
 .tab-content .group-player-list .group-player-name {
   padding: 0;
 }
+
+
+/* Hide tournament switch inside the Watch Live spectator room only. */
+.app:has(.spectator-screen) > .tournament-mode-switch {
+  display: none !important;
+}
