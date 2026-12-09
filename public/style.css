@@ -5919,3 +5919,25 @@ body {
 .weekly-coming-soon h2{margin:0 0 12px;color:#e8c66b;font-size:22px;font-weight:900}
 .weekly-coming-soon p{margin:0;color:#aab3c8;font-size:14px;line-height:1.6}
 .app.game-active .tournament-mode-switch,.app.game-active .weekly-coming-soon{display:none!important}
+
+
+/* HOME — premium refresh-stats control in the former UPCOMING label position. */
+.tournament-top { min-height: 34px; justify-content: flex-start; }
+.stats-refresh-button {
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: 6px; min-height: 32px; padding: 7px 11px;
+  border: 1px solid #d9b968; border-radius: 10px;
+  background: linear-gradient(135deg, #554323, #30243a 58%, #49371f);
+  color: #f7d98e; font-size: 9px; line-height: 1; font-weight: 900;
+  letter-spacing: .65px; white-space: nowrap; cursor: pointer;
+  box-shadow: 0 3px 12px #d6ad5528, inset 0 1px 0 #fff5d52b;
+  transition: transform .18s ease, box-shadow .18s ease, opacity .18s ease;
+}
+.stats-refresh-button:active {
+  transform: translateY(1px) scale(.97);
+  box-shadow: 0 1px 6px #d6ad5530, inset 0 1px 0 #fff5d52b;
+}
+.stats-refresh-button:disabled { opacity: .7; cursor: wait; }
+@media (prefers-reduced-motion: reduce) {
+  .stats-refresh-button { transition: none; }
+}
