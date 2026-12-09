@@ -5818,57 +5818,96 @@ body {
 
 
 
-/* MAIN TOURNAMENT — compact paired entry-fee banner */
+/* HOME — glossy entry fee badge in the corner opposite the UPCOMING tag. */
+.tournament-card {
+  position: relative;
+}
 .entry-fee-banner {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  width: fit-content;
-  max-width: 100%;
-  margin: 14px auto 16px;
-  padding: 9px 15px;
-  border: 1px solid #ffffff18;
-  border-radius: 14px;
-  background: #292238;
+  gap: 7px;
+  width: auto;
+  max-width: calc(100% - 110px);
+  margin: 0;
+  padding: 7px 10px;
+  border: 1px solid #f5d77a;
+  border-radius: 12px;
+  background:
+    linear-gradient(115deg, #fff6c8 0%, #e8bd56 24%, #9b6a20 48%, #f8dc87 72%, #b77d25 100%);
+  box-shadow: 0 4px 15px #e9b94b45, inset 0 1px 0 #ffffffb8, inset 0 -2px 4px #68430d55;
+  overflow: hidden;
+}
+.entry-fee-banner::after {
+  content: "";
+  position: absolute;
+  top: -60%;
+  left: -65%;
+  width: 42%;
+  height: 220%;
+  transform: rotate(22deg);
+  background: linear-gradient(90deg, transparent, #ffffffa8, transparent);
+  animation: entryFeeShine 3.8s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes entryFeeShine {
+  0%, 58% { left: -65%; }
+  100% { left: 140%; }
 }
 .entry-fee-banner .entry-fee-label {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 7px 10px;
-  border-radius: 8px;
-  background: var(--gold);
-  color: #241b2c;
-  font-size: 15px;
-  font-weight: 800;
+  padding: 3px 5px;
+  border-radius: 6px;
+  background: #4c3210;
+  color: #fff0b7;
+  font-size: 11px;
+  line-height: 1.15;
+  font-weight: 900;
   letter-spacing: 0;
   white-space: nowrap;
+  text-shadow: 0 1px 3px #0008;
 }
 .entry-fee-banner h1 {
+  position: relative;
+  z-index: 1;
   margin: 0;
-  color: var(--gold);
-  font-size: 34px;
+  color: #382407;
+  font-size: 23px;
   line-height: 1;
-  font-weight: 900;
+  font-weight: 950;
   white-space: nowrap;
+  text-shadow: 0 1px 0 #fff4c5a8;
 }
 .entry-fee-banner h1 small {
-  font-size: 13px;
+  font-size: 10px;
+  font-weight: 950;
 }
 @media (max-width: 480px) {
   .entry-fee-banner {
-    margin: 11px auto 13px;
-    padding: 8px 12px;
-    gap: 9px;
+    top: 12px;
+    right: 12px;
+    gap: 5px;
+    padding: 6px 8px;
+    max-width: calc(100% - 100px);
   }
   .entry-fee-banner .entry-fee-label {
-    padding: 6px 9px;
-    font-size: 14px;
+    padding: 3px 4px;
+    font-size: 10px;
   }
   .entry-fee-banner h1 {
-    font-size: 31px;
+    font-size: 21px;
   }
+}
+@media (prefers-reduced-motion: reduce) {
+  .entry-fee-banner::after { animation: none; }
 }
 
 
