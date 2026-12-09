@@ -1514,24 +1514,68 @@ body {
 }
 
 
-/* Registered tournament button: clear two-line status */
+/* Registered tournament button: glossy emerald championship finish */
 #registerBtn.registered,
 #registerBtn.registered:disabled {
-  min-height: 66px;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 68px;
   padding: 10px 14px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 5px;
-  background: #102c35;
-  border: 1px solid #38b7a5;
+  background: linear-gradient(115deg, #073d38 0%, #087c6c 46%, #064b49 100%);
+  border: 1px solid #72ead5;
   border-radius: 14px;
   color: #ffffff;
   opacity: 1;
   cursor: not-allowed;
-  box-shadow: 0 4px 14px #0d9f8d22;
+  box-shadow:
+    0 0 0 1px #39cbb333,
+    0 5px 18px #00b99a44,
+    inset 0 1px 0 #ffffff55,
+    inset 0 -2px 5px #001e1c66;
   letter-spacing: 0;
+}
+
+#registerBtn.registered::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: -65%;
+  bottom: -65%;
+  left: -42%;
+  width: 28%;
+  transform: rotate(22deg);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #ffffff12 22%,
+    #ffffff75 50%,
+    #ffffff12 78%,
+    transparent
+  );
+  animation: registeredButtonShine 4.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+#registerBtn.registered::after {
+  content: "";
+  position: absolute;
+  inset: 1px 1px auto;
+  height: 42%;
+  border-radius: 13px 13px 50% 50%;
+  background: linear-gradient(180deg, #ffffff20, transparent);
+  pointer-events: none;
+}
+
+#registerBtn .register-button-title,
+#registerBtn .register-button-detail {
+  position: relative;
+  z-index: 1;
 }
 
 #registerBtn .register-button-title {
@@ -1540,6 +1584,7 @@ body {
   line-height: 1.2;
   font-weight: 900;
   letter-spacing: .7px;
+  text-shadow: 0 1px 5px #001e1c88;
 }
 
 #registerBtn .register-button-detail {
@@ -1548,8 +1593,24 @@ body {
   line-height: 1.35;
   font-weight: 600;
   letter-spacing: 0;
-  color: #b9f3e9;
+  color: #d4fff5;
   text-align: center;
+  text-shadow: 0 1px 3px #001e1c88;
+}
+
+@keyframes registeredButtonShine {
+  0%, 18% { left: -42%; opacity: 0; }
+  28% { opacity: .9; }
+  62% { left: 125%; opacity: .75; }
+  63%, 100% { left: 125%; opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #registerBtn.registered::before {
+    animation: none;
+    left: 48%;
+    opacity: .22;
+  }
 }
 
 /* LIVE COUNTDOWN ON EACH PRELIMINARY GROUP CARD */
