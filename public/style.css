@@ -5984,8 +5984,9 @@ body {
 }
 
 
-/* Hide tournament switch inside the Watch Live spectator room only. */
-.app:has(.spectator-screen) > .tournament-mode-switch {
+/* Hide tournament switch only while the Watch Live tab is actually visible.
+   The spectator markup remains in the DOM after leaving Watch Live. */
+.app:has(.tab-content:not([hidden]) .spectator-screen) > .tournament-mode-switch {
   display: none !important;
 }
 
