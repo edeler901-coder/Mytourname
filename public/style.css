@@ -5954,3 +5954,22 @@ body {
 .tab-content .group-card-details {
   background: #2b1d40;
 }
+
+
+/* BRACKETS — consistent 8px spacing in the expanded player-name area. */
+.tab-content .group-card-details {
+  padding: 8px;
+}
+.tab-content .group-player-list {
+  gap: 8px;
+  padding: 0 8px;
+}
+.tab-content .group-player {
+  gap: 8px;
+}
+.tab-content .group-player-list .group-player-dot {
+  padding: 0;
+}
+.tab-content .group-player-list .group-player-name {
+  padding: 0;
+}
