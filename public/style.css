@@ -5988,3 +5988,22 @@ body {
 .app:has(.spectator-screen) > .tournament-mode-switch {
   display: none !important;
 }
+
+
+/* BRACKETS — compact top spacing and refined title */
+.app.brackets-active .tournament-mode-switch {
+  margin-bottom: 8px;
+}
+.app.brackets-active #bracketsTabContent {
+  padding-top: 0;
+}
+.app.brackets-active #bracketsTabContent > h2 {
+  margin: 0 0 8px;
+  padding-left: 10px;
+  border-left: 3px solid var(--gold);
+  line-height: 1.15;
+  letter-spacing: .35px;
+}
+.app.brackets-active #bracketsTabContent > p {
+  margin: 0 0 8px;
+}
