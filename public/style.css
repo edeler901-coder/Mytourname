@@ -1514,15 +1514,42 @@ body {
 }
 
 
-/* Registered tournament button state */
+/* Registered tournament button: clear two-line status */
 #registerBtn.registered,
 #registerBtn.registered:disabled {
-  background: linear-gradient(110deg, #168f83, #075b58);
-  border: 1px solid #72e0cf;
+  min-height: 66px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: #102c35;
+  border: 1px solid #38b7a5;
+  border-radius: 14px;
   color: #ffffff;
   opacity: 1;
   cursor: not-allowed;
-  box-shadow: 0 5px 18px #0d9f8d55, inset 0 1px 0 #ffffff25;
+  box-shadow: 0 4px 14px #0d9f8d22;
+  letter-spacing: 0;
+}
+
+#registerBtn .register-button-title {
+  display: block;
+  font-size: 14px;
+  line-height: 1.2;
+  font-weight: 900;
+  letter-spacing: .7px;
+}
+
+#registerBtn .register-button-detail {
+  display: block;
+  font-size: 12px;
+  line-height: 1.35;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: #b9f3e9;
+  text-align: center;
 }
 
 /* LIVE COUNTDOWN ON EACH PRELIMINARY GROUP CARD */
