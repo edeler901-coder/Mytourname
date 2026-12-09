@@ -1235,6 +1235,9 @@ async function showBrackets() {
 
 navButtons.forEach(button => {
   button.addEventListener("click", () => {
+    // Leaving Watch Live through the bottom navigation must clear spectator
+    // state before showTab decides whether Daily/Weekly should be visible.
+    if (activeSpectatorMatchId) stopSpectatorRefresh();
     showTab(button.dataset.tab);
   });
 });
