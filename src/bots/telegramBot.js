@@ -418,7 +418,7 @@ bot.on("callback_query", async q => {
           ] }
         });
       }
-      if (action === "withdraw") return begin(chatId, id, "withdraw", "💸 Enter the withdrawal amount in Br.");
+      if (action === "withdraw") return begin(chatId, id, "withdraw", "💸 የሚያወጡትን የገንዘብ መጠን በብር ያስገቡ።");
       if (action === "transfer") {
         await sessionRef(id).set({ type: "transfer", step: "recipientPhone", updatedAt: Date.now() });
         return bot.sendMessage(chatId, "🔁 የተቀባዩን የስልክ ቁጥር ያስገቡ\n(ለምሳሌ፦ 0912345678)");
