@@ -869,8 +869,9 @@ bot.on("message", async msg => {
         if (!p) return;
         p.transactions = p.transactions || {};
         if (p.transactions[transferId]) return p;
-        if (!Number.isFinite(p.balance) || p.balance < amount) return;
-        p.balance -= amount;
+        const currentBalance = Number(p.balance);
+        if (!Number.isFinite(currentBalance) || currentBalance < amount) return;
+        p.balance = currentBalance - amount;
         p.transactions[transferId] = { type: "transfer_sent", amount, to: s.recipientId, status: "completed", createdAt: Date.now() };
         return p;
       });
