@@ -303,7 +303,7 @@ async function runPlayerMenuCommand(msg, action) {
   }
   try {
     if (action === "instructions") {
-      return bot.sendMessage(chatId, "📖 HOW TO PLAY\n\n1. Open Play Tournament.\n2. Register before registration closes. Entry fee: " + ENTRY_FEE + " Br.\n3. Check My Matches for your group and schedule.\n4. Select an available Bingo board during the 100-second selection window.\n5. The server starts the game and calls numbers automatically.\n6. Press BINGO only when your board has a valid winning pattern.\n\nPrize split: 1st " + PRIZE_SPLIT.first + "%, 2nd " + PRIZE_SPLIT.second + "%, 3rd " + PRIZE_SPLIT.third + "%, house " + PRIZE_SPLIT.house + "%.", back());
+      return bot.sendMessage(chatId, "🏆 የዕለቱን ውድድር ለመቀላቀል፦\n\n1. Play Tournament የሚለውን ይጫኑ።\n2. የውድድሩን " + ENTRY_FEE + " ብር የመግቢያ ክፍያ በመክፈል ይመዝገቡ።\n3. ምዝገባው ከቀኑ 10:20 ላይ ይዘጋል።\n4. ከተመዘገቡ በኋላ Bracket ላይ የቡድንዎን እና የጨዋታ ሰዓትዎን ይመልከቱ።\n5. የጨዋታዎ ሰዓት ሲደርስ ካርቴላ ለመምረጥ 60 ሰከንድ ያገኛሉ።\n6. ጨዋታው በራስ-ሰር ይጀምራል፤ ቁጥሮችም በተከታታይ ይጠራሉ። አሸናፊ ለመሆን ትክክለኛውን የBINGO ቅርጽ ሲያሟሉ BINGO ይጫኑ።\n7. ከቡድን ደረጃ በማለፍ ወደ ቀጣይ ዙሮች፣ ግማሽ ፍጻሜ እና የመጨረሻ ጨዋታ ይደርሳሉ።\n\n🏅 በውድድሩ ይሳተፉ፣ ይወዳደሩ፣ እስከ ፍጻሜውም ይድረሱ!", back());
     }
     if (action === "matches") {
       const date = await getAddisDate();
