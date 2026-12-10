@@ -63,7 +63,7 @@ const sessionRef = id => db.ref("botSessions/" + String(id));
 
 async function ensureWalletFields(id) {
   const result = await playerRef(id).transaction(player => {
-    if (!player) return;
+    if (!player) return null;
     if (player.balance == null) player.balance = 0;
     if (player.bonusBalance == null) player.bonusBalance = 0;
     return player;
