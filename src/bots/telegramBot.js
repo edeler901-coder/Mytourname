@@ -53,10 +53,10 @@ function formatAccountDetails(wallet) {
     : /^0[79]\d{8}$/.test(rawPhone)
       ? "251" + rawPhone.slice(1)
       : rawPhone;
-  return "Account details\nName:             " + (wallet.displayName || wallet.firstName || "Not set") +
+  return "Account details\n```\nName:             " + (wallet.displayName || wallet.firstName || "Not set") +
     "\nPhone:            " + (phone || "Not set") +
-    "\nBalance:          " + Number(wallet.balance || 0).toFixed(2) +
-    "\nBonus balance:    " + Number(wallet.bonusBalance || 0).toFixed(2);
+    "\nMain balance:     " + Number(wallet.balance || 0).toFixed(2) + " Br" +
+    "\nBonus balance:    " + Number(wallet.bonusBalance || 0).toFixed(2) + " Br\n```";
 }
 const playerRef = id => db.ref("players/" + String(id));
 const sessionRef = id => db.ref("botSessions/" + String(id));
@@ -293,7 +293,7 @@ bot.onText(/^\/balance$/, async msg => {
     return requestContact(msg.chat.id, String(msg.from.id), msg.from.first_name, null);
   }
   const wallet = await ensureWalletFields(msg.from.id);
-  await bot.sendMessage(msg.chat.id, formatAccountDetails(wallet), back());
+  await bot.sendMessage(msg.chat.id, formatAccountDetails(wallet), { ...back(), parse_mode: "Markdown" });
 });
 async function runPlayerMenuCommand(msg, action) {
   const id = String(msg.from.id);
@@ -410,7 +410,7 @@ bot.on("callback_query", async q => {
       if (action === "home") return sendHome(chatId, q.from.first_name);
       if (action === "balance") {
         const wallet = await ensureWalletFields(id);
-        return bot.sendMessage(chatId, formatAccountDetails(wallet), back());
+        return bot.sendMessage(chatId, formatAccountDetails(wallet), { ...back(), parse_mode: "Markdown" });
       }
       if (action === "deposit") {
         await sessionRef(id).set({ type: "deposit", step: "provider", updatedAt: Date.now() });
