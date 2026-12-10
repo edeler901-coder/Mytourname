@@ -444,7 +444,16 @@ bot.on("callback_query", async q => {
         const paid = Object.values(p.referralRewards || {}).filter(x => x && x.status === "paid").length;
         const me = await bot.getMe();
         const link = "https://t.me/" + me.username + "?start=ref_" + id;
-        return bot.sendMessage(chatId, "🎁 BONUS & REFERRALS\n\nYour invitation link:\n" + link + "\n\nInvited players: " + Object.keys(countSnap.val() || {}).length + "\nSuccessful rewards: " + paid + "\nReward: " + REFERRAL_REWARD + " Br per successful referral.\n\nReward is credited after the invited player completes their first successful tournament registration.", back());
+        const shareUrl = "https://t.me/share/url?url=" + encodeURIComponent(link) +
+          "&text=" + encodeURIComponent("Join me on Bingo Champions!");
+        return bot.sendMessage(chatId, "🎁 BONUS & REFERRALS\n\nYour invitation link:\n" + link + "\n\nInvited players: " + Object.keys(countSnap.val() || {}).length + "\nSuccessful rewards: " + paid + "\nReward: " + REFERRAL_REWARD + " Br per successful referral.\n\nReward is credited after the invited player completes their first successful tournament registration.", {
+          reply_markup: {
+            inline_keyboard: [
+              [{ text: "📤 Share / Forward Referral Link", url: shareUrl }],
+              [{ text: "⬅️ Main Menu", callback_data: "m:home" }]
+            ]
+          }
+        });
       }
       if (action === "matches") {
         const date = await getAddisDate();
