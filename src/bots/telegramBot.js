@@ -388,7 +388,7 @@ bot.on("callback_query", async q => {
       await sessionRef(id).update({ step: "transferAmount" });
       const recipient = (await playerRef(current.recipientId).once("value")).val() || {};
       const displayName = recipient.username ? "@" + recipient.username : (recipient.firstName || "Player");
-      return bot.sendMessage(chatId, "Enter the amount in Br to send to " + displayName + ".");
+      return bot.sendMessage(chatId, "ለ " + displayName + " ለመላክ የሚፈልጉትን የብር መጠን ያስገቡ።");
     }
 
     if (data === "p:change") {
