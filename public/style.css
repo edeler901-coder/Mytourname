@@ -6162,7 +6162,7 @@ body {
   text-overflow: ellipsis;
 }
 .header-top .wallet .wallet-balance-main h2 {
-  font-size: clamp(13px, 3.6vw, 16px);
+  font-size: clamp(10px, 3.6vw, 13px);
   line-height: 1.05;
   margin-top: 3px;
   font-variant-numeric: tabular-nums;
