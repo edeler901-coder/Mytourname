@@ -867,7 +867,7 @@ bot.on("message", async msg => {
         if (!p) return;
         p.transactions = p.transactions || {};
         if (p.transactions[transferId]) return p;
-        p.balance = Number(p.balance || 0) + amount;
+        p.bonusBalance = Number(p.bonusBalance || 0) + amount;
         p.transactions[transferId] = { type: "transfer_received", amount, from: id, status: "completed", createdAt: Date.now() };
         return p;
       });
