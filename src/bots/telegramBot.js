@@ -49,6 +49,16 @@ const back = () => ({ reply_markup: { inline_keyboard: [[{ text: "⬅️ Main Me
 const playerRef = id => db.ref("players/" + String(id));
 const sessionRef = id => db.ref("botSessions/" + String(id));
 
+async function ensureWalletFields(id) {
+  const result = await playerRef(id).transaction(player => {
+    if (!player) return;
+    if (player.balance == null) player.balance = 0;
+    if (player.bonusBalance == null) player.bonusBalance = 0;
+    return player;
+  });
+  return result.snapshot.val() || {};
+}
+
 function normalizeEthiopianPhone(value) {
   const compact = String(value || "").replace(/[\s()-]/g, "");
   if (/^\+251[79]\d{8}$/.test(compact)) return "0" + compact.slice(4);
@@ -100,7 +110,7 @@ async function createPlayer(user, referrerId, phoneNumber) {
   const id = String(user.id);
   const result = await playerRef(id).transaction(player => {
     if (!player) {
-      player = { telegramId: id, username: user.username || "", firstName: user.first_name || "", phoneNumber, phoneVerified: true, phoneVerifiedAt: Date.now(), balance: 0, createdAt: Date.now(), gamesPlayed: 0, gamesWon: 0 };
+      player = { telegramId: id, username: user.username || "", firstName: user.first_name || "", phoneNumber, phoneVerified: true, phoneVerifiedAt: Date.now(), balance: 0, bonusBalance: 0, createdAt: Date.now(), gamesPlayed: 0, gamesWon: 0 };
       if (referrerId && String(referrerId) !== id) player.referredBy = String(referrerId);
       return player;
     }
@@ -270,8 +280,8 @@ bot.onText(/^\/balance$/, async msg => {
   if (!(await isPhoneVerified(msg.from.id))) {
     return requestContact(msg.chat.id, String(msg.from.id), msg.from.first_name, null);
   }
-  const snap = await playerRef(msg.from.id).child("balance").once("value");
-  await bot.sendMessage(msg.chat.id, "💰 Your balance: " + Number(snap.val() || 0) + " Br", back());
+  const wallet = await ensureWalletFields(msg.from.id);
+  await bot.sendMessage(msg.chat.id, "💰 MAIN BALANCE: " + Number(wallet.balance || 0) + " Br\n🎁 BONUS BALANCE: " + Number(wallet.bonusBalance || 0) + " Br", back());
 });
 async function runPlayerMenuCommand(msg, action) {
   const id = String(msg.from.id);
@@ -387,8 +397,8 @@ bot.on("callback_query", async q => {
       const action = data.slice(2);
       if (action === "home") return sendHome(chatId, q.from.first_name);
       if (action === "balance") {
-        const snap = await playerRef(id).child("balance").once("value");
-        return bot.sendMessage(chatId, "💰 Your balance: " + Number(snap.val() || 0) + " Br", back());
+        const wallet = await ensureWalletFields(id);
+        return bot.sendMessage(chatId, "💰 MAIN BALANCE: " + Number(wallet.balance || 0) + " Br\n🎁 BONUS BALANCE: " + Number(wallet.bonusBalance || 0) + " Br", back());
       }
       if (action === "deposit") {
         await sessionRef(id).set({ type: "deposit", step: "provider", updatedAt: Date.now() });
@@ -406,9 +416,9 @@ bot.on("callback_query", async q => {
         return bot.sendMessage(chatId, "🔁 Enter the recipient's registered Ethiopian phone number (for example: 0912345678).");
       }
       if (action === "profile") {
-        const p = (await playerRef(id).once("value")).val() || {};
+        const p = await ensureWalletFields(id);
         const currentName = p.displayName || "Not set";
-        return bot.sendMessage(chatId, "👤 PROFILE\n\nDisplay name: " + currentName + "\nTelegram name: " + (p.firstName || "Player") + "\nUsername: " + (p.username ? "@" + p.username : "Not set") + "\nVerified phone: " + (p.phoneNumber || "Not verified") + "\nTelegram ID: " + id + "\nBalance: " + Number(p.balance || 0) + " Br\nMatches played: " + Number(p.gamesPlayed || 0) + "\nWins: " + Number(p.gamesWon || 0), {
+        return bot.sendMessage(chatId, "👤 PROFILE\n\nDisplay name: " + currentName + "\nTelegram name: " + (p.firstName || "Player") + "\nUsername: " + (p.username ? "@" + p.username : "Not set") + "\nVerified phone: " + (p.phoneNumber || "Not verified") + "\nTelegram ID: " + id + "\nMain balance: " + Number(p.balance || 0) + " Br\nBonus balance: " + Number(p.bonusBalance || 0) + " Br\nMatches played: " + Number(p.gamesPlayed || 0) + "\nWins: " + Number(p.gamesWon || 0), {
           reply_markup: { inline_keyboard: [
             [{ text: "✏️ Change Display Name", callback_data: "p:change" }],
             [{ text: "⬅️ Main Menu", callback_data: "m:home" }]
