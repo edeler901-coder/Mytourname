@@ -7,6 +7,7 @@ const tg = window.Telegram?.WebApp;
 const API_URL = window.location.origin;
 
 const balanceElement = document.getElementById("balance");
+const bonusBalanceElement = document.getElementById("bonusBalance");
 const playersElement = document.getElementById("players");
 const prizePoolElement = document.getElementById("prizePool");
 const registerButton = document.getElementById("registerBtn");
@@ -343,6 +344,7 @@ async function loadDailyWinners(forceRefresh = false) {
 async function loadPlayerBalance() {
   if (!tg || !tg.initData) {
     balanceElement.textContent = "—";
+    if (bonusBalanceElement) bonusBalanceElement.textContent = "—";
     return;
   }
 
@@ -361,9 +363,12 @@ async function loadPlayerBalance() {
 
     balanceElement.textContent =
       Number(result.balance || 0).toLocaleString("en-US");
+    if (bonusBalanceElement) bonusBalanceElement.textContent =
+      Number(result.bonusBalance || 0).toLocaleString("en-US");
   } catch (error) {
     console.error("Wallet balance error:", error);
     balanceElement.textContent = "—";
+    if (bonusBalanceElement) bonusBalanceElement.textContent = "—";
   }
 }
 
@@ -398,7 +403,8 @@ async function registerTournament() {
       );
     }
 
-    balanceElement.textContent = result.balance;
+    balanceElement.textContent = Number(result.balance || 0).toLocaleString("en-US");
+    await loadPlayerBalance();
 
     const cacheKey = activeRegistrationCacheKey || registrationCacheKey();
     if (cacheKey) localStorage.setItem(cacheKey, "1");
@@ -536,6 +542,7 @@ async function loadProfile(forceRefresh = false) {
       "&":"&amp;", "<":"&lt;", ">":"&gt;", "\"":"&quot;", "'":"&#39;"
     })[ch]);
     const balance = Number(data.balance || 0).toLocaleString("en-US");
+    const bonusBalance = Number(data.bonusBalance || 0).toLocaleString("en-US");
     const played = Number(data.gamesPlayed || 0);
     const won = Number(data.gamesWon || 0);
     const canEdit = Number(data.canChangeNameAt || 0) <= Date.now();
@@ -558,8 +565,9 @@ async function loadProfile(forceRefresh = false) {
         </section>
         <section class="profile-panel profile-wallet">
           <h3>MY WALLET</h3>
-          <div class="profile-balance">${balance} <small>BR</small></div>
-          <p>Current available balance</p>
+          <div class="profile-wallet-row"><span>Main Balance</span><strong>${balance} <small>BR</small></strong></div>
+          <div class="profile-wallet-row profile-bonus-wallet-row"><span>Bonus Balance 🎁</span><strong>${bonusBalance} <small>BR</small></strong></div>
+          <p>Main balance and bonus balance are shown separately.</p>
         </section>
         <section class="profile-panel">
           <h3>MY STATISTICS</h3>
