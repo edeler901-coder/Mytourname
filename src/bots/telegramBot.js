@@ -789,7 +789,7 @@ bot.on("message", async msg => {
     }
     if (s.type === "withdraw" && s.step === "firstName" && s.flowVersion === 2) {
       if (value.length < 2 || value.length > 60 || /[0-9]/.test(value)) {
-        return bot.sendMessage(msg.chat.id, "Enter a valid first name.");
+        return bot.sendMessage(msg.chat.id, "እባክዎ ትክክለኛ የመጀመሪያ ስም ያስገቡ።");
       }
       await sessionRef(id).update({ step: "account", firstName: value });
       const accountPrompt = s.method === "Telebirr"
