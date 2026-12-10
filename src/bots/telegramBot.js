@@ -891,10 +891,10 @@ bot.on("message", async msg => {
         { ...back(), parse_mode: "Markdown" }
       );
       await bot.sendMessage(s.recipientId,
-        "Money Received\\n```\\nSender phone:     " + senderProfile.phoneNumber +
-        "\\nReceiver phone:   " + recipient.phoneNumber +
-        "\\nAmount:           " + amount + "ETB" +
-        "\\nreference:        " + transferId + "\\n```",
+        "Money Received\n```\nSender phone:     " + senderProfile.phoneNumber +
+        "\nReceiver phone:   " + recipient.phoneNumber +
+        "\nAmount:           " + amount + "ETB" +
+        "\nreference:        " + transferId + "\n```",
         { parse_mode: "Markdown" }
       );
     }
