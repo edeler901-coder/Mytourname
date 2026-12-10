@@ -262,21 +262,21 @@ async function runPlayerMenuCommand(msg, action) {
   }
   try {
     if (action === "instructions") {
-      return bot.sendMessage(chatId, "📖 HOW TO PLAY\\n\\n1. Open Play Tournament.\\n2. Register before registration closes. Entry fee: " + ENTRY_FEE + " Br.\\n3. Check My Matches for your group and schedule.\\n4. Select an available Bingo board during the 100-second selection window.\\n5. The server starts the game and calls numbers automatically.\\n6. Press BINGO only when your board has a valid winning pattern.\\n\\nPrize split: 1st " + PRIZE_SPLIT.first + "%, 2nd " + PRIZE_SPLIT.second + "%, 3rd " + PRIZE_SPLIT.third + "%, house " + PRIZE_SPLIT.house + "%.", back());
+      return bot.sendMessage(chatId, "📖 HOW TO PLAY\n\n1. Open Play Tournament.\n2. Register before registration closes. Entry fee: " + ENTRY_FEE + " Br.\n3. Check My Matches for your group and schedule.\n4. Select an available Bingo board during the 100-second selection window.\n5. The server starts the game and calls numbers automatically.\n6. Press BINGO only when your board has a valid winning pattern.\n\nPrize split: 1st " + PRIZE_SPLIT.first + "%, 2nd " + PRIZE_SPLIT.second + "%, 3rd " + PRIZE_SPLIT.third + "%, house " + PRIZE_SPLIT.house + "%.", back());
     }
     if (action === "matches") {
       const date = await getAddisDate();
       const snap = await db.ref("tournaments/" + date + "/playerAssignments/" + id).once("value");
       const a = snap.val();
       const stageName = a && a.roundLabel ? a.roundLabel : a ? "Group " + a.groupNumber : "";
-      const body = a ? "Today's tournament: " + date + "\\nStage: " + stageName + "\\nMatch: " + a.matchId + "\\nStatus: " + a.status : "No match assignment found for today yet.";
-      return bot.sendMessage(chatId, "🎮 MY MATCHES\\n\\n" + body, back());
+      const body = a ? "Today's tournament: " + date + "\nStage: " + stageName + "\nMatch: " + a.matchId + "\nStatus: " + a.status : "No match assignment found for today yet.";
+      return bot.sendMessage(chatId, "🎮 MY MATCHES\n\n" + body, back());
     }
     if (action === "history") {
       const snap = await playerRef(id).child("transactions").orderByChild("createdAt").limitToLast(10).once("value");
       const list = Object.values(snap.val() || {}).sort((a,b) => (b.createdAt || 0) - (a.createdAt || 0));
-      const body = list.length ? list.map(t => (t.type || "Transaction") + ": " + (t.amount || 0) + " Br — " + (t.status || "recorded")).join("\\n") : "No transactions recorded yet.";
-      return bot.sendMessage(chatId, "🧾 TRANSACTION HISTORY\\n\\n" + body, back());
+      const body = list.length ? list.map(t => (t.type || "Transaction") + ": " + (t.amount || 0) + " Br — " + (t.status || "recorded")).join("\n") : "No transactions recorded yet.";
+      return bot.sendMessage(chatId, "🧾 TRANSACTION HISTORY\n\n" + body, back());
     }
     if (action === "results") {
       const tournamentSnap = await db.ref("tournaments").orderByKey().limitToLast(10).once("value");
@@ -293,12 +293,12 @@ async function runPlayerMenuCommand(msg, action) {
           }
         }
       }
-      return bot.sendMessage(chatId, wins.length ? "🏅 YOUR RECENT WINS\\n\\n" + wins.join("\\n") : "No wins have been recorded for your account yet.", back());
+      return bot.sendMessage(chatId, wins.length ? "🏅 YOUR RECENT WINS\n\n" + wins.join("\n") : "No wins have been recorded for your account yet.", back());
     }
     if (action === "notifications") {
       const p = (await playerRef(id).once("value")).val() || {};
       const enabled = p.notificationsEnabled !== false;
-      return bot.sendMessage(chatId, "🔔 MATCH NOTIFICATIONS\\n\\nStatus: " + (enabled ? "ON" : "OFF") + "\\n\\nChoose whether to receive match-start and board-selection alerts.", {
+      return bot.sendMessage(chatId, "🔔 MATCH NOTIFICATIONS\n\nStatus: " + (enabled ? "ON" : "OFF") + "\n\nChoose whether to receive match-start and board-selection alerts.", {
         reply_markup: { inline_keyboard: [
           [{ text: "Turn ON", callback_data: "n:on" }, { text: "Turn OFF", callback_data: "n:off" }],
           [{ text: "⬅️ Main Menu", callback_data: "m:home" }]
@@ -306,20 +306,20 @@ async function runPlayerMenuCommand(msg, action) {
       });
     }
     if (action === "support") {
-      const contact = SUPPORT_USERNAME ? "\\n\\nSupport: @" + SUPPORT_USERNAME.replace(/^@/, "") : "\\n\\nPlease use the official support channel.";
-      return bot.sendMessage(chatId, "🆘 SUPPORT\\n\\nFor account, payment, or tournament help." + contact, back());
+      const contact = SUPPORT_USERNAME ? "\n\nSupport: @" + SUPPORT_USERNAME.replace(/^@/, "") : "\n\nPlease use the official support channel.";
+      return bot.sendMessage(chatId, "🆘 SUPPORT\n\nFor account, payment, or tournament help." + contact, back());
     }
   } catch (error) {
     console.error("Player menu command failed:", action, error);
     return bot.sendMessage(chatId, "Unable to open this service right now. Please try again.");
   }
 }
-bot.onText(/^\\/instructions$/, msg => runPlayerMenuCommand(msg, "instructions"));
-bot.onText(/^\\/matches$/, msg => runPlayerMenuCommand(msg, "matches"));
-bot.onText(/^\\/history$/, msg => runPlayerMenuCommand(msg, "history"));
-bot.onText(/^\\/results$/, msg => runPlayerMenuCommand(msg, "results"));
-bot.onText(/^\\/notifications$/, msg => runPlayerMenuCommand(msg, "notifications"));
-bot.onText(/^\\/support$/, msg => runPlayerMenuCommand(msg, "support"));
+bot.onText(/^\/instructions$/, msg => runPlayerMenuCommand(msg, "instructions"));
+bot.onText(/^\/matches$/, msg => runPlayerMenuCommand(msg, "matches"));
+bot.onText(/^\/history$/, msg => runPlayerMenuCommand(msg, "history"));
+bot.onText(/^\/results$/, msg => runPlayerMenuCommand(msg, "results"));
+bot.onText(/^\/notifications$/, msg => runPlayerMenuCommand(msg, "notifications"));
+bot.onText(/^\/support$/, msg => runPlayerMenuCommand(msg, "support"));
 
 
 bot.on("callback_query", async q => {
