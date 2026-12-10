@@ -15,13 +15,15 @@ if (!TOKEN) throw new Error("TELEGRAM_BOT_TOKEN is missing.");
 
 const bot = new TelegramBot(TOKEN, { polling: true });
 
-// Telegram's native Menu button opens the bot command list.
-// /menu then displays the complete 13-button inline player menu.
+// Telegram's native Menu button lists the six services outside the main menu.
 bot.setMyCommands([
-  { command: "menu", description: "Open all player services" },
-  { command: "balance", description: "Check your balance" },
-  { command: "deposit", description: "Deposit money" },
-  { command: "withdraw", description: "Withdraw money" },
+  { command: "instructions", description: "How to play" },
+  { command: "matches", description: "View your matches" },
+  { command: "history", description: "Transaction history" },
+  { command: "results", description: "Tournament results" },
+  { command: "notifications", description: "Manage match notifications" },
+  { command: "support", description: "Get support" },
+  { command: "menu", description: "Open the main menu" },
   { command: "cancel", description: "Cancel current operation" },
   { command: "start", description: "Start or reopen your account" }
 ]).catch(error => console.error("Bot commands setup failed:", error.message));
@@ -30,19 +32,15 @@ bot.setChatMenuButton({ menu_button: { type: "commands" } })
   .catch(error => console.error("Bot Menu button setup failed:", error.message));
 
 function menu() {
-  const rows = [];
-  if (WEBAPP_URL && WEBAPP_URL.startsWith("https://")) {
-    rows.push([{ text: "🏆 PLAY TOURNAMENT", web_app: { url: WEBAPP_URL } }]);
-  }
-  rows.push(
+  const tournamentButton = WEBAPP_URL && WEBAPP_URL.startsWith("https://")
+    ? { text: "🏆 Play Tournament", web_app: { url: WEBAPP_URL } }
+    : { text: "🏆 Play Tournament", callback_data: "m:tournament" };
+  const rows = [
+    [tournamentButton, { text: "🎯 Play Bingo", callback_data: "m:play_bingo" }],
     [{ text: "💳 Deposit", callback_data: "m:deposit" }, { text: "💸 Withdraw", callback_data: "m:withdraw" }],
     [{ text: "💰 Balance", callback_data: "m:balance" }, { text: "👤 Profile", callback_data: "m:profile" }],
-    [{ text: "🔁 Transfer Money", callback_data: "m:transfer" }],
-    [{ text: "📖 Instructions", callback_data: "m:instructions" }, { text: "🎮 My Matches", callback_data: "m:matches" }],
-    [{ text: "🧾 Transaction History", callback_data: "m:history" }, { text: "🏅 Tournament Results", callback_data: "m:results" }],
-    [{ text: "🎁 Bonus & Referrals", callback_data: "m:referrals" }, { text: "🔔 Notifications", callback_data: "m:notifications" }],
-    [{ text: "🆘 Support", callback_data: "m:support" }]
-  );
+    [{ text: "🔁 Transfer Money", callback_data: "m:transfer" }, { text: "🎁 Bonus & Referrals", callback_data: "m:referrals" }]
+  ];
   return { reply_markup: { inline_keyboard: rows } };
 }
 const back = () => ({ reply_markup: { inline_keyboard: [[{ text: "⬅️ Main Menu", callback_data: "m:home" }]] } });
@@ -256,6 +254,73 @@ bot.onText(/^\/balance$/, async msg => {
   const snap = await playerRef(msg.from.id).child("balance").once("value");
   await bot.sendMessage(msg.chat.id, "💰 Your balance: " + Number(snap.val() || 0) + " Br", back());
 });
+async function runPlayerMenuCommand(msg, action) {
+  const id = String(msg.from.id);
+  const chatId = msg.chat.id;
+  if (!(await isPhoneVerified(id))) {
+    return requestContact(chatId, id, msg.from.first_name, null);
+  }
+  try {
+    if (action === "instructions") {
+      return bot.sendMessage(chatId, "📖 HOW TO PLAY\\n\\n1. Open Play Tournament.\\n2. Register before registration closes. Entry fee: " + ENTRY_FEE + " Br.\\n3. Check My Matches for your group and schedule.\\n4. Select an available Bingo board during the 100-second selection window.\\n5. The server starts the game and calls numbers automatically.\\n6. Press BINGO only when your board has a valid winning pattern.\\n\\nPrize split: 1st " + PRIZE_SPLIT.first + "%, 2nd " + PRIZE_SPLIT.second + "%, 3rd " + PRIZE_SPLIT.third + "%, house " + PRIZE_SPLIT.house + "%.", back());
+    }
+    if (action === "matches") {
+      const date = await getAddisDate();
+      const snap = await db.ref("tournaments/" + date + "/playerAssignments/" + id).once("value");
+      const a = snap.val();
+      const stageName = a && a.roundLabel ? a.roundLabel : a ? "Group " + a.groupNumber : "";
+      const body = a ? "Today's tournament: " + date + "\\nStage: " + stageName + "\\nMatch: " + a.matchId + "\\nStatus: " + a.status : "No match assignment found for today yet.";
+      return bot.sendMessage(chatId, "🎮 MY MATCHES\\n\\n" + body, back());
+    }
+    if (action === "history") {
+      const snap = await playerRef(id).child("transactions").orderByChild("createdAt").limitToLast(10).once("value");
+      const list = Object.values(snap.val() || {}).sort((a,b) => (b.createdAt || 0) - (a.createdAt || 0));
+      const body = list.length ? list.map(t => (t.type || "Transaction") + ": " + (t.amount || 0) + " Br — " + (t.status || "recorded")).join("\\n") : "No transactions recorded yet.";
+      return bot.sendMessage(chatId, "🧾 TRANSACTION HISTORY\\n\\n" + body, back());
+    }
+    if (action === "results") {
+      const tournamentSnap = await db.ref("tournaments").orderByKey().limitToLast(10).once("value");
+      const tournaments = tournamentSnap.val() || {};
+      const wins = [];
+      for (const [date, tournament] of Object.entries(tournaments).reverse()) {
+        const groups = tournament && tournament.groups || {};
+        for (const group of Object.values(groups)) {
+          if (!group || !group.matchId) continue;
+          const matchSnap = await db.ref("tournaments/" + date + "/matches/" + group.matchId).once("value");
+          const match = matchSnap.val();
+          if (match && match.winner && String(match.winner.telegramId) === id) {
+            wins.push("🏆 " + date + " — Group " + group.groupNumber);
+          }
+        }
+      }
+      return bot.sendMessage(chatId, wins.length ? "🏅 YOUR RECENT WINS\\n\\n" + wins.join("\\n") : "No wins have been recorded for your account yet.", back());
+    }
+    if (action === "notifications") {
+      const p = (await playerRef(id).once("value")).val() || {};
+      const enabled = p.notificationsEnabled !== false;
+      return bot.sendMessage(chatId, "🔔 MATCH NOTIFICATIONS\\n\\nStatus: " + (enabled ? "ON" : "OFF") + "\\n\\nChoose whether to receive match-start and board-selection alerts.", {
+        reply_markup: { inline_keyboard: [
+          [{ text: "Turn ON", callback_data: "n:on" }, { text: "Turn OFF", callback_data: "n:off" }],
+          [{ text: "⬅️ Main Menu", callback_data: "m:home" }]
+        ] }
+      });
+    }
+    if (action === "support") {
+      const contact = SUPPORT_USERNAME ? "\\n\\nSupport: @" + SUPPORT_USERNAME.replace(/^@/, "") : "\\n\\nPlease use the official support channel.";
+      return bot.sendMessage(chatId, "🆘 SUPPORT\\n\\nFor account, payment, or tournament help." + contact, back());
+    }
+  } catch (error) {
+    console.error("Player menu command failed:", action, error);
+    return bot.sendMessage(chatId, "Unable to open this service right now. Please try again.");
+  }
+}
+bot.onText(/^\\/instructions$/, msg => runPlayerMenuCommand(msg, "instructions"));
+bot.onText(/^\\/matches$/, msg => runPlayerMenuCommand(msg, "matches"));
+bot.onText(/^\\/history$/, msg => runPlayerMenuCommand(msg, "history"));
+bot.onText(/^\\/results$/, msg => runPlayerMenuCommand(msg, "results"));
+bot.onText(/^\\/notifications$/, msg => runPlayerMenuCommand(msg, "notifications"));
+bot.onText(/^\\/support$/, msg => runPlayerMenuCommand(msg, "support"));
+
 
 bot.on("callback_query", async q => {
   const data = String(q.data || "");
