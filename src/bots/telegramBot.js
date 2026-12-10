@@ -469,7 +469,7 @@ bot.on("callback_query", async q => {
         const link = "https://t.me/" + me.username + "?start=ref_" + id;
         const shareUrl = "https://t.me/share/url?url=" + encodeURIComponent(link) +
           "&text=" + encodeURIComponent("Join me on Bingo Champions!");
-        return bot.sendMessage(chatId, "🎁 ቦነስ እና ሪፈራል\n\nየግብዣ ሊንክዎ፦\n" + link + "\n\nየጋበዙዋቸው ተጫዋቾች፦ " + Object.keys(countSnap.val() || {}).length + "\nየተሳኩ ሪፈራሎች፦ " + paid + "\nሽልማት፦ ለአንድ ተጫዋች " + REFERRAL_REWARD + " ብር።\n\nየተጋበዘው ተጫዋች በተሳካ ሁኔታ ለውድድር ከተመዘገበ በኋላ ሽልማቱ ወደ Bonus ሂሳብዎ ይገባል።", {
+        return bot.sendMessage(chatId, "🎁 ቦነስ እና ሪፈራል\n\nየጋበዙዋቸው ተጫዋቾች፦ " + Object.keys(countSnap.val() || {}).length + "\nየተሳኩ ሪፈራሎች፦ " + paid + "\nሽልማት፦ ለአንድ ተጫዋች " + REFERRAL_REWARD + " ብር።\n\nየተጋበዘው ተጫዋች በተሳካ ሁኔታ ለውድድር ከተመዘገበ በኋላ ሽልማቱ ወደ Bonus ሂሳብዎ ይገባል።", {
           reply_markup: {
             inline_keyboard: [
               [{ text: "📤 Share / Forward Referral Link", url: shareUrl }],
