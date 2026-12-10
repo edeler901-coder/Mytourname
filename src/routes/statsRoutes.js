@@ -43,6 +43,7 @@ router.get("/api/player/profile", requireTelegramAuth, async (req, res) => {
       phoneVerified,
       maskedPhone: phone.length >= 4 ? "•••• " + phone.slice(-4) : "",
       balance: Number(account.balance || 0),
+      bonusBalance: Number(account.bonusBalance || 0),
       gamesPlayed: Number(account.gamesPlayed || 0),
       gamesWon: Number(account.gamesWon || 0),
       canChangeNameAt: changedAt ? changedAt + 48 * 60 * 60 * 1000 : 0
@@ -117,11 +118,18 @@ router.get("/api/player/balance", requireTelegramAuth, async (req, res) => {
       .ref(`players/${telegramId}/balance`)
       .once("value");
 
-    const balance = snapshot.val();
+    const [balanceSnapshot, bonusBalanceSnapshot] = await Promise.all([
+      db.ref(`players/${telegramId}/balance`).once("value"),
+      db.ref(`players/${telegramId}/bonusBalance`).once("value")
+    ]);
+
+    const balance = balanceSnapshot.val();
+    const bonusBalance = bonusBalanceSnapshot.val();
 
     res.json({
       success: true,
-      balance: Number.isFinite(balance) ? balance : 0
+      balance: Number.isFinite(balance) ? balance : 0,
+      bonusBalance: Number.isFinite(bonusBalance) ? bonusBalance : 0
     });
 
   } catch (error) {
