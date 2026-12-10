@@ -800,7 +800,7 @@ bot.on("message", async msg => {
     if (s.type === "withdraw" && s.step === "account" && s.flowVersion === 2) {
       const account = value.replace(/[\\s-]/g, "");
       if (!/^[0-9]{8,16}$/.test(account)) {
-        return bot.sendMessage(msg.chat.id, "Enter a valid account or phone number using digits only.");
+        return bot.sendMessage(msg.chat.id, "እባክዎ ቁጥሮችን ብቻ በመጠቀም ትክክለኛ የሂሳብ ወይም የስልክ ቁጥር ያስገቡ።");
       }
       const requestId = crypto.randomUUID();
       const reservation = await playerRef(id).transaction(p => {
