@@ -829,7 +829,7 @@ bot.on("message", async msg => {
         "\nFirst name: " + s.firstName + "\nAccount: " + account + "\nRequest: " + requestId,
         requestId, true
       );
-      return bot.sendMessage(msg.chat.id, "✅ Withdrawal request submitted. " + s.amount + " Br has been placed on hold until the admin marks it paid or rejects it.", back());
+      return bot.sendMessage(msg.chat.id, "✅ የማውጣት ጥያቄዎ ተልኳል። " + s.amount + " ብር ተይዟል።", back());
     }
     if (s.type === "transfer" && s.step === "recipientPhone") {
       const phoneNumber = normalizeEthiopianPhone(value);
