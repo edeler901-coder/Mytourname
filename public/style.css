@@ -6205,7 +6205,7 @@ body {
     font-size: 6px;
   }
   .header-top .wallet .wallet-balance-main h2 {
-    font-size: 13px;
+    font-size: clamp(10px, 3.25vw, 13px);
   }
   .header-top .wallet .wallet-balance-bonus h2 {
     font-size: 11px;
