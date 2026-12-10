@@ -6031,9 +6031,8 @@ body {
 
 
 /* SEPARATE BONUS WALLET DISPLAY */
-.header .wallet .bonus-wallet-label{margin-top:7px;color:#d8c4f4;font-size:9px;letter-spacing:.5px}
-.header .wallet .bonus-wallet-amount{margin-top:1px;color:#c9a7ff;font-size:19px;line-height:1.1}
-.header .wallet .bonus-wallet-amount small{font-size:10px}
+.header .wallet .bonus-wallet-label{margin-top:3px;color:#d8c4f4;font-size:8px;line-height:1.15;letter-spacing:.2px;white-space:nowrap}
+.header .wallet .bonus-wallet-label strong{color:#c9a7ff;font-size:10px;font-weight:900}
 #profileTabContent .profile-wallet-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;color:#d7e8df;font-size:12px;border-bottom:1px solid #ffffff18}
 #profileTabContent .profile-wallet-row strong{color:#83e4b2;font-size:21px;font-variant-numeric:tabular-nums;white-space:nowrap}
 #profileTabContent .profile-wallet-row strong small{font-size:11px}
