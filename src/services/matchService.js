@@ -1044,12 +1044,20 @@ async function evaluateMatchWinner(tournamentDate, matchId) {
         id => (patternsByPlayer[id] || []).length >= 2
       );
 
-      if (secondLinePlayers.length > 0) {
-        winnerId = chooseRandom(secondLinePlayers);
-        winnerReason = "same_draw_second_line_tiebreak";
+      // Simulators may be awarded a tie-break automatically. Real players
+      // must press BINGO themselves after completing their second line.
+      const simulatorSecondLinePlayers = secondLinePlayers.filter(id =>
+        simulatorIds.has(id)
+      );
+      if (simulatorSecondLinePlayers.length > 0) {
+        winnerId = chooseRandom(simulatorSecondLinePlayers);
+        winnerReason = "simulator_second_line_tiebreak";
       } else if (calledNumbers.length >= TOTAL_NUMBERS) {
-        winnerId = chooseRandom(activeTieIds);
-        winnerReason = "75_number_tie_fallback";
+        const tiedSimulators = activeTieIds.filter(id => simulatorIds.has(id));
+        if (tiedSimulators.length > 0) {
+          winnerId = chooseRandom(tiedSimulators);
+          winnerReason = "75_number_simulator_tie_fallback";
+        }
       }
     } else {
       const firstLinePlayers = allPlayerIds.filter(
@@ -1064,8 +1072,11 @@ async function evaluateMatchWinner(tournamentDate, matchId) {
         };
 
         if (calledNumbers.length >= TOTAL_NUMBERS) {
-          winnerId = chooseRandom(firstLinePlayers);
-          winnerReason = "same_draw_tie_75_number_fallback";
+          const tiedSimulators = firstLinePlayers.filter(id => simulatorIds.has(id));
+          if (tiedSimulators.length > 0) {
+            winnerId = chooseRandom(tiedSimulators);
+            winnerReason = "same_draw_simulator_tie_75_number_fallback";
+          }
         }
       } else if (firstLinePlayers.length === 1) {
         // Simulators win automatically. Real players must press BINGO.
@@ -1074,8 +1085,11 @@ async function evaluateMatchWinner(tournamentDate, matchId) {
           winnerReason = "simulator_first_line";
         }
       } else if (calledNumbers.length >= TOTAL_NUMBERS) {
-        winnerId = chooseRandom(allPlayerIds);
-        winnerReason = "75_number_fallback";
+        const simulators = allPlayerIds.filter(id => simulatorIds.has(id));
+        if (simulators.length > 0) {
+          winnerId = chooseRandom(simulators);
+          winnerReason = "75_number_simulator_fallback";
+        }
       }
     }
 
@@ -1246,20 +1260,12 @@ async function claimWinner(
         rejectionReason = "The tie-break is active. A tied player must complete a second winning line.";
         return;
       }
-      winnerId = chooseRandom(secondLinePlayers);
-      if (winnerId !== telegramId) {
-        // A same-draw second-line tie is decided randomly by the server.
-        const winnerEntry = boardEntries.find(entry => entry.playerId === winnerId);
-        if (!winnerEntry) {
-          rejectionReason = "Selected tie-break winner's board information is unavailable.";
-          return;
-        }
-        const claimedAt = Date.now();
-        resolvedWinner = completeMatchWithWinner(
-          match, winnerEntry, claimedAt, "same_draw_second_line_tiebreak"
-        );
-        return match;
+      if (!secondLinePlayers.includes(telegramId)) {
+        rejectionReason = "Your board has not completed the second winning line.";
+        return;
       }
+      // A real player can only win by personally claiming their own board.
+      winnerId = telegramId;
     } else {
       const firstLinePlayers = playerIds.filter(
         id => (patternsByPlayer[id] || []).length >= 1
