@@ -839,7 +839,7 @@ bot.on("message", async msg => {
         return bot.sendMessage(msg.chat.id, "You cannot transfer money to your own account. Enter another player's phone number.");
       }
       const indexed = (await db.ref("phoneNumberIndex/" + phoneNumber).once("value")).val();
-      if (!indexed) return bot.sendMessage(msg.chat.id, "No registered player was found with that phone number. Check the number and try again.");
+      if (!indexed) return bot.sendMessage(msg.chat.id, "በዚህ ስልክ ቁጥር የተመዘገበ ተጫዋች የለም። እባክዎ ቁጥሩን ደግመው ያረጋግጡ።");
       const recipientId = String(indexed);
       const recipient = (await playerRef(recipientId).once("value")).val();
       if (!recipient || recipient.phoneVerified !== true || recipient.phoneNumber !== phoneNumber) {
