@@ -4204,7 +4204,6 @@ body {
 
   body:has(.bottom-nav button[data-tab="home"].active) .header .wallet h2 {
     margin-top: 2px;
-    font-size: 25px;
     line-height: 1.05;
   }
 
@@ -6212,12 +6211,3 @@ body {
   }
 }
 
-/* HOME MAIN BALANCE — ensure the responsive size wins over older Home wallet rules. */
-body:has(.bottom-nav button[data-tab="home"].active) .header-top .wallet .wallet-balance-main h2 {
-  font-size: clamp(10px, 3.6vw, 13px);
-}
-@media (max-width: 360px) {
-  body:has(.bottom-nav button[data-tab="home"].active) .header-top .wallet .wallet-balance-main h2 {
-    font-size: clamp(10px, 3.25vw, 13px);
-  }
-}
