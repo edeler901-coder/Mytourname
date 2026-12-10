@@ -342,10 +342,10 @@ async function processScheduledMatches() {
             }).format(new Date(scheduledTime));
 
             const reminderMessage =
-              "🏆 የቢንጎ ውድድር ጨዋታዎ ሊጀምር ነው!\\n\\n" +
-              "📅 ዙር፦ " + roundName + "\\n" +
-              "⏰ ሰዓት፦ " + scheduledClock + " EAT\\n\\n" +
-              "ጨዋታዎ በ5 ደቂቃ ውስጥ ይጀምራል! ለመጫወት አፕሊኬሽኑን ይክፈቱ።\\n\\n" +
+              "🏆 የቢንጎ ውድድር ጨዋታዎ ሊጀምር ነው!\n\n" +
+              "📅 ዙር፦ " + roundName + "\n" +
+              "⏰ ሰዓት፦ " + scheduledClock + " EAT\n\n" +
+              "ጨዋታዎ በ5 ደቂቃ ውስጥ ይጀምራል! ለመጫወት አፕሊኬሽኑን ይክፈቱ።\n\n" +
               "መልካም ዕድል! 🍀";
 
             for (const player of (state.players || group.players || [])) {
