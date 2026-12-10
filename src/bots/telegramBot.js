@@ -1,5 +1,6 @@
 const TelegramBot = require("node-telegram-bot-api");
 const crypto = require("crypto");
+const path = require("path");
 const { db } = require("../config/firebase");
 const { ENTRY_FEE, PRIZE_SPLIT } = require("../services/tournamentConfig");
 
@@ -10,6 +11,7 @@ const SUPPORT_USERNAME = process.env.SUPPORT_USERNAME || "";
 const TELEBIRR_ACCOUNT = process.env.TELEBIRR_ACCOUNT || "";
 const CBE_BIRR_ACCOUNT = process.env.CBE_BIRR_ACCOUNT || "";
 const REFERRAL_REWARD = 10;
+const WELCOME_IMAGE = path.join(__dirname, "../../assets/x-bingo-welcome.png");
 
 if (!TOKEN) throw new Error("TELEGRAM_BOT_TOKEN is missing.");
 
@@ -61,7 +63,16 @@ async function isPhoneVerified(id) {
   return !!(player && player.phoneVerified === true && player.phoneNumber);
 }
 
+async function sendWelcomeImage(chatId) {
+  try {
+    await bot.sendPhoto(chatId, WELCOME_IMAGE);
+  } catch (error) {
+    console.error("Welcome image send failed:", error.message);
+  }
+}
+
 async function requestContact(chatId, id, firstName, referrerId) {
+  await sendWelcomeImage(chatId);
   await sessionRef(id).set({
     type: "registration",
     step: "contact",
@@ -174,6 +185,7 @@ async function changePlayerDisplayName(id, baseName) {
 }
 
 async function sendHome(chatId, firstName) {
+  await sendWelcomeImage(chatId);
   await bot.sendMessage(chatId, "🏆 BINGO CHAMPIONS\nWelcome " + (firstName || "Player") + "!\n\nChoose a service:", menu());
 }
 async function session(id) {
