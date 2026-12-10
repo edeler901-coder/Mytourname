@@ -884,21 +884,18 @@ bot.on("message", async msg => {
       await sessionRef(id).remove();
       const senderProfile = (await playerRef(id).once("value")).val() || {};
       const recipient = (await playerRef(s.recipientId).once("value")).val() || {};
-      const senderName = senderProfile.displayName || (senderProfile.username ? "@" + senderProfile.username : (senderProfile.firstName || "Player"));
-      const recipientName = recipient.displayName || (recipient.username ? "@" + recipient.username : (recipient.firstName || "Player"));
-      const receiptTime = new Date().toLocaleString("en-GB", {
-        timeZone: "Africa/Addis_Ababa",
-        dateStyle: "medium",
-        timeStyle: "short"
-      });
       await bot.sendMessage(msg.chat.id,
-        "✅ TRANSFER RECEIPT\\n\\nStatus: COMPLETED\\nAmount: " + amount + " Br\\nFrom: You\\nTo: " + recipientName +
-        "\\nPaid from: Main Balance\\nDate: " + receiptTime + " (Addis Ababa)\\nTransaction ID: " + transferId,
-        back()
+        "Transfer successful!\\n```\\nReceiver phone:   " + recipient.phoneNumber +
+        "\\nAmount:           " + amount + "ETB" +
+        "\\nreference:        " + transferId + "\\n```",
+        { ...back(), parse_mode: "Markdown" }
       );
       await bot.sendMessage(s.recipientId,
-        "🎁 TRANSFER RECEIPT\\n\\nStatus: COMPLETED\\nAmount: " + amount + " Br\\nFrom: " + senderName +
-        "\\nTo: You\\nCredited to: Bonus Balance\\nDate: " + receiptTime + " (Addis Ababa)\\nTransaction ID: " + transferId
+        "Money Received\\n```\\nSender phone:     " + senderProfile.phoneNumber +
+        "\\nReceiver phone:   " + recipient.phoneNumber +
+        "\\nAmount:           " + amount + "ETB" +
+        "\\nreference:        " + transferId + "\\n```",
+        { parse_mode: "Markdown" }
       );
     }
   } catch (e) {
