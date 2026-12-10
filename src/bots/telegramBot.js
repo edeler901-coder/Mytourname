@@ -854,7 +854,7 @@ bot.on("message", async msg => {
         recipientPhone: phoneNumber,
         updatedAt: Date.now()
       });
-      return bot.sendMessage(msg.chat.id, "Please confirm the recipient before continuing.\n\nPlayer: " + recipientName + "\nPhone: " + phoneNumber, {
+      return bot.sendMessage(msg.chat.id, "ከመቀጠልዎ በፊት የገንዘብ ተቀባዩን ያረጋግጡ።\n\nተጫዋች፦ " + recipientName + " ስልክ፦ " + phoneNumber, {
         reply_markup: { inline_keyboard: [[
           { text: "✅ Confirm Recipient", callback_data: "t:confirm" },
           { text: "❌ Cancel", callback_data: "t:cancel" }
