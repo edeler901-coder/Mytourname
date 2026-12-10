@@ -567,7 +567,6 @@ async function loadProfile(forceRefresh = false) {
           <h3>MY WALLET</h3>
           <div class="profile-wallet-row"><span>Main Balance</span><strong>${balance} <small>BR</small></strong></div>
           <div class="profile-wallet-row profile-bonus-wallet-row"><span>Bonus Balance 🎁</span><strong>${bonusBalance} <small>BR</small></strong></div>
-          <p>Main balance and bonus balance are shown separately.</p>
         </section>
         <section class="profile-panel">
           <h3>MY STATISTICS</h3>
