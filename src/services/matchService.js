@@ -1039,7 +1039,26 @@ async function evaluateMatchWinner(tournamentDate, matchId) {
     let winnerId = null;
     let winnerReason = null;
 
-    if (activeTieIds.length > 0) {
+    // Final fallback after all 75 numbers: resolve real-player-only matches
+    // even when nobody manually claims BINGO.
+    const realPlayerIds = players
+      .filter(player => player && player.isSimulator !== true)
+      .map(player => String(player.telegramId))
+      .filter(id => allPlayerIds.includes(id));
+
+    if (calledNumbers.length >= TOTAL_NUMBERS &&
+        players.length === 1 &&
+        realPlayerIds.length === 1) {
+      winnerId = realPlayerIds[0];
+      winnerReason = "75_number_single_real_player_fallback";
+    } else if (calledNumbers.length >= TOTAL_NUMBERS &&
+        players.length === 2 &&
+        realPlayerIds.length === 2) {
+      winnerId = chooseRandom(realPlayerIds);
+      winnerReason = "75_number_random_real_player_fallback";
+    }
+
+    if (!winnerId && activeTieIds.length > 0) {
       const secondLinePlayers = activeTieIds.filter(
         id => (patternsByPlayer[id] || []).length >= 2
       );
@@ -1059,7 +1078,7 @@ async function evaluateMatchWinner(tournamentDate, matchId) {
           winnerReason = "75_number_simulator_tie_fallback";
         }
       }
-    } else {
+    } else if (!winnerId) {
       const firstLinePlayers = allPlayerIds.filter(
         id => (patternsByPlayer[id] || []).length >= 1
       );
