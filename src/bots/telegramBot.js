@@ -525,7 +525,7 @@ bot.on("callback_query", async q => {
     if (data === "w:telebirr" || data === "w:cbe") {
       const current = await session(id);
       if (!current || current.type !== "withdraw" || current.step !== "method" || current.flowVersion !== 2) {
-        return bot.sendMessage(chatId, "This withdrawal session has expired. Please start again.", back());
+        return bot.sendMessage(chatId, "የገንዘብ ማውጣት ሂደትዎ ጊዜው አልፎበታል። እባክዎ እንደገና ይጀምሩ።", back());
       }
       const method = data === "w:telebirr" ? "Telebirr" : "CBE Birr";
       await sessionRef(id).update({ step: "firstName", method });
