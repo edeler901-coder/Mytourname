@@ -17,7 +17,7 @@ if (!TOKEN) throw new Error("TELEGRAM_BOT_TOKEN is missing.");
 
 const bot = new TelegramBot(TOKEN, { polling: true });
 
-// Telegram's native Menu button lists the nine bot commands in the approved order.
+// Telegram's native Menu button lists the five available bot commands.
 bot.setMyCommands([
   { command: "start", description: "Start Bot" },
   { command: "instructions", description: "How to play" },
