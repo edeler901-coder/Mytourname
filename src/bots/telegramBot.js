@@ -794,7 +794,7 @@ bot.on("message", async msg => {
       await sessionRef(id).update({ step: "account", firstName: value });
       const accountPrompt = s.method === "Telebirr"
         ? "የገንዘቡን ለመቀበያ የTelebirr ስልክ ቁጥር ያስገቡ።"
-        : "Enter the " + s.method + " account phone number or account number where you want to receive the money.";
+        : "የገንዘቡን ለመቀበል የ" + s.method + " ስልክ ቁጥር ወይም የሂሳብ ቁጥር ያስገቡ።";
       return bot.sendMessage(msg.chat.id, accountPrompt);
     }
     if (s.type === "withdraw" && s.step === "account" && s.flowVersion === 2) {
