@@ -312,7 +312,51 @@ async function processScheduledMatches() {
           continue;
         }
 
-        if (Date.now() < scheduledTime) {
+        const now = Date.now();
+        const reminderWindowStart = scheduledTime - 5 * 60 * 1000;
+
+        // Send one reminder five minutes before the scheduled match.
+        // The shared notification flag prevents duplicate sends across restarts.
+        if (now >= reminderWindowStart && now < scheduledTime) {
+          const shouldSendReminder = await claimNotificationOnce(
+            tournamentDate, group.matchId, "five_minute_reminder", scheduledTime
+          );
+
+          if (shouldSendReminder) {
+            const rawRound = String(group.roundLabel || group.stage || "Group Stage");
+            const normalizedRound = rawRound.toLowerCase();
+            let roundName = rawRound;
+
+            if (normalizedRound.includes("group")) roundName = "የቡድን ዙር";
+            else if (normalizedRound.includes("round of 32") || normalizedRound.includes("round32")) roundName = "የ32 ቡድኖች ዙር";
+            else if (normalizedRound.includes("round of 16") || normalizedRound.includes("round16")) roundName = "የ16 ቡድኖች ዙር";
+            else if (normalizedRound.includes("quarter")) roundName = "ሩብ ፍጻሜ";
+            else if (normalizedRound.includes("semi")) roundName = "ግማሽ ፍጻሜ";
+            else if (normalizedRound.includes("final")) roundName = "ፍጻሜ";
+
+            const scheduledClock = new Intl.DateTimeFormat("en-GB", {
+              timeZone: "Africa/Addis_Ababa",
+              hour: "2-digit",
+              minute: "2-digit",
+              hourCycle: "h23"
+            }).format(new Date(scheduledTime));
+
+            const reminderMessage =
+              "🏆 የቢንጎ ውድድር ጨዋታዎ ሊጀምር ነው!\\n\\n" +
+              "📅 ዙር፦ " + roundName + "\\n" +
+              "⏰ ሰዓት፦ " + scheduledClock + " EAT\\n\\n" +
+              "ጨዋታዎ በ5 ደቂቃ ውስጥ ይጀምራል! ለመጫወት አፕሊኬሽኑን ይክፈቱ።\\n\\n" +
+              "መልካም ዕድል! 🍀";
+
+            for (const player of (state.players || group.players || [])) {
+              if (player && player.telegramId && player.isSimulator !== true) {
+                await bot.notifyPlayer(player.telegramId, reminderMessage);
+              }
+            }
+          }
+        }
+
+        if (now < scheduledTime) {
           continue;
         }
 
@@ -387,17 +431,6 @@ async function processScheduledMatches() {
             }
           }
 
-          const notificationTime = Date.now();
-          const shouldNotify = await claimNotificationOnce(
-            tournamentDate, group.matchId, "selection", notificationTime
-          );
-          if (shouldNotify) {
-            for (const player of (state.players || [])) {
-              if (player && player.telegramId && player.isSimulator !== true) {
-                await bot.notifyPlayer(player.telegramId, "🎮 Your " + matchLabel + " match is open. Choose your Bingo board now. You have 60 seconds.");
-              }
-            }
-          }
         }
 
         // Start only after board selection has closed.
@@ -414,20 +447,6 @@ async function processScheduledMatches() {
               tournamentDate,
               group.matchId
             );
-          }
-        }
-
-        if (state && state.status === "in_progress") {
-          const notificationTime = Date.now();
-          const shouldNotify = await claimNotificationOnce(
-            tournamentDate, group.matchId, "started", notificationTime
-          );
-          if (shouldNotify) {
-            for (const player of (state.players || [])) {
-              if (player && player.telegramId && player.isSimulator !== true) {
-                await bot.notifyPlayer(player.telegramId, "🔔 Your " + matchLabel + " Bingo match has started. Good luck!");
-              }
-            }
           }
         }
 
