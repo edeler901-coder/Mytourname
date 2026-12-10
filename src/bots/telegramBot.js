@@ -103,7 +103,7 @@ async function requestContact(chatId, id, firstName, referrerId) {
 
 const validAmount = value => {
   const n = Number(String(value).replace(/,/g, "").trim());
-  return Number.isSafeInteger(n) && n > 0 && n <= 1000000 ? n : null;
+  return Number.isSafeInteger(n) && n >= 10 ? n : null;
 };
 
 async function createPlayer(user, referrerId, phoneNumber) {
@@ -850,7 +850,7 @@ bot.on("message", async msg => {
     }
     if (s.type === "transfer" && s.step === "transferAmount") {
       const amount = validAmount(value);
-      if (!amount) return bot.sendMessage(msg.chat.id, "Enter a valid whole-number amount in Br.");
+      if (!amount) return bot.sendMessage(msg.chat.id, "Enter a whole-number transfer amount of at least 10 Br.");
       const transferId = crypto.randomUUID();
       const sender = playerRef(id);
       const debit = await sender.transaction(p => {
