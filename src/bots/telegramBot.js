@@ -843,7 +843,7 @@ bot.on("message", async msg => {
       const recipientId = String(indexed);
       const recipient = (await playerRef(recipientId).once("value")).val();
       if (!recipient || recipient.phoneVerified !== true || recipient.phoneNumber !== phoneNumber) {
-        return bot.sendMessage(msg.chat.id, "This phone number is not linked to an active verified player account.");
+        return bot.sendMessage(msg.chat.id, "በዚህ ስልክ ቁጥር የተመዘገበ ተጫዋች አልተገኘም። ቁጥሩን አረጋግጠው እንደገና ይሞክሩ።");
       }
       const recipientName = recipient.username ? "@" + recipient.username : (recipient.firstName || "Player");
       await sessionRef(id).set({
