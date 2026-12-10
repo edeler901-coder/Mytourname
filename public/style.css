@@ -6038,3 +6038,56 @@ body {
 #profileTabContent .profile-wallet-row strong small{font-size:11px}
 #profileTabContent .profile-bonus-wallet-row strong{color:#c9a7ff}
 #profileTabContent .profile-bonus-wallet-row{border-bottom:0}
+
+
+/* HOME WALLET — two balanced compartments with a clean divider. */
+.header-top .wallet .wallet-balances {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+.header-top .wallet .wallet-balance-main,
+.header-top .wallet .wallet-balance-bonus {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+.header-top .wallet .wallet-balance-bonus {
+  border-left: 1px solid #ffffff45;
+  padding-left: 7px;
+  margin-left: 7px;
+}
+.header-top .wallet .wallet-balance-main p,
+.header-top .wallet .wallet-balance-bonus p {
+  margin: 0;
+  padding: 0;
+  letter-spacing: .2px;
+  white-space: nowrap;
+}
+.header-top .wallet .wallet-balance-main h2,
+.header-top .wallet .wallet-balance-bonus h2 {
+  margin: 2px 0 0;
+  padding: 0;
+  line-height: 1.05;
+  white-space: nowrap;
+}
+.header-top .wallet .wallet-balance-bonus h2 {
+  font-size: 15px;
+  color: #d9b8ff;
+}
+.header-top .wallet .wallet-balance-bonus h2 small {
+  font-size: 9px;
+}
+@media (max-width: 360px) {
+  .header-top .wallet .wallet-balance-bonus {
+    padding-left: 5px;
+    margin-left: 5px;
+  }
+  .header-top .wallet .wallet-balance-bonus h2 {
+    font-size: 13px;
+  }
+}
