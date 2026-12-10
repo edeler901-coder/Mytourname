@@ -779,7 +779,7 @@ bot.on("message", async msg => {
         return bot.sendMessage(msg.chat.id, "Insufficient withdrawable balance. Your available balance is " + Number(wallet || 0) + " Br.");
       }
       await sessionRef(id).set({ type: "withdraw", step: "method", flowVersion: 2, amount, updatedAt: Date.now() });
-      return bot.sendMessage(msg.chat.id, "Choose your withdrawal method:", {
+      return bot.sendMessage(msg.chat.id, "የገንዘብ ማውጫ ዘዴዎን ይምረጡ።", {
         reply_markup: { inline_keyboard: [
           [{ text: "📱 Telebirr", callback_data: "w:telebirr" }],
           [{ text: "🏦 CBE Birr", callback_data: "w:cbe" }],
