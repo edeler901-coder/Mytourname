@@ -776,7 +776,7 @@ bot.on("message", async msg => {
       }
       const wallet = (await playerRef(id).child("balance").once("value")).val();
       if (!Number.isFinite(Number(wallet)) || Number(wallet) < amount) {
-        return bot.sendMessage(msg.chat.id, "Insufficient withdrawable balance. Your available balance is " + Number(wallet || 0) + " Br.");
+        return bot.sendMessage(msg.chat.id, "ለማውጣት የሚችሉት ቀሪ ሂሳብ በቂ አይደለም። ያለዎት ቀሪ ሂሳብ፦ " + Number(wallet || 0) + " ብር።");
       }
       await sessionRef(id).set({ type: "withdraw", step: "method", flowVersion: 2, amount, updatedAt: Date.now() });
       return bot.sendMessage(msg.chat.id, "የገንዘብ ማውጫ ዘዴዎን ይምረጡ።", {
