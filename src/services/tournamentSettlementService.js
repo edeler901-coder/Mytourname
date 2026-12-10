@@ -38,13 +38,38 @@ async function creditTournamentPrize(tournamentDate, player, place, amount) {
       abortReason = "invalid_balance";
       return;
     }
-    account.balance = money(balance + amount);
+    let mainAmount = amount;
+    let bonusAmount = 0;
+    if (place === "fourth" && player.isSimulator !== true) {
+      const registration = account.tournamentRegistrations &&
+        account.tournamentRegistrations[tournamentDate];
+      mainAmount = registration && Number.isFinite(Number(registration.mainBalancePaid))
+        ? money(registration.mainBalancePaid) : amount;
+      bonusAmount = registration && Number.isFinite(Number(registration.bonusBalancePaid))
+        ? money(registration.bonusBalancePaid) : 0;
+      if (mainAmount < 0 || bonusAmount < 0 ||
+          !sameMoney(mainAmount + bonusAmount, amount)) {
+        abortReason = "invalid_refund_source";
+        return;
+      }
+    }
+    account.balance = money(balance + mainAmount);
+    if (bonusAmount > 0) {
+      const bonusBalance = Number(account.bonusBalance || 0);
+      if (!Number.isFinite(bonusBalance) || bonusBalance < 0) {
+        abortReason = "invalid_bonus_balance";
+        return;
+      }
+      account.bonusBalance = money(bonusBalance + bonusAmount);
+    }
     account.transactions = account.transactions || {};
     account.transactions[payoutId] = {
-      type: "tournament_prize",
+      type: place === "fourth" ? "tournament_entry_refund" : "tournament_prize",
       tournamentDate,
       place,
       amount,
+      mainAmount,
+      bonusAmount,
       status: "completed",
       createdAt: Date.now()
     };
@@ -52,6 +77,8 @@ async function creditTournamentPrize(tournamentDate, player, place, amount) {
       tournamentDate,
       place,
       amount,
+      mainAmount,
+      bonusAmount,
       status: "paid",
       paidAt: Date.now()
     };
