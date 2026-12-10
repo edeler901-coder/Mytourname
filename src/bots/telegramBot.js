@@ -17,17 +17,17 @@ if (!TOKEN) throw new Error("TELEGRAM_BOT_TOKEN is missing.");
 
 const bot = new TelegramBot(TOKEN, { polling: true });
 
-// Telegram's native Menu button lists the six services outside the main menu.
+// Telegram's native Menu button lists the nine bot commands in the approved order.
 bot.setMyCommands([
+  { command: "start", description: "Start Bot" },
   { command: "instructions", description: "How to play" },
-  { command: "matches", description: "View your matches" },
-  { command: "history", description: "Transaction history" },
-  { command: "results", description: "Tournament results" },
-  { command: "notifications", description: "Manage match notifications" },
-  { command: "support", description: "Get support" },
   { command: "menu", description: "Open the main menu" },
+  { command: "matches", description: "View your matches" },
+  { command: "results", description: "Tournament results" },
+  { command: "history", description: "Transaction history" },
+  { command: "notifications", description: "Manage match notifications" },
   { command: "cancel", description: "Cancel current operation" },
-  { command: "start", description: "Start or reopen your account" }
+  { command: "support", description: "Get support" }
 ]).catch(error => console.error("Bot commands setup failed:", error.message));
 
 bot.setChatMenuButton({ menu_button: { type: "commands" } })
