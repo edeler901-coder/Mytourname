@@ -21,12 +21,8 @@ const bot = new TelegramBot(TOKEN, { polling: true });
 bot.setMyCommands([
   { command: "start", description: "Start Bot" },
   { command: "instructions", description: "How to play" },
-  { command: "menu", description: "Open the main menu" },
-  { command: "matches", description: "View your matches" },
-  { command: "results", description: "Tournament results" },
   { command: "history", description: "Transaction history" },
   { command: "notifications", description: "Manage match notifications" },
-  { command: "cancel", description: "Cancel current operation" },
   { command: "support", description: "Get support" }
 ]).catch(error => console.error("Bot commands setup failed:", error.message));
 
