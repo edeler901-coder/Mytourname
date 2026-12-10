@@ -202,14 +202,20 @@ async function registerPlayerForTournament(playerId, tournament, options = {}) {
     // Returning null allows the transaction to retry against the server value;
     // returning undefined would abort the registration immediately.
     if (!player) return null;
-    const balance = Number(player.balance);
-    if (!Number.isFinite(balance)) return;
+    const mainBalance = Number(player.balance);
+    const bonusBalance = Number(player.bonusBalance || 0);
+    if (!Number.isFinite(mainBalance) || !Number.isFinite(bonusBalance) ||
+        mainBalance < 0 || bonusBalance < 0) return;
     player.tournamentRegistrations = player.tournamentRegistrations || {};
     if (player.tournamentRegistrations[tournamentId]) return player;
-    if (balance < fee) return;
-    player.balance = balance - fee;
+    const mainPaid = Math.min(mainBalance, fee);
+    const bonusPaid = fee - mainPaid;
+    if (bonusBalance < bonusPaid) return;
+    player.balance = mainBalance - mainPaid;
+    player.bonusBalance = bonusBalance - bonusPaid;
     player.tournamentRegistrations[tournamentId] = {
-      tournamentId, entryFee:fee, registeredAt:now,
+      tournamentId, entryFee:fee, mainBalancePaid:mainPaid,
+      bonusBalancePaid:bonusPaid, registeredAt:now,
       registrationToken:token, status:"registered"
     };
     return player;
@@ -220,9 +226,10 @@ async function registerPlayerForTournament(playerId, tournament, options = {}) {
   if (!player) throw new Error("Player account was not found. No entry fee was charged.");
   if (!registration) {
     const balance = Number(player.balance);
-    if (!Number.isFinite(balance)) throw new Error("Your wallet balance is invalid. No entry fee was charged.");
-    if (balance < fee) throw new Error("Insufficient balance. Entry fee: " + fee +
-      " Br; available balance: " + balance + " Br. No entry fee was charged.");
+    const bonusBalance = Number(player.bonusBalance || 0);
+    if (!Number.isFinite(balance) || !Number.isFinite(bonusBalance)) throw new Error("Your wallet balance is invalid. No entry fee was charged.");
+    if (balance + bonusBalance < fee) throw new Error("Insufficient balance. Entry fee: " + fee +
+      " Br; available balance: " + (balance + bonusBalance) + " Br. No entry fee was charged.");
     throw new Error("Registration transaction did not complete. No entry fee was charged.");
   }
   const alreadyRegistered = registration.registrationToken !== token;
@@ -249,7 +256,7 @@ async function registerPlayerForTournament(playerId, tournament, options = {}) {
       if (!referrer) return;
       referrer.referralRewards = referrer.referralRewards || {};
       if (referrer.referralRewards[id]) return referrer;
-      referrer.balance = Number(referrer.balance || 0) + 10;
+      referrer.bonusBalance = Number(referrer.bonusBalance || 0) + 10;
       referrer.referralRewards[id] = {
         referredPlayerId:id, amount:10, status:"paid", paidAt:Date.now(), tournamentId
       };
