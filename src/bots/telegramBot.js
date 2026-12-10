@@ -863,7 +863,21 @@ bot.on("message", async msg => {
     if (s.type === "transfer" && s.step === "transferAmount") {
       const amount = validAmount(value);
       if (!amount) return bot.sendMessage(msg.chat.id, "Enter a whole-number transfer amount of at least 10 Br.");
-      const transferId = crypto.randomUUID();
+      let transferId = null;
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const candidate = crypto.randomBytes(6).toString("base64url");
+        const reservation = await db.ref("transferReferences/" + candidate).transaction(current => {
+          if (current) return;
+          return { senderId: id, recipientId: s.recipientId, createdAt: Date.now() };
+        });
+        if (reservation.committed) {
+          transferId = candidate;
+          break;
+        }
+      }
+      if (!transferId) {
+        return bot.sendMessage(msg.chat.id, "Could not generate a transfer reference. Please try again.");
+      }
       const sender = playerRef(id);
       const debit = await sender.transaction(p => {
         if (!p) return null;
