@@ -6058,8 +6058,8 @@ body {
 }
 .header-top .wallet .wallet-balance-bonus {
   border-left: 1px solid #ffffff45;
-  padding-left: 7px;
-  margin-left: 7px;
+  padding: 0;
+  margin: 0;
 }
 .header-top .wallet .wallet-balance-main p,
 .header-top .wallet .wallet-balance-bonus p {
@@ -6084,8 +6084,8 @@ body {
 }
 @media (max-width: 360px) {
   .header-top .wallet .wallet-balance-bonus {
-    padding-left: 5px;
-    margin-left: 5px;
+    padding: 0;
+    margin: 0;
   }
   .header-top .wallet .wallet-balance-bonus h2 {
     font-size: 13px;
