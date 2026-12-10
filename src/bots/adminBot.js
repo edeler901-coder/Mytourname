@@ -302,7 +302,7 @@ if (!TOKEN || !ADMIN_ID) {
           return bot.sendMessage(chatId, "❌ Credit stopped: the verified player record or phone number no longer matches. No balance was changed.", menu());
         }
 
-        const beforeBalance = Number(before.balance ?? 0);
+        const beforeBalance = Number(before.bonusBalance ?? 0);
         if (!Number.isFinite(beforeBalance) || beforeBalance < 0) {
           sessions.delete(ADMIN_ID);
           return bot.sendMessage(chatId, "❌ Credit stopped: this player's saved balance is invalid. No balance was changed.", menu());
@@ -337,15 +337,15 @@ if (!TOKEN || !ADMIN_ID) {
             return;
           }
 
-          const balance = Number(player.balance ?? 0);
+          const balance = Number(player.bonusBalance ?? 0);
           if (!Number.isFinite(balance) || balance < 0) {
             abortReason = "invalid_balance";
             return;
           }
 
-          player.balance = Math.round((balance + session.amount) * 100) / 100;
+          player.bonusBalance = Math.round((balance + session.amount) * 100) / 100;
           player.transactions[creditId] = {
-            type: "admin_credit",
+            type: "admin_bonus_credit",
             amount: session.amount,
             status: "completed",
             adminId: ADMIN_ID,
@@ -357,7 +357,7 @@ if (!TOKEN || !ADMIN_ID) {
 
         const updated = result.snapshot && result.snapshot.val();
         const transaction = updated && updated.transactions && updated.transactions[creditId];
-        if (!result.committed || !transaction || transaction.type !== "admin_credit") {
+        if (!result.committed || !transaction || transaction.type !== "admin_bonus_credit") {
           console.error("Admin credit not committed:", {
             playerId: session.playerId,
             committed: result.committed,
@@ -384,7 +384,7 @@ if (!TOKEN || !ADMIN_ID) {
           "✅ CREDIT COMPLETED\n\nPlayer ID: " + session.playerId +
           "\nPhone: " + session.phone +
           "\nAmount: " + session.amount.toFixed(2) + " Br" +
-          "\nNew balance: " + Number(updated.balance).toFixed(2) + " Br" +
+          "\nNew Bonus Balance: " + Number(updated.bonusBalance).toFixed(2) + " Br" +
           "\nReference: " + creditId,
           menu()
         );
@@ -417,7 +417,7 @@ if (!TOKEN || !ADMIN_ID) {
           step: "player",
           playerId: found.id,
           phone,
-          balance: Number(player.balance || 0)
+          balance: Number(player.bonusBalance || 0)
         });
 
         const playerName = player.firstName || player.username || "Player";
@@ -427,11 +427,11 @@ if (!TOKEN || !ADMIN_ID) {
           (player.username ? "\nUsername: @" + player.username : "") +
           "\nTelegram ID: " + found.id +
           "\nPhone: " + phone +
-          "\nCurrent balance: " + Number(player.balance || 0).toFixed(2) + " Br",
+          "\nCurrent Bonus Balance: " + Number(player.bonusBalance || 0).toFixed(2) + " Br",
           {
             reply_markup: {
               inline_keyboard: [
-                [{ text: "➕ Credit balance", callback_data: "admin:credit" }],
+                [{ text: "➕ Credit Bonus Balance", callback_data: "admin:credit" }],
                 [{ text: "❌ Cancel", callback_data: "admin:cancel" }]
               ]
             }
@@ -454,11 +454,11 @@ if (!TOKEN || !ADMIN_ID) {
 
         return bot.sendMessage(
           msg.chat.id,
-          "⚠️ CONFIRM WALLET CREDIT\n\nPlayer ID: " + session.playerId +
+          "⚠️ CONFIRM BONUS CREDIT\n\nPlayer ID: " + session.playerId +
           "\nPhone: " + session.phone +
-          "\nCurrent balance: " + session.balance.toFixed(2) + " Br" +
+          "\nCurrent Bonus Balance: " + session.balance.toFixed(2) + " Br" +
           "\nCredit amount: " + amount.toFixed(2) + " Br" +
-          "\nNew balance will be: " + (session.balance + amount).toFixed(2) + " Br" +
+          "\nNew Bonus Balance will be: " + (session.balance + amount).toFixed(2) + " Br" +
           "\n\nOnly confirm if these details are correct.",
           {
             reply_markup: {
