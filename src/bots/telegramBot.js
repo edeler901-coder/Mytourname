@@ -602,7 +602,7 @@ bot.on("callback_query", async q => {
           reviewedAt: Date.now()
         });
         await bot.sendMessage(request.telegramId, request.type === "withdraw"
-          ? "✅ Your withdrawal of " + request.amount + " Br has been marked paid by the admin."
+          ? "✅ የጠየቁት የገንዘብ መጠን ተከፍሏል።\\n\\nWithdrawal receipt\\n\\nAmount:       " + Number(request.amount).toFixed(2) + " Br\\nMethod:       " + request.method + "\\nName:         " + request.firstName + "\\nAccount:      " + request.accountNumber + "\\nStatus:       PAID"
           : "✅ Your deposit of " + request.amount + " Br has been credited to your wallet.");
         return bot.sendMessage(chatId, request.type === "withdraw" ? "Withdrawal marked paid." : "Deposit approved and credited.");
       }
