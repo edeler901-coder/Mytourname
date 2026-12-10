@@ -430,11 +430,12 @@ bot.on("callback_query", async q => {
       if (action === "profile") {
         const p = await ensureWalletFields(id);
         const currentName = p.displayName || "Not set";
-        return bot.sendMessage(chatId, "👤 PROFILE\n\nDisplay name: " + currentName + "\nTelegram name: " + (p.firstName || "Player") + "\nUsername: " + (p.username ? "@" + p.username : "Not set") + "\nVerified phone: " + (p.phoneNumber || "Not verified") + "\nTelegram ID: " + id + "\nMain balance: " + Number(p.balance || 0) + " Br\nBonus balance: " + Number(p.bonusBalance || 0) + " Br\nMatches played: " + Number(p.gamesPlayed || 0) + "\nWins: " + Number(p.gamesWon || 0), {
+        return bot.sendMessage(chatId, "👤 PROFILE\n```\nDisplay name:    " + currentName + "\nUsername:        " + (p.username ? "@" + p.username : "Not set") + "\nVerified phone:  " + (p.phoneNumber || "Not verified") + "\nTelegram ID:     " + id + "\nMain balance:    " + Number(p.balance || 0) + " Br\nBonus balance:   " + Number(p.bonusBalance || 0) + " Br\n```", {
           reply_markup: { inline_keyboard: [
             [{ text: "✏️ Change Display Name", callback_data: "p:change" }],
             [{ text: "⬅️ Main Menu", callback_data: "m:home" }]
-          ] }
+          ] },
+          parse_mode: "Markdown"
         });
       }
       if (action === "instructions") {
