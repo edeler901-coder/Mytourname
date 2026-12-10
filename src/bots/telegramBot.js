@@ -425,7 +425,7 @@ bot.on("callback_query", async q => {
       if (action === "withdraw") return begin(chatId, id, "withdraw", "💸 Enter the withdrawal amount in Br.");
       if (action === "transfer") {
         await sessionRef(id).set({ type: "transfer", step: "recipientPhone", updatedAt: Date.now() });
-        return bot.sendMessage(chatId, "🔁 Enter the recipient's registered Ethiopian phone number (for example: 0912345678).");
+        return bot.sendMessage(chatId, "🔁 የተቀባዩን የስልክ ቁጥር ያስገቡ\n(ለምሳሌ፦ 0912345678)");
       }
       if (action === "profile") {
         const p = await ensureWalletFields(id);
