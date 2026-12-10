@@ -885,9 +885,9 @@ bot.on("message", async msg => {
       const senderProfile = (await playerRef(id).once("value")).val() || {};
       const recipient = (await playerRef(s.recipientId).once("value")).val() || {};
       await bot.sendMessage(msg.chat.id,
-        "Transfer successful!\\n```\\nReceiver phone:   " + recipient.phoneNumber +
-        "\\nAmount:           " + amount + "ETB" +
-        "\\nreference:        " + transferId + "\\n```",
+        "Transfer successful!\n```\nReceiver phone:   " + recipient.phoneNumber +
+        "\nAmount:           " + amount + "ETB" +
+        "\nreference:        " + transferId + "\n```",
         { ...back(), parse_mode: "Markdown" }
       );
       await bot.sendMessage(s.recipientId,
