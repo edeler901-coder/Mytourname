@@ -882,10 +882,24 @@ bot.on("message", async msg => {
         return bot.sendMessage(msg.chat.id, "Transfer failed. The amount has been returned.");
       }
       await sessionRef(id).remove();
+      const senderProfile = (await playerRef(id).once("value")).val() || {};
       const recipient = (await playerRef(s.recipientId).once("value")).val() || {};
-      const recipientName = recipient.username ? "@" + recipient.username : (recipient.firstName || "Player");
-      await bot.sendMessage(msg.chat.id, "✅ Transfer completed: " + amount + " Br sent to " + recipientName + ".", back());
-      await bot.sendMessage(s.recipientId, "💰 You received " + amount + " Br from another player.");
+      const senderName = senderProfile.displayName || (senderProfile.username ? "@" + senderProfile.username : (senderProfile.firstName || "Player"));
+      const recipientName = recipient.displayName || (recipient.username ? "@" + recipient.username : (recipient.firstName || "Player"));
+      const receiptTime = new Date().toLocaleString("en-GB", {
+        timeZone: "Africa/Addis_Ababa",
+        dateStyle: "medium",
+        timeStyle: "short"
+      });
+      await bot.sendMessage(msg.chat.id,
+        "✅ TRANSFER RECEIPT\\n\\nStatus: COMPLETED\\nAmount: " + amount + " Br\\nFrom: You\\nTo: " + recipientName +
+        "\\nPaid from: Main Balance\\nDate: " + receiptTime + " (Addis Ababa)\\nTransaction ID: " + transferId,
+        back()
+      );
+      await bot.sendMessage(s.recipientId,
+        "🎁 TRANSFER RECEIPT\\n\\nStatus: COMPLETED\\nAmount: " + amount + " Br\\nFrom: " + senderName +
+        "\\nTo: You\\nCredited to: Bonus Balance\\nDate: " + receiptTime + " (Addis Ababa)\\nTransaction ID: " + transferId
+      );
     }
   } catch (e) {
     console.error("Bot message handler error:", e);
