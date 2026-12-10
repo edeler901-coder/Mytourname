@@ -866,7 +866,7 @@ bot.on("message", async msg => {
       const transferId = crypto.randomUUID();
       const sender = playerRef(id);
       const debit = await sender.transaction(p => {
-        if (!p) return;
+        if (!p) return null;
         p.transactions = p.transactions || {};
         if (p.transactions[transferId]) return p;
         const currentBalance = Number(p.balance);
@@ -877,7 +877,7 @@ bot.on("message", async msg => {
       });
       if (!debit.committed) return bot.sendMessage(msg.chat.id, "Transfer failed. Check your balance.");
       const credit = await playerRef(s.recipientId).transaction(p => {
-        if (!p) return;
+        if (!p) return null;
         p.transactions = p.transactions || {};
         if (p.transactions[transferId]) return p;
         p.bonusBalance = Number(p.bonusBalance || 0) + amount;
