@@ -1196,16 +1196,8 @@ async function claimWinner(
     throw new Error("Player is not assigned to this match.");
   }
 
-  const players = Array.isArray(previouslyReadMatch.players)
-    ? previouslyReadMatch.players
-    : [];
   const boardEntries = await getWinnerBoardEntries(previouslyReadMatch);
-
   const playerIds = boardEntries.map(entry => entry.playerId);
-  function chooseRandom(ids) {
-    if (!ids.length) return null;
-    return ids[require("crypto").randomInt(ids.length)];
-  }
 
   let rejectionReason = null;
   let resolvedWinner = null;
