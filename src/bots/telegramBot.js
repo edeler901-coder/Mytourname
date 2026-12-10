@@ -529,7 +529,7 @@ bot.on("callback_query", async q => {
       }
       const method = data === "w:telebirr" ? "Telebirr" : "CBE Birr";
       await sessionRef(id).update({ step: "firstName", method });
-      return bot.sendMessage(chatId, "Enter the first name on your " + method + " account.");
+      return bot.sendMessage(chatId, "በ" + method + " ሂሳብዎ ላይ የተመዘገበውን የመጀመሪያ ስም ያስገቡ።");
     }
 
     if (data.startsWith("a:") && ADMIN_ID && id === ADMIN_ID) {
