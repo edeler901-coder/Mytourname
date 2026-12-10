@@ -63,33 +63,32 @@ async function isPhoneVerified(id) {
   return !!(player && player.phoneVerified === true && player.phoneNumber);
 }
 
-async function sendWelcomeImage(chatId) {
-  try {
-    await bot.sendPhoto(chatId, WELCOME_IMAGE);
-  } catch (error) {
-    console.error("Welcome image send failed:", error.message);
-  }
-}
-
 async function requestContact(chatId, id, firstName, referrerId) {
-  await sendWelcomeImage(chatId);
   await sessionRef(id).set({
     type: "registration",
     step: "contact",
     referrerId: referrerId || null,
     updatedAt: Date.now()
   });
-  await bot.sendMessage(
-    chatId,
-    "📱 WELCOME TO BINGO CHAMPIONS\n\nBefore using the bot, please verify your phone number. Tap the button below to share your own Telegram contact. We use it to identify your account and make player-to-player transfers safer.",
-    {
+  try {
+    await bot.sendPhoto(chatId, WELCOME_IMAGE, {
+      caption: "📱 WELCOME TO BINGO CHAMPIONS\n\nBefore using the bot, please verify your phone number. Tap the button below to share your own Telegram contact. We use it to identify your account and make player-to-player transfers safer.",
       reply_markup: {
         keyboard: [[{ text: "📱 Share My Contact", request_contact: true }]],
         resize_keyboard: true,
         one_time_keyboard: true
       }
-    }
-  );
+    });
+  } catch (error) {
+    console.error("Welcome photo message failed:", error.message);
+    await bot.sendMessage(chatId, "📱 WELCOME TO BINGO CHAMPIONS\n\nBefore using the bot, please verify your phone number. Tap the button below to share your own Telegram contact. We use it to identify your account and make player-to-player transfers safer.", {
+      reply_markup: {
+        keyboard: [[{ text: "📱 Share My Contact", request_contact: true }]],
+        resize_keyboard: true,
+        one_time_keyboard: true
+      }
+    });
+  }
 }
 
 const validAmount = value => {
@@ -185,8 +184,16 @@ async function changePlayerDisplayName(id, baseName) {
 }
 
 async function sendHome(chatId, firstName) {
-  await sendWelcomeImage(chatId);
-  await bot.sendMessage(chatId, "🏆 BINGO CHAMPIONS\nWelcome " + (firstName || "Player") + "!\n\nChoose a service:", menu());
+  const options = menu();
+  try {
+    await bot.sendPhoto(chatId, WELCOME_IMAGE, {
+      caption: "🏆 BINGO CHAMPIONS\nWelcome " + (firstName || "Player") + "!\n\nChoose a service:",
+      ...options
+    });
+  } catch (error) {
+    console.error("Welcome photo message failed:", error.message);
+    await bot.sendMessage(chatId, "🏆 BINGO CHAMPIONS\nWelcome " + (firstName || "Player") + "!\n\nChoose a service:", options);
+  }
 }
 async function session(id) {
   const s = await sessionRef(id).once("value");
