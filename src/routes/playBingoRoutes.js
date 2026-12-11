@@ -98,6 +98,11 @@ function createRoutes(dependencies) {
       if (!current) return;
       const now = Date.now();
       if (current.status === "completed") {
+        if (!Number(current.resultDisplayUntil || 0)) {
+          current.claimWindowEndsAt = Number(current.claimWindowEndsAt || now);
+          current.resultDisplayUntil = now + 5000;
+          return current;
+        }
         const resetAt = Number(current.resultDisplayUntil || 0);
         if (resetAt && now >= resetAt) {
           current.lastResult = {
