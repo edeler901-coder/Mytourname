@@ -8,6 +8,7 @@ const { createSimulators } = require("./workers/simulatorSetup");
 const { startSimulatorScheduler } = require("./workers/simulatorWorker");
 const { startGameScheduler } = require("./workers/matchScheduler");
 const { startTournamentSetup } = require("./workers/tournamentWorker");
+const { ensureBoardCatalog } = require("./services/boardCatalog");
 
 const PORT = Number(process.env.PORT || 3000);
 if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
@@ -16,6 +17,15 @@ if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
 
 app.listen(PORT, () => {
   console.log("Bingo Champions running on port " + PORT);
+
+  // Ensure the permanent 1–200 cartela catalog exists before Play Bingo uses it.
+  (async () => {
+    try {
+      await ensureBoardCatalog();
+    } catch (error) {
+      console.error("Permanent cartela catalog initialization failed:", error);
+    }
+  })();
 
   // Tournament assignment remains independent from simulator initialization.
   try {
