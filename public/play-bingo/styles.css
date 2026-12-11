@@ -449,7 +449,7 @@ body.play-bingo-body{margin:0;padding:0;background:radial-gradient(ellipse at to
   background: linear-gradient(100deg,#ff9d24,#f07816);
   color: #fff;
   font-family: Arial,sans-serif;
-  font-size: clamp(16px,4.5vw,22px);
+  font-size: clamp(14px,4vw,20px);
   font-weight: 900;
 }
 
