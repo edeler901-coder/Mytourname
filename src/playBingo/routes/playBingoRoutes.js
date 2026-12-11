@@ -1,7 +1,7 @@
 const express = require("express");
 const crypto = require("crypto");
 const { getBoard } = require("../../domain/bingo/boardCatalog");
-const { makePublicRoom } = require("../services/roomService");
+const { makePublicRoom, createRoomReader } = require("../services/roomService");
 const { PLAY_BINGO_STAKE, chargePlayBingoStake, refundPlayBingoStake } = require("../services/walletService");
 const { hasWinningPattern } = require("../services/winnerService");
 const { normalizeCode, validBoardNumber } = require("../utils/validation");
@@ -26,14 +26,7 @@ function createRoutes(dependencies) {
   const playBingoEngine = createPlayBingoEngine(db);
   playBingoEngine.start();
 
-  async function readRoom(code) {
-    if (normalizeCode(code) !== "SHARED") throw new Error("Play Bingo uses one shared room.");
-    await playBingoEngine.advanceRoomIfDue("SHARED");
-    const snapshot = await db.ref("playBingoRooms/shared").once("value");
-    const room = snapshot.val();
-    if (!room) throw new Error("The shared room is waiting for players.");
-    return room;
-  }
+  const { readRoom } = createRoomReader(db, playBingoEngine, normalizeCode);
 
   router.post("/api/play-bingo/rooms/:code/join", requireTelegramAuth, async (req, res) => {
     let paymentId = null;
