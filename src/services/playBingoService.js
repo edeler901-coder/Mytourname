@@ -211,6 +211,8 @@ function startPlayBingoWorker(db) {
     busy = true;
     try {
       await scheduleCountdownStart();
+      const current = (await db.ref(MATCH_PATH).once("value")).val();
+      if (current && current.status === "resetting") await startPendingMatch(db);
       await drawNextNumber(db);
     } catch (error) {
       console.error("Play Bingo worker error:", error);
