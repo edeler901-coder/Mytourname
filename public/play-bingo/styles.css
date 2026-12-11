@@ -411,3 +411,15 @@ body.play-bingo-body{margin:0;padding:0;background:radial-gradient(ellipse at to
   background:#ffffff16;
   color:#fff;
 }
+
+
+/* Match Tournament Watch Live scrolling only when multiple cartelas are held. */
+.app.game-active .player-cards-container.has-multiple-cartelas {
+  max-height: min(58dvh, 620px);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding-right: 3px;
+  scrollbar-width: thin;
+}
