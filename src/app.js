@@ -10,7 +10,7 @@ const { requireTelegramAuth } = require("./auth/telegramAuth");
 const { createRoutes: createTournamentRoutes } = require("./routes/tournamentRoutes");
 const { createRoutes: createStatsRoutes } = require("./routes/statsRoutes");
 const { createRoutes: createMatchRoutes } = require("./routes/matchRoutes");
-const { createRoutes: createPlayBingoRoutes } = require("./routes/playBingoRoutes");
+const { createRoutes: createPlayBingoRoutes } = require("./playBingo/routes/playBingoRoutes");
 const { createRoutes: createWebhookRoutes } = require("./routes/webhookRoutes");
 
 const {
