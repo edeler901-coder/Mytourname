@@ -429,6 +429,10 @@ body.play-bingo-body{margin:0;padding:0;background:radial-gradient(ellipse at to
 
 
 /* Match Tournament Watch Live scrolling only when multiple cartelas are held. */
+.app.game-active .player-cards-container.has-multiple-cartelas .player-letters {
+  display: none;
+}
+
 .app.game-active .player-cards-container.has-multiple-cartelas {
   max-height: 85dvh;
   min-height: 0;
