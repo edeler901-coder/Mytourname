@@ -60,6 +60,8 @@ async function startPendingMatch(db) {
 
 async function drawNextNumber(db) {
   const ref = db.ref(MATCH_PATH);
+  const before = (await ref.once("value")).val();
+  if (!before || before.status !== "inprogress" || Date.now() - Number(before.lastCallAt || 0) < 4000) return;
   const result = await ref.transaction(match => {
     if (!match || match.status !== "inprogress") return;
     const now = Date.now();
@@ -100,7 +102,7 @@ function startPlayBingoWorker(db) {
     } finally {
       busy = false;
     }
-  }, 500);
+  }, 1000);
   console.log("Play Bingo worker started.");
 }
 
