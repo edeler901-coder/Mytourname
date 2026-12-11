@@ -82,6 +82,7 @@
         renderPreview(data.board, number);
         message.textContent = "Board #" + number + " selected.";
         document.getElementById("joinButton").disabled = false;
+        if (currentRoom) document.getElementById("joinButton").textContent = "SAVE CARTELA";
       }
     } catch (error) {
       if (currentRequest === requestId) {
@@ -243,6 +244,9 @@
     renderRecentCalls(room.drawnNumbers || []);
     renderPlayerCard(room.ownCard, room.ownBoardNumber, room.status === "in_progress");
 
+    const changeCartela = document.getElementById("changeCartelaBtn");
+    changeCartela.hidden = !(room.status === "waiting" ||
+      (room.status === "countdown" && Date.now() < Number(room.countdownEndsAt || 0)));
     const bingo = document.getElementById("bingoBtn");
     bingo.disabled = room.status !== "in_progress";
     bingo.textContent = room.status === "completed" ? "GAME FINISHED" : "BINGO!";
@@ -275,7 +279,7 @@
     if(!selectedBoard) return;
     const button=document.getElementById("joinButton");
     button.disabled=true;
-    message.textContent="Joining the shared room...";
+    message.textContent=currentRoom ? "Saving your new cartela..." : "Joining the shared room...";
     try {
       const data=await apiRequest("/api/play-bingo/rooms/SHARED/join",{
         method:"POST",headers:authHeaders(true),body:JSON.stringify({boardNumber:selectedBoard})
@@ -291,6 +295,7 @@
     currentRoomCode = "SHARED";
     try { localStorage.setItem("playBingoRoomCode", "SHARED"); } catch {}
     currentRoom = room;
+    document.getElementById("joinButton").textContent = "CONTINUE";
     markedNumbers = new Set();
     startRoomPolling();
     renderGame(room);
@@ -341,6 +346,21 @@
   }
 
   document.getElementById("joinButton").addEventListener("click", joinSharedRoom);
+  document.getElementById("changeCartelaBtn").addEventListener("click", () => {
+    if (!currentRoom || (currentRoom.status !== "waiting" && currentRoom.status !== "countdown")) return;
+    selectedBoard = currentRoom.ownBoardNumber;
+    selectedLabel.textContent = selectedBoard ? "#" + selectedBoard : "—";
+    document.getElementById("joinButton").textContent = "SAVE CARTELA";
+    document.getElementById("joinButton").disabled = true;
+    message.textContent = "Choose an available cartela. You can change it until the countdown ends.";
+    if (selectedBoard && cache.has(selectedBoard)) renderPreview(cache.get(selectedBoard), selectedBoard);
+    choices.querySelectorAll("button").forEach(item => {
+      const active = Number(item.dataset.board) === selectedBoard;
+      item.classList.toggle("selected", active);
+      item.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+    showScreen("picker");
+  });
   document.getElementById("backToBoardsButton").addEventListener("click", backToBoards);
   document.getElementById("refreshGameBtn").addEventListener("click", refreshRoom);
   document.getElementById("leaveGameBtn").addEventListener("click", backToBoards);
