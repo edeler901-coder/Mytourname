@@ -177,6 +177,11 @@ body.play-bingo-body{margin:0;padding:0;background:radial-gradient(ellipse at to
   font-size:clamp(16px,4.4vw,25px);
 }
 .app.game-active .current-call-panel {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  min-width:0;
   min-height:43px;
   height:43px;
   margin:0 0 6px;
@@ -190,6 +195,7 @@ body.play-bingo-body{margin:0;padding:0;background:radial-gradient(ellipse at to
 }
 .app.game-active .current-call-panel strong {
   display:flex;
+  flex:0 0 auto;
   align-items:center;
   justify-content:center;
   min-width:48px;
