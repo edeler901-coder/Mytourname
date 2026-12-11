@@ -292,6 +292,8 @@
       fragment.appendChild(cell);
     }));
     grid.replaceChildren(fragment);
+    const oldBingoButton = area.querySelector(".cartela-bingo-button");
+    if (oldBingoButton) oldBingoButton.remove();
     const bingoButton = createCartelaBingoButton(number);
     bingoButton.addEventListener("click", async () => {
       try {
