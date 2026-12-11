@@ -27,7 +27,55 @@
             <button type="button" id="confirmBoardButton" disabled>Select</button>
             <button type="button" id="refreshBoardButton">Refresh</button>
           </div>
-          <p id="selectionMessage" role="status" aria-live="polite">Tap a cartela number to preview it.</p>
+        </div>
+      </section>
+
+      <section id="gameRoom" class="game-room" hidden>
+        <div class="game-info-bar">
+          <div><span>Match</span><strong>—</strong></div>
+          <div><span>Players</span><strong>—</strong></div>
+          <div><span>Countdown</span><strong>—</strong></div>
+          <div><span>Call</span><strong>0</strong></div>
+          <div><span>Watching</span><strong>0</strong></div>
+          <button type="button" disabled aria-label="Sound"><span>Sound</span><strong>🔊</strong></button>
+        </div>
+
+        <div id="liveGameScreen">
+          <div class="live-game-layout">
+            <section class="called-board">
+              <div class="bingo-letters">
+                <span>B</span><span>I</span><span>N</span><span>G</span><span>O</span>
+              </div>
+              <div id="calledNumbersBoard" class="called-numbers-board"></div>
+            </section>
+
+            <section class="game-main">
+              <div class="countdown-box">
+                <strong>Count Down</strong>
+                <b>—</b>
+              </div>
+              <div class="current-call-panel">
+                <span>Current Call</span>
+                <strong>—</strong>
+              </div>
+              <div class="recent-calls-panel">
+                <div class="recent-calls"></div>
+              </div>
+              <section class="player-card-area">
+                <div class="bingo-letters player-letters">
+                  <span>B</span><span>I</span><span>N</span><span>G</span><span>O</span>
+                </div>
+                <div id="playerCardGrid" class="player-card-grid"></div>
+                <p class="player-board-caption">Board number <strong id="playerBoardNumber">—</strong></p>
+              </section>
+            </section>
+          </div>
+
+          <button id="bingoBtn" type="button" disabled>BINGO!</button>
+          <div class="game-controls">
+            <button id="refreshGameBtn" type="button" disabled>↻ Refresh</button>
+            <button id="leaveGameBtn" type="button" disabled>← Back</button>
+          </div>
         </div>
       </section>
     </main>
