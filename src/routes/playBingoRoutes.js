@@ -251,8 +251,13 @@ function createRoutes(dependencies) {
   async function readRoom(code) {
     if (normalizeCode(code) !== "SHARED") throw new Error("Play Bingo uses one shared room.");
     const snapshot = await db.ref("playBingoRooms/shared").once("value");
-    const room = snapshot.val();
+    let room = snapshot.val();
     if (!room) throw new Error("The shared room is waiting for players.");
+    // The room read is also a safety-net game tick: if the countdown has
+    // expired, advance it even if the background timer missed its tick.
+    if (["countdown", "in_progress", "completed"].includes(room.status)) {
+      room = await advanceRoomIfDue("shared", room);
+    }
     return room;
   }
 
