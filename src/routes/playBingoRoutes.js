@@ -234,17 +234,18 @@ function createRoutes(dependencies) {
         const room = snapshot.val();
         if (room && ["countdown", "in_progress", "completed"].includes(room.status)) {
           await advanceRoomIfDue("shared", room);
-          scheduleEngineTick();
         }
       } catch (error) {
         console.error("Play Bingo game engine tick failed:", error);
+      } finally {
+        // Keep the one-second engine loop alive even while the room is waiting.
+        // This prevents a join racing with a timer that just observed "waiting".
         scheduleEngineTick();
       }
     }, 1000);
   }
 
-  // Resume an active shared game after a server restart, and keep number
-  // calling independent of whether any player remains connected.
+  // Resume the shared game engine after a server restart.
   scheduleEngineTick();
 
   async function readRoom(code) {
