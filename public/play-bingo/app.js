@@ -9,10 +9,19 @@
   const calledNumbersBoard = document.getElementById("calledNumbersBoard");
   const playerCardGrid = document.getElementById("playerCardGrid");
   const playerBoardNumber = document.getElementById("playerBoardNumber");
+  const playerCardsContainer = document.getElementById("playerCardsContainer");
+  const addBoardButton = document.getElementById("addBoardButton");
+  const additionalBoardPicker = document.getElementById("additionalBoardPicker");
+  const additionalBoardChoices = document.getElementById("additionalBoardChoices");
+  const additionalBoardPreview = document.getElementById("additionalBoardPreview");
+  const confirmAdditionalBoardButton = document.getElementById("confirmAdditionalBoardButton");
+  const cancelAdditionalBoardButton = document.getElementById("cancelAdditionalBoardButton");
   const walletDisplay = document.getElementById("playWalletBalance");
   const bonusDisplay = document.getElementById("playBonusBalance");
-  const CACHE_KEY = "bingo-champions-permanent-cartelas-v1";
+  const CACHE_KEY = "bingo-champions-permanent-cartelas-v2";
   let previewedBoard = null;
+  let additionalPreviewedBoard = null;
+  const selectedBoards = new Set();
   let boards = null;
 
   if (telegram) {
@@ -109,7 +118,7 @@
 
   function isValidCatalog(value) {
     if (!value || typeof value !== "object") return false;
-    for (let number = 1; number <= 100; number += 1) {
+    for (let number = 1; number <= 200; number += 1) {
       const board = value[String(number)];
       if (!board || Number(board.boardNumber) !== number ||
           !Array.isArray(board.rows) || board.rows.length !== 5 ||
@@ -150,6 +159,30 @@
     }
 
     if (previewedBoard) chooseBoard(previewedBoard);
+    for (let number = 101; number <= 200; number += 1) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "additional-board-choice";
+      button.textContent = String(number);
+      button.dataset.board = String(number);
+      button.addEventListener("click", () => {
+        if (selectedBoards.has(number)) return;
+        additionalPreviewedBoard = number;
+        additionalBoardChoices.querySelectorAll("button").forEach(item => {
+          item.classList.toggle("selected", Number(item.dataset.board) === number);
+        });
+        const board = boards[String(number)];
+        additionalBoardPreview.replaceChildren();
+        board.rows.forEach((row, rowIndex) => row.forEach((value, columnIndex) => {
+          const cell = document.createElement("span");
+          cell.className = "additional-preview-cell" + (rowIndex === 2 && columnIndex === 2 ? " free" : "");
+          cell.textContent = rowIndex === 2 && columnIndex === 2 ? "★" : String(value);
+          additionalBoardPreview.appendChild(cell);
+        }));
+        confirmAdditionalBoardButton.disabled = false;
+      });
+      additionalBoardChoices.appendChild(button);
+    }
   }
 
   confirmButton.addEventListener("click", () => {
@@ -179,9 +212,70 @@
     });
     playerCardGrid.replaceChildren(cardFragment);
     playerBoardNumber.textContent = String(previewedBoard);
+    playerCardGrid.closest(".player-card-area").dataset.boardNumber = String(previewedBoard);
+    selectedBoards.add(Number(previewedBoard));
     boardPicker.hidden = true;
     gameRoom.hidden = false;
     window.scrollTo(0, 0);
+  });
+
+  addBoardButton.addEventListener("click", () => {
+    additionalBoardPicker.hidden = false;
+    additionalBoardPicker.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+
+  cancelAdditionalBoardButton.addEventListener("click", () => {
+    additionalBoardPicker.hidden = true;
+    additionalPreviewedBoard = null;
+    confirmAdditionalBoardButton.disabled = true;
+    additionalBoardChoices.querySelectorAll("button").forEach(item => item.classList.remove("selected"));
+    additionalBoardPreview.textContent = "Select a board to preview it";
+  });
+
+  confirmAdditionalBoardButton.addEventListener("click", () => {
+    const number = Number(additionalPreviewedBoard);
+    const board = boards && boards[String(number)];
+    if (!board || selectedBoards.has(number)) return;
+    const area = document.createElement("section");
+    area.className = "player-card-area";
+    area.dataset.boardNumber = String(number);
+    const letters = document.createElement("div");
+    letters.className = "bingo-letters player-letters";
+    ["B", "I", "N", "G", "O"].forEach(letter => {
+      const span = document.createElement("span");
+      span.textContent = letter;
+      letters.appendChild(span);
+    });
+    const grid = document.createElement("div");
+    grid.className = "player-card-grid";
+    board.rows.forEach((row, rowIndex) => row.forEach((value, columnIndex) => {
+      const cell = document.createElement("button");
+      const free = rowIndex === 2 && columnIndex === 2;
+      cell.type = "button";
+      cell.disabled = true;
+      cell.className = "player-cell" + (free ? " free" : "");
+      cell.textContent = free ? "★" : String(value);
+      grid.appendChild(cell);
+    }));
+    const caption = document.createElement("p");
+    caption.className = "player-board-caption";
+    caption.textContent = "Board number ";
+    const strong = document.createElement("strong");
+    strong.textContent = String(number);
+    caption.appendChild(strong);
+    area.append(letters, grid, caption);
+    playerCardsContainer.appendChild(area);
+    selectedBoards.add(number);
+    const chosenButton = additionalBoardChoices.querySelector('[data-board="' + number + '"]');
+    if (chosenButton) {
+      chosenButton.disabled = true;
+      chosenButton.classList.add("already-added");
+    }
+    additionalBoardPicker.hidden = true;
+    additionalPreviewedBoard = null;
+    confirmAdditionalBoardButton.disabled = true;
+    additionalBoardChoices.querySelectorAll("button").forEach(item => item.classList.remove("selected"));
+    additionalBoardPreview.textContent = "Select a board to preview it";
   });
 
   refreshButton.addEventListener("click", () => window.location.reload());
