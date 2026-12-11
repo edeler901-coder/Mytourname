@@ -1,69 +1,11 @@
 const express = require("express");
 const crypto = require("crypto");
 const { getBoard } = require("../../domain/bingo/boardCatalog");
+const { makePublicRoom } = require("../services/roomService");
 
 const LETTERS = ["B", "I", "N", "G", "O"];
 
-const PLAY_BINGO_STAKE = 10;
-
-async function chargePlayBingoStake(db, telegramId, gameId) {
-  const playerRef = db.ref("players/" + telegramId);
-  const paymentId = "play_bingo_" + gameId + "_" + telegramId;
-  let reason = null;
-  const paymentCreatedAt = Date.now();
-  const result = await playerRef.transaction(player => {
-    reason = null;
-    if (!player) { reason = "wallet_missing_in_transaction"; return null; }
-    player.playBingoPayments = player.playBingoPayments || {};
-    const prior = player.playBingoPayments[paymentId];
-    if (prior && prior.status === "completed" && Number(prior.amount) === PLAY_BINGO_STAKE) return player;
-    const balance = Number(player.balance);
-    const bonusBalance = Number(player.bonusBalance || 0);
-    if (!Number.isFinite(balance) || !Number.isFinite(bonusBalance) || balance < 0 || bonusBalance < 0) {
-      reason = "Your wallet balance is invalid."; return;
-    }
-    if (balance + bonusBalance < PLAY_BINGO_STAKE) {
-      reason = "Insufficient balance. Play Bingo costs 10 Br per cartela.";
-      return;
-    }
-    const mainPaid = Math.min(balance, PLAY_BINGO_STAKE);
-    const bonusPaid = PLAY_BINGO_STAKE - mainPaid;
-    player.balance = balance - mainPaid;
-    player.bonusBalance = bonusBalance - bonusPaid;
-    player.playBingoPayments[paymentId] = {
-      type: "play_bingo_cartela_stake", amount: PLAY_BINGO_STAKE,
-      mainBalancePaid: mainPaid, bonusBalancePaid: bonusPaid,
-      gameId, status: "completed", createdAt: paymentCreatedAt
-    };
-    return player;
-  });
-  const latest = (await playerRef.once("value")).val();
-  const payment = latest && latest.playBingoPayments && latest.playBingoPayments[paymentId];
-  if (!payment || payment.status !== "completed" || Number(payment.amount) !== PLAY_BINGO_STAKE) {
-    throw new Error(reason || "Could not charge the 10 Br cartela stake. No cartela was reserved.");
-  }
-  return {
-    paymentId,
-    newlyCharged: Number(payment.createdAt) === paymentCreatedAt,
-    balance: Number(latest.balance),
-    bonusBalance: Number(latest.bonusBalance || 0)
-  };
-}
-
-async function refundPlayBingoStake(db, telegramId, paymentId) {
-  if (!paymentId) return;
-  const playerRef = db.ref("players/" + telegramId);
-  await playerRef.transaction(player => {
-    if (!player || !player.playBingoPayments || !player.playBingoPayments[paymentId]) return;
-    const payment = player.playBingoPayments[paymentId];
-    if (payment.status !== "completed") return player;
-    player.balance = Number(player.balance || 0) + Number(payment.mainBalancePaid || 0);
-    player.bonusBalance = Number(player.bonusBalance || 0) + Number(payment.bonusBalancePaid || 0);
-    payment.status = "refunded";
-    payment.refundedAt = Date.now();
-    return player;
-  });
-}
+const { PLAY_BINGO_STAKE, chargePlayBingoStake, refundPlayBingoStake } = require("../services/walletService");
 
 function normalizeCode(value) {
   return String(value || "").trim().toUpperCase();
@@ -74,69 +16,7 @@ function validBoardNumber(value) {
   return Number.isInteger(number) && number >= 1 && number <= 100 ? number : null;
 }
 
-function hasWinningPattern(rows, drawnNumbers) {
-  if (!Array.isArray(rows) || rows.length !== 5) return false;
-  const called = new Set((drawnNumbers || []).map(Number));
-  const marked = (row, column) => {
-    const number = Number(rows[row] && rows[row][column]);
-    return number === 0 || called.has(number);
-  };
-
-  for (let row = 0; row < 5; row += 1) {
-    if ([0, 1, 2, 3, 4].every(column => marked(row, column))) return true;
-  }
-  for (let column = 0; column < 5; column += 1) {
-    if ([0, 1, 2, 3, 4].every(row => marked(row, column))) return true;
-  }
-  if ([0, 1, 2, 3, 4].every(index => marked(index, index))) return true;
-  if ([0, 1, 2, 3, 4].every(index => marked(index, 4 - index))) return true;
-  return false;
-}
-
-function makePublicRoom(room, viewerId) {
-  const players = Object.values(room.players || {});
-  const viewer = (room.players || {})[String(viewerId)];
-  return {
-    code: "SHARED",
-    status: room.status,
-    hostName: room.hostName,
-    playerCount: players.length,
-    players: players.map(player => ({
-      displayName: player.displayName,
-      boardNumber: player.boardNumber,
-      isHost: false
-    })),
-    drawnNumbers: Array.isArray(room.drawnNumbers) ? room.drawnNumbers : [],
-    lastCalledNumber: room.lastCalledNumber || null,
-    lastCalledAt: Number(room.lastCalledAt || 0),
-    startedAt: Number(room.startedAt || 0),
-    countdownEndsAt: Number(room.countdownEndsAt || 0),
-    winner: room.winner ? {
-      displayName: room.winner.displayName,
-      boardNumber: room.winner.boardNumber,
-      card: room.winner.card,
-      claimedAt: room.winner.claimedAt,
-      isYou: String(room.winner.telegramId) === String(viewerId)
-    } : null,
-    winners: Array.isArray(room.winners) ? room.winners.map(winner => ({
-      displayName: winner.displayName,
-      boardNumber: winner.boardNumber,
-      card: winner.card,
-      claimedAt: winner.claimedAt,
-      isYou: String(winner.telegramId) === String(viewerId)
-    })) : (room.winner ? [{
-      displayName: room.winner.displayName,
-      boardNumber: room.winner.boardNumber,
-      card: room.winner.card,
-      claimedAt: room.winner.claimedAt,
-      isYou: String(room.winner.telegramId) === String(viewerId)
-    }] : []),
-    claimWindowEndsAt: Number(room.claimWindowEndsAt || 0),
-    isHost: false,
-    ownBoardNumber: viewer ? viewer.boardNumber : null,
-    ownCard: viewer ? viewer.card : null
-  };
-}
+const { hasWinningPattern } = require("../services/winnerService");
 
 function createRoutes(dependencies) {
   const { db, requireTelegramAuth, getPlayerDisplayName } = dependencies;
