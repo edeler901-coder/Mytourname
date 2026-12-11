@@ -261,7 +261,7 @@ body.play-bingo-body{margin:0;padding:0;background:radial-gradient(ellipse at to
   background:#484953;
   color:#fff;
   font-family:inherit;
-  font-size:clamp(13px,4vw,23px);
+  font-size:clamp(15px,4.5vw,25px);
   font-weight:900;
   cursor:pointer;
 }
