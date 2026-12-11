@@ -214,10 +214,6 @@
       });
       currentRoom = data.room;
       if (currentRoom.status === "completed") stopRoomTimers();
-      if (currentRoom.status === "waiting" || currentRoom.status === "countdown") {
-        renderLobby(currentRoom);
-        return;
-      }
       renderGame(currentRoom);
 
     } catch (error) {
@@ -231,8 +227,14 @@
     document.getElementById("gameRoomCode").textContent = "SHARED";
     document.getElementById("gameRoomPlayers").textContent = room.playerCount;
     document.getElementById("gameRoomCalls").textContent = (room.drawnNumbers || []).length + " / 75";
-    document.getElementById("gameRoomStatus").textContent = room.status === "completed" ? "FINISHED" : "LIVE";
+    document.getElementById("gameRoomStatus").textContent =
+      room.status === "completed" ? "FINISHED" :
+      room.status === "waiting" ? "WAITING" :
+      room.status === "countdown" ? "COUNTDOWN" : "LIVE";
+    const countdownSeconds = Math.max(0, Math.ceil((Number(room.countdownEndsAt || 0) - Date.now()) / 1000));
     document.getElementById("gameCountdownLabel").textContent =
+      room.status === "waiting" ? "WAITING" :
+      room.status === "countdown" ? "GAME STARTS IN " + countdownSeconds + " SECONDS" :
       room.status === "completed" ? "Finished" : "Numbers called every 5 seconds";
     const latest = Number(room.lastCalledNumber || 0);
     document.getElementById("latestCall").textContent = latest ? letterFor(latest) + "-" + latest : "—";
@@ -278,8 +280,7 @@
     currentRoom = room;
     markedNumbers = new Set();
     startRoomPolling();
-    if (room.status === "waiting") renderLobby(room);
-    else renderGame(room);
+    renderGame(room);
     await refreshRoom();
   }
 
