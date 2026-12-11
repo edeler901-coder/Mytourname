@@ -83,6 +83,13 @@
             </section>
           </div>
           <p id="gameResult" class="play-bingo-result" role="status" hidden></p>
+          <section id="winnerPopup" class="winner-popup" role="dialog" aria-modal="true" aria-labelledby="winnerPopupTitle" hidden>
+            <div class="winner-popup-card">
+              <div class="winner-popup-trophy">🏆</div>
+              <h2 id="winnerPopupTitle">BINGO WINNER!</h2>
+              <div id="winnerPopupContent"></div>
+            </div>
+          </section>
           <button id="bingoBtn" type="button" disabled>BINGO!</button>
           <div class="game-controls">
             <button id="refreshGameBtn" type="button">↻ Refresh</button>
