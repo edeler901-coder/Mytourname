@@ -129,7 +129,7 @@
       const seconds=Math.max(0,Math.ceil((Number(room.countdownEndsAt)-Date.now())/1000));
       message.textContent="GAME STARTS IN "+seconds+" SECONDS";
     } else {
-      message.textContent="Waiting for another player. The 30-second countdown starts when the second player joins.";
+      message.textContent="WAITING";
     }
   }
 
