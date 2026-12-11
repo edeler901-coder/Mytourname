@@ -4,6 +4,61 @@ const { getBoard } = require("../domain/bingo/boardCatalog");
 
 const LETTERS = ["B", "I", "N", "G", "O"];
 
+const PLAY_BINGO_STAKE = 10;
+
+async function chargePlayBingoStake(db, telegramId, gameId) {
+  const playerRef = db.ref("players/" + telegramId);
+  const paymentId = "play_bingo_" + gameId + "_" + telegramId;
+  let reason = null;
+  const result = await playerRef.transaction(player => {
+    reason = null;
+    if (!player) { reason = "Player wallet was not found."; return; }
+    player.playBingoPayments = player.playBingoPayments || {};
+    const prior = player.playBingoPayments[paymentId];
+    if (prior && prior.status === "completed" && Number(prior.amount) === PLAY_BINGO_STAKE) return player;
+    const balance = Number(player.balance);
+    const bonusBalance = Number(player.bonusBalance || 0);
+    if (!Number.isFinite(balance) || !Number.isFinite(bonusBalance) || balance < 0 || bonusBalance < 0) {
+      reason = "Your wallet balance is invalid."; return;
+    }
+    if (balance + bonusBalance < PLAY_BINGO_STAKE) {
+      reason = "Insufficient balance. Play Bingo costs 10 Br per cartela.";
+      return;
+    }
+    const mainPaid = Math.min(balance, PLAY_BINGO_STAKE);
+    const bonusPaid = PLAY_BINGO_STAKE - mainPaid;
+    player.balance = balance - mainPaid;
+    player.bonusBalance = bonusBalance - bonusPaid;
+    player.playBingoPayments[paymentId] = {
+      type: "play_bingo_cartela_stake", amount: PLAY_BINGO_STAKE,
+      mainBalancePaid: mainPaid, bonusBalancePaid: bonusPaid,
+      gameId, status: "completed", createdAt: Date.now()
+    };
+    return player;
+  });
+  const latest = (await playerRef.once("value")).val();
+  const payment = latest && latest.playBingoPayments && latest.playBingoPayments[paymentId];
+  if (!payment || payment.status !== "completed" || Number(payment.amount) !== PLAY_BINGO_STAKE) {
+    throw new Error(reason || "Could not charge the 10 Br cartela stake. No cartela was reserved.");
+  }
+  return { paymentId, balance: Number(latest.balance), bonusBalance: Number(latest.bonusBalance || 0) };
+}
+
+async function refundPlayBingoStake(db, telegramId, paymentId) {
+  if (!paymentId) return;
+  const playerRef = db.ref("players/" + telegramId);
+  await playerRef.transaction(player => {
+    if (!player || !player.playBingoPayments || !player.playBingoPayments[paymentId]) return;
+    const payment = player.playBingoPayments[paymentId];
+    if (payment.status !== "completed") return player;
+    player.balance = Number(player.balance || 0) + Number(payment.mainBalancePaid || 0);
+    player.bonusBalance = Number(player.bonusBalance || 0) + Number(payment.bonusBalancePaid || 0);
+    payment.status = "refunded";
+    payment.refundedAt = Date.now();
+    return player;
+  });
+}
+
 function normalizeCode(value) {
   return String(value || "").trim().toUpperCase();
 }
@@ -111,6 +166,7 @@ function createRoutes(dependencies) {
             completedAt: now
           };
           current.status = "waiting";
+          current.gameId = crypto.randomUUID();
           current.players = {};
           current.drawnNumbers = [];
           current.lastCalledNumber = null;
@@ -194,6 +250,8 @@ function createRoutes(dependencies) {
   }
 
   router.post("/api/play-bingo/rooms/:code/join", requireTelegramAuth, async (req, res) => {
+    let paymentId = null;
+    let charged = false;
     try {
       if (normalizeCode(req.params.code) !== "SHARED") {
         return res.status(404).json({success:false,error:"Play Bingo uses one shared room."});
@@ -205,15 +263,35 @@ function createRoutes(dependencies) {
       const telegramId=String(req.telegramUser.id);
       const displayName=await getPlayerName(req);
       const roomRef=db.ref("playBingoRooms/shared");
-      let rejectionReason=null;
-      const result=await roomRef.transaction(current=>{
-        rejectionReason=null;
-        if(current && current.status==="completed") { rejectionReason="The current game has finished."; return; }
+      const candidateGameId=crypto.randomUUID();
+      const initialized=await roomRef.transaction(current=>{
+        if(current && current.status==="completed") return;
         const room=current || {
           code:"SHARED",status:"waiting",createdAt:Date.now(),players:{},
           drawnNumbers:[],lastCalledNumber:null,lastCalledAt:0,
           countdownEndsAt:0,startedAt:0,winner:null
         };
+        if(!room.gameId) room.gameId=candidateGameId;
+        return room;
+      });
+      if(!initialized.committed) throw new Error("The current game has finished. Please try again.");
+      const gameId=initialized.snapshot.val().gameId;
+      const existingPlayer=initialized.snapshot.val().players &&
+        initialized.snapshot.val().players[telegramId];
+      if(!existingPlayer) {
+        const payment=await chargePlayBingoStake(db,telegramId,gameId);
+        paymentId=payment.paymentId;
+        charged=true;
+      }
+
+      let rejectionReason=null;
+      const result=await roomRef.transaction(current=>{
+        rejectionReason=null;
+        if(!current || current.gameId!==gameId) {
+          rejectionReason="The game changed. Please select your cartela again."; return;
+        }
+        if(current.status==="completed") { rejectionReason="The current game has finished."; return; }
+        const room=current;
         if(room.status!=="waiting" && room.status!=="countdown") {
           rejectionReason="The game has already started. Please join the next game."; return;
         }
@@ -246,8 +324,19 @@ function createRoutes(dependencies) {
       });
       if(!result.committed) throw new Error(rejectionReason || "Could not join the shared room.");
       scheduleEngineTick();
-      return res.json({success:true,room:makePublicRoom(result.snapshot.val(),telegramId)});
+      const playerSnapshot=await db.ref("players/"+telegramId).once("value");
+      const playerAccount=playerSnapshot.val() || {};
+      return res.json({
+        success:true,room:makePublicRoom(result.snapshot.val(),telegramId),
+        stake: existingPlayer ? 0 : PLAY_BINGO_STAKE,
+        balance: Number(playerAccount.balance || 0),
+        bonusBalance: Number(playerAccount.bonusBalance || 0)
+      });
     } catch(error) {
+      if(charged) {
+        try { await refundPlayBingoStake(db,String(req.telegramUser.id),paymentId); }
+        catch(refundError) { console.error("Play Bingo stake refund failed:",refundError); }
+      }
       console.error("Play Bingo shared-room join failed:",error);
       return res.status(400).json({success:false,error:error.message || "Unable to join Play Bingo."});
     }
