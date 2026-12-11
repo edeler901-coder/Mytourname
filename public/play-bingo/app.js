@@ -165,7 +165,6 @@
         const parsed = JSON.parse(saved);
         if (isValidCatalog(parsed, 1, 100)) {
           boards = parsed;
-          renderAdditionalBoardChoices();
           return;
         }
         localStorage.removeItem(CACHE_KEY);
@@ -189,7 +188,6 @@
     }
 
     if (previewedBoard) chooseBoard(previewedBoard);
-    renderAdditionalBoardChoices();
   }
 
   async function loadAdditionalCatalog() {
