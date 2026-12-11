@@ -1,3 +1,4 @@
+const crypto = require("crypto");
 const { MATCH_PATH, HOUSE_PER_CARTELA, PRIZE_PER_CARTELA, creditHouse } = require("../routes/playBingoRoutes");
 
 async function debitPlayer(db, matchId, playerId, player) {
@@ -33,7 +34,36 @@ async function refundPlayer(db, matchId, playerId) {
   });
 }
 
-async function startPendingMatch(db) {
+const WORKER_LOCK_PATH = "playBingo/workerLock";
+const WORKER_LOCK_MS = 120000;
+
+async function acquireWorkerLock(db, owner) {
+  const lockRef = db.ref(WORKER_LOCK_PATH);
+  const now = Date.now();
+  const result = await lockRef.transaction(current => {
+    if (current && Number(current.expiresAt || 0) > now && current.owner !== owner) return;
+    return { owner, expiresAt: now + WORKER_LOCK_MS };
+  });
+  return result.committed && result.snapshot.val() && result.snapshot.val().owner === owner;
+}
+
+async function releaseWorkerLock(db, owner) {
+  await db.ref(WORKER_LOCK_PATH).transaction(current => {
+    if (!current || current.owner !== owner) return;
+    return null;
+  });
+}
+
+async function startPendingMatch(db, owner = "play-bingo-" + crypto.randomBytes(16).toString("hex")) {
+  if (!(await acquireWorkerLock(db, owner))) return;
+  try {
+    await processPendingMatch(db);
+  } finally {
+    await releaseWorkerLock(db, owner);
+  }
+}
+
+async function processPendingMatch(db) {
   const ref = db.ref(MATCH_PATH);
   const snapshot = await ref.once("value");
   const match = snapshot.val();
