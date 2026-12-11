@@ -93,7 +93,6 @@ function createRoutes({ db, requireTelegramAuth, getPlayerDisplayName }) {
           rejection = "One of those cartelas is already in use in this match.";
           return;
         }
-        const players = Object.keys(match.players || {}).length;
         match.players = match.players || {};
         match.usedBoards = match.usedBoards || {};
         match.players[playerId] = { telegramId: playerId, displayName: name, boardNumbers: numbers, boards, stake: cost, wallet, joinedAt: now, debited: false };
@@ -154,10 +153,7 @@ function createRoutes({ db, requireTelegramAuth, getPlayerDisplayName }) {
         const total = (player.boardNumbers || []).length + numbers.length;
         const stake = total * TOTAL_PER_CARTELA;
         const wallet = player.wallet;
-        const existingDebit = req.playerAccount && req.playerAccount.playBingoDebits;
-        if (!["balance", "bonusBalance"].includes(wallet) || !existingDebit) {
-          // The authoritative balance check happens in chargePlayer after the cartelas are reserved.
-        }
+        if (!["balance", "bonusBalance"].includes(wallet)) { rejection = "The original wallet is unavailable for this match."; return; }
         player.wallet = wallet;
         player.stake = stake;
         player.boardNumbers = [...player.boardNumbers, ...numbers];
