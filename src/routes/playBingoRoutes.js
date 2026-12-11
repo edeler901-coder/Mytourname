@@ -57,6 +57,20 @@ function makePublicRoom(room, viewerId) {
       claimedAt: room.winner.claimedAt,
       isYou: String(room.winner.telegramId) === String(viewerId)
     } : null,
+    winners: Array.isArray(room.winners) ? room.winners.map(winner => ({
+      displayName: winner.displayName,
+      boardNumber: winner.boardNumber,
+      card: winner.card,
+      claimedAt: winner.claimedAt,
+      isYou: String(winner.telegramId) === String(viewerId)
+    })) : (room.winner ? [{
+      displayName: room.winner.displayName,
+      boardNumber: room.winner.boardNumber,
+      card: room.winner.card,
+      claimedAt: room.winner.claimedAt,
+      isYou: String(room.winner.telegramId) === String(viewerId)
+    }] : []),
+    claimWindowEndsAt: Number(room.claimWindowEndsAt || 0),
     isHost: false,
     ownBoardNumber: viewer ? viewer.boardNumber : null,
     ownCard: viewer ? viewer.card : null
@@ -197,12 +211,9 @@ function createRoutes(dependencies) {
       let rejectionReason = null;
       const result = await roomRef.transaction(current => {
         rejectionReason = null;
-        if (!current || current.status !== "in_progress") {
-          rejectionReason = "This game is no longer active.";
-          return;
-        }
-        if (current.winner) {
-          rejectionReason = "A winner has already been confirmed.";
+        if (!current || (current.status !== "in_progress" &&
+          !(current.status === "completed" && Date.now() <= Number(current.claimWindowEndsAt || 0)))) {
+          rejectionReason = "This game is no longer accepting Bingo claims.";
           return;
         }
         const player = current.players && current.players[telegramId];
@@ -210,14 +221,25 @@ function createRoutes(dependencies) {
           rejectionReason = "Your winning line could not be verified.";
           return;
         }
-        current.winner = {
+        const winners = Array.isArray(current.winners) ? current.winners : (current.winner ? [current.winner] : []);
+        if (winners.some(winner => String(winner.telegramId) === telegramId)) {
+          rejectionReason = "Your Bingo claim has already been received.";
+          return;
+        }
+        const claimedAt = Date.now();
+        winners.push({
           telegramId,
           displayName: player.displayName,
           boardNumber: player.boardNumber,
           card: player.card,
-          claimedAt: Date.now()
-        };
-        current.status = "completed";
+          claimedAt
+        });
+        current.winners = winners;
+        if (!current.winner) current.winner = winners[0];
+        if (current.status !== "completed") {
+          current.status = "completed";
+          current.claimWindowEndsAt = claimedAt + 1500;
+        }
         return current;
       });
       if (!result.committed) throw new Error(rejectionReason || "Bingo claim could not be verified.");
