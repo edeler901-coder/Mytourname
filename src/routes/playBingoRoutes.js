@@ -97,6 +97,28 @@ function createRoutes(dependencies) {
     const result = await roomRef.transaction(current => {
       if (!current) return;
       const now = Date.now();
+      if (current.status === "completed") {
+        const resetAt = Number(current.resultDisplayUntil || 0);
+        if (resetAt && now >= resetAt) {
+          current.lastResult = {
+            winners: Array.isArray(current.winners) ? current.winners : (current.winner ? [current.winner] : []),
+            noWinner: !(Array.isArray(current.winners) && current.winners.length) && !current.winner,
+            completedAt: now
+          };
+          current.status = "waiting";
+          current.players = {};
+          current.drawnNumbers = [];
+          current.lastCalledNumber = null;
+          current.lastCalledAt = 0;
+          current.startedAt = 0;
+          current.countdownEndsAt = 0;
+          current.winner = null;
+          current.winners = [];
+          current.claimWindowEndsAt = 0;
+          current.resultDisplayUntil = 0;
+        }
+        return current;
+      }
       if (current.status === "countdown") {
         const end = Number(current.countdownEndsAt || 0);
         if (end && now >= end) {
@@ -111,12 +133,21 @@ function createRoutes(dependencies) {
       if (!anchor || now - anchor < 5000) return;
       const drawn = Array.isArray(current.drawnNumbers) ? current.drawnNumbers : [];
       const remaining = Array.from({length:75}, (_,i)=>i+1).filter(n=>!drawn.includes(n));
-      if (!remaining.length) { current.status="completed"; return current; }
+      if (!remaining.length) {
+        current.status = "completed";
+        current.claimWindowEndsAt = now;
+        current.resultDisplayUntil = now + 5000;
+        return current;
+      }
       const number=remaining[Math.floor(Math.random()*remaining.length)];
       current.drawnNumbers=drawn.concat(number);
       current.lastCalledNumber=number;
       current.lastCalledAt=now;
-      if(current.drawnNumbers.length===75) current.status="completed";
+      if (current.drawnNumbers.length === 75) {
+        current.status = "completed";
+        current.claimWindowEndsAt = now;
+        current.resultDisplayUntil = now + 5000;
+      }
       return current;
     });
     if(result.committed) return result.snapshot.val();
@@ -196,10 +227,10 @@ function createRoutes(dependencies) {
       const code = normalizeCode(req.params.code);
       let room = await readRoom(code);
       const telegramId = String(req.telegramUser.id);
-      if (!room.players || !room.players[telegramId]) {
+      room = await advanceRoomIfDue("shared", room);
+      if (room.status !== "waiting" && (!room.players || !room.players[telegramId])) {
         return res.status(403).json({ success: false, error: "You are not a member of this room." });
       }
-      room = await advanceRoomIfDue("shared", room);
       return res.json({ success: true, room: makePublicRoom(room, telegramId) });
     } catch (error) {
       return res.status(404).json({ success: false, error: error.message || "Unable to load this room." });
@@ -252,6 +283,7 @@ function createRoutes(dependencies) {
         if (current.status !== "completed") {
           current.status = "completed";
           current.claimWindowEndsAt = claimedAt + 1500;
+          current.resultDisplayUntil = claimedAt + 5000;
         }
         return current;
       });
