@@ -227,11 +227,6 @@
         return;
       }
       renderGame(currentRoom);
-      if (currentRoom.status === "completed" &&
-          Date.now() > Number(currentRoom.resultDisplayUntil || 0) + 500) {
-        // Keep polling once more so the server can reset the shared room.
-      }
-
     } catch (error) {
       document.getElementById("lobbyMessage").textContent = error.message;
       document.getElementById("gameRoomStatus").textContent = "RECONNECTING";
