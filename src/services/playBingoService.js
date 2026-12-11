@@ -173,11 +173,44 @@ async function recordHouseSettlement(db, match) {
 
 function startPlayBingoWorker(db) {
   let busy = false;
+  let countdownTimer = null;
+  let scheduledMatchId = null;
+  let scheduledEndAt = null;
+
+  async function scheduleCountdownStart() {
+    const match = (await db.ref(MATCH_PATH).once("value")).val();
+    if (!match || match.status !== "countdown" || !Number(match.countdownEndsAt)) {
+      if (countdownTimer) clearTimeout(countdownTimer);
+      countdownTimer = null;
+      scheduledMatchId = null;
+      scheduledEndAt = null;
+      return;
+    }
+
+    const matchId = match.matchId;
+    const endAt = Number(match.countdownEndsAt);
+    if (countdownTimer && scheduledMatchId === matchId && scheduledEndAt === endAt) return;
+
+    if (countdownTimer) clearTimeout(countdownTimer);
+    scheduledMatchId = matchId;
+    scheduledEndAt = endAt;
+    countdownTimer = setTimeout(async () => {
+      countdownTimer = null;
+      scheduledMatchId = null;
+      scheduledEndAt = null;
+      try {
+        await startPendingMatch(db);
+      } catch (error) {
+        console.error("Play Bingo countdown start failed:", error);
+      }
+    }, Math.max(0, endAt - Date.now()));
+  }
+
   setInterval(async () => {
     if (busy) return;
     busy = true;
     try {
-      await startPendingMatch(db);
+      await scheduleCountdownStart();
       await drawNextNumber(db);
     } catch (error) {
       console.error("Play Bingo worker error:", error);
@@ -185,7 +218,8 @@ function startPlayBingoWorker(db) {
       busy = false;
     }
   }, 1000);
-  console.log("Play Bingo worker started.");
+
+  console.log("Play Bingo worker started with scheduled countdown start.");
 }
 
 module.exports = { startPlayBingoWorker, startPendingMatch, drawNextNumber, debitPlayer, creditHouse };
