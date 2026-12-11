@@ -43,6 +43,9 @@
   }
   let boards = null;
   let additionalBoards = null;
+  let joinedMatchId = null;
+  let stateTimer = null;
+  const markedNumbers = {};
 
   if (telegram) {
     telegram.ready();
@@ -248,44 +251,147 @@
     renderAdditionalBoardChoices();
   }
 
-  confirmButton.addEventListener("click", () => {
-    if (!previewedBoard || !boards || !boards[String(previewedBoard)]) return;
+  async function api(path, method = "GET", body) {
+    if (!telegram || !telegram.initData) throw new Error("Open Play Bingo inside Telegram.");
+    const response = await fetch(path, {
+      method,
+      headers: { "X-Telegram-Init-Data": telegram.initData, ...(body ? { "Content-Type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+      cache: "no-store"
+    });
+    const data = await response.json();
+    if (!response.ok || data.success === false) throw new Error(data.error || "Play Bingo request failed.");
+    return data;
+  }
 
-    const board = boards[String(previewedBoard)];
-    const calledFragment = document.createDocumentFragment();
-    for (let number = 1; number <= 75; number += 1) {
-      const cell = document.createElement("span");
-      cell.className = "called-number";
-      cell.textContent = String(number);
-      calledFragment.appendChild(cell);
-    }
-    calledNumbersBoard.replaceChildren(calledFragment);
-
-    const cardFragment = document.createDocumentFragment();
-    board.rows.forEach((row, rowIndex) => {
-      row.forEach((value, columnIndex) => {
-        const cell = document.createElement("button");
-        const free = rowIndex === 2 && columnIndex === 2;
-        cell.type = "button";
-        cell.className = "player-cell" + (free ? " free" : "");
-        cell.textContent = free ? "★" : String(value);
-        if (!free) cell.addEventListener("click", () => cell.classList.toggle("marked"));
-        cardFragment.appendChild(cell);
+  function getMarkedNumbers() {
+    const marked = {};
+    playerCardsContainer.querySelectorAll(".player-card-area").forEach(area => {
+      const number = area.dataset.boardNumber;
+      area.querySelectorAll(".player-cell.marked").forEach(cell => {
+        const cells = Array.from(area.querySelectorAll(".player-cell"));
+        const index = cells.indexOf(cell);
+        const row = Math.floor(index / 5), column = index % 5;
+        marked[number + ":" + row + ":" + column] = true;
       });
     });
-    playerCardGrid.replaceChildren(cardFragment);
-    const firstCardArea = playerCardGrid.closest(".player-card-area");
-    firstCardArea.appendChild(createCartelaBingoButton(previewedBoard));
-    playerBoardNumber.textContent = String(previewedBoard);
-    playerCardGrid.closest(".player-card-area").dataset.boardNumber = String(previewedBoard);
-    selectedBoards.add(Number(previewedBoard));
-    updateCartelaScrollMode();
-    boardPicker.hidden = true;
-    gameRoom.hidden = false;
-    window.scrollTo(0, 0);
+    return marked;
+  }
+
+  function buildPlayerCard(area, board, number) {
+    area.dataset.boardNumber = String(number);
+    const grid = area.querySelector(".player-card-grid") || area.querySelector("#playerCardGrid");
+    const fragment = document.createDocumentFragment();
+    board.rows.forEach((row, rowIndex) => row.forEach((value, columnIndex) => {
+      const free = rowIndex === 2 && columnIndex === 2;
+      const cell = document.createElement("button");
+      cell.type = "button";
+      cell.className = "player-cell" + (free ? " free" : "");
+      cell.textContent = free ? "★" : String(value);
+      if (!free) cell.addEventListener("click", () => cell.classList.toggle("marked"));
+      fragment.appendChild(cell);
+    }));
+    grid.replaceChildren(fragment);
+    const bingoButton = createCartelaBingoButton(number);
+    bingoButton.addEventListener("click", async () => {
+      try {
+        bingoButton.disabled = true;
+        const result = await api("/api/play-bingo/claim", "POST", { markedNumbers: getMarkedNumbers() });
+        alert("BINGO! You won " + Number(result.prize || 0) + " Br.");
+      } catch (error) {
+        alert(error.message);
+      } finally {
+        bingoButton.disabled = false;
+      }
+    });
+    area.appendChild(bingoButton);
+  }
+
+  function renderMatch(match) {
+    if (!match) return;
+    const info = gameRoom.querySelector(".game-info-bar");
+    const fields = info.querySelectorAll("div strong");
+    if (fields[0]) fields[0].textContent = match.matchId || "—";
+    if (fields[1]) fields[1].textContent = String(Object.keys(match.players || {}).length);
+    if (fields[2]) {
+      const remaining = match.status === "countdown" ? Math.max(0, Math.ceil((Number(match.countdownEndsAt) - Date.now()) / 1000)) : 0;
+      fields[2].textContent = match.status === "countdown" ? remaining + "s" : match.status === "inprogress" ? "LIVE" : match.status.toUpperCase();
+    }
+    if (fields[3]) fields[3].textContent = String(match.currentCall || "—");
+    const called = new Set(match.calledNumbers || []);
+    calledNumbersBoard.querySelectorAll(".called-number").forEach(cell => {
+      const number = Number(cell.textContent);
+      cell.classList.toggle("called", called.has(number));
+    });
+    const currentCall = gameRoom.querySelector(".current-call-panel strong");
+    if (currentCall) currentCall.textContent = match.currentCall || "—";
+    const recent = gameRoom.querySelector(".recent-calls");
+    if (recent) recent.textContent = (match.calledNumbers || []).slice(-5).reverse().join("  •  ");
+    const bingo = document.getElementById("bingoBtn");
+    if (bingo) {
+      bingo.disabled = match.status !== "inprogress";
+      bingo.onclick = async () => {
+        try {
+          bingo.disabled = true;
+          const result = await api("/api/play-bingo/claim", "POST", { markedNumbers: getMarkedNumbers() });
+          alert("BINGO! You won " + Number(result.prize || 0) + " Br.");
+        } catch (error) { alert(error.message); bingo.disabled = false; }
+      };
+    }
+    if (match.status === "completed") {
+      const winner = match.winner ? match.winner.displayName : "No winner";
+      const status = document.getElementById("bingoBtn");
+      if (status) status.textContent = winner + " won " + Number(match.winningPrize || 0) + " Br";
+      loadBalances();
+      if (stateTimer) clearInterval(stateTimer);
+    }
+  }
+
+  async function refreshMatchState() {
+    try {
+      const data = await api("/api/play-bingo/state");
+      if (!data.joined || !data.match) return;
+      renderMatch(data.match);
+    } catch (error) { console.error("Play Bingo state refresh failed:", error); }
+  }
+
+  confirmButton.addEventListener("click", async () => {
+    if (!previewedBoard || !boards || !boards[String(previewedBoard)]) return;
+    confirmButton.disabled = true;
+    try {
+      selectedBoards.add(Number(previewedBoard));
+      const data = await api("/api/play-bingo/join", "POST", { boardNumbers: Array.from(selectedBoards) });
+      const match = data.match;
+      joinedMatchId = match.matchId;
+      const board = boards[String(previewedBoard)];
+      const firstCardArea = playerCardGrid.closest(".player-card-area");
+      buildPlayerCard(firstCardArea, board, previewedBoard);
+      playerBoardNumber.textContent = String(previewedBoard);
+      updateCartelaScrollMode();
+      const calledFragment = document.createDocumentFragment();
+      for (let number = 1; number <= 75; number += 1) {
+        const cell = document.createElement("span");
+        cell.className = "called-number";
+        cell.textContent = String(number);
+        calledFragment.appendChild(cell);
+      }
+      calledNumbersBoard.replaceChildren(calledFragment);
+      boardPicker.hidden = true;
+      gameRoom.hidden = false;
+      window.scrollTo(0, 0);
+      renderMatch(match);
+      if (stateTimer) clearInterval(stateTimer);
+      stateTimer = setInterval(refreshMatchState, 1500);
+      await loadBalances();
+    } catch (error) {
+      selectedBoards.delete(Number(previewedBoard));
+      alert(error.message);
+      confirmButton.disabled = false;
+    }
   });
 
   addBoardButton.addEventListener("click", () => {
+    if (joinedMatchId) { alert("Cartelas are locked after joining this match. Add them before joining."); return; }
     gameRoomMain.hidden = true;
     additionalBoardPicker.hidden = false;
     additionalBoardPicker.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -363,6 +469,8 @@
   });
 
   refreshButton.addEventListener("click", () => window.location.reload());
+  const refreshGameButton = document.getElementById("refreshGameBtn");
+  if (refreshGameButton) refreshGameButton.addEventListener("click", refreshMatchState);
 
   loadBalances();
 
