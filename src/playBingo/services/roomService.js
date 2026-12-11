@@ -43,4 +43,20 @@ function makePublicRoom(room, viewerId) {
   };
 }
 
-module.exports = { makePublicRoom };
+
+function createRoomReader(db, playBingoEngine, normalizeCode) {
+  async function readRoom(code) {
+    if (normalizeCode(code) !== "SHARED") {
+      throw new Error("Play Bingo uses one shared room.");
+    }
+    await playBingoEngine.advanceRoomIfDue("SHARED");
+    const snapshot = await db.ref("playBingoRooms/shared").once("value");
+    const room = snapshot.val();
+    if (!room) throw new Error("The shared room is waiting for players.");
+    return room;
+  }
+
+  return { readRoom };
+}
+
+module.exports = { makePublicRoom, createRoomReader };
