@@ -365,6 +365,7 @@
   document.getElementById("joinButton").addEventListener("click", joinSharedRoom);
   document.getElementById("changeCartelaBtn").addEventListener("click", () => {
     if (!currentRoom || (currentRoom.status !== "waiting" && currentRoom.status !== "countdown")) return;
+    stopRoomTimers();
     selectedBoard = currentRoom.ownBoardNumber;
     selectedLabel.textContent = selectedBoard ? "#" + selectedBoard : "—";
     document.getElementById("joinButton").textContent = "SAVE CARTELA";
