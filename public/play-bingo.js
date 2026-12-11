@@ -6,8 +6,6 @@
   const selectedLabel = document.getElementById("selectedBoardNumber");
   const previewLabel = document.getElementById("previewBoardLabel");
   const message = document.getElementById("selectionMessage");
-  const roomActions = document.getElementById("roomActions");
-  const roomActionMessage = document.getElementById("roomActionMessage");
   const cache = new Map();
   let selectedBoard = null;
   let currentRoomCode = "SHARED";
@@ -57,8 +55,6 @@
     selectedBoard = number;
     selectedLabel.textContent = "#" + number;
     message.textContent = "Loading board #" + number + " preview…";
-    roomActions.hidden = true;
-    document.getElementById("roomActionMessage").textContent = "Create a room or enter a friend's room code.";
     choices.querySelectorAll("button").forEach(item => {
       const active = Number(item.dataset.board) === number;
       item.classList.toggle("selected", active);
@@ -113,7 +109,7 @@
 
   function startRoomPolling() {
     if (pollTimer) clearInterval(pollTimer);
-    pollTimer = setInterval(refreshRoom, 2000);
+    pollTimer = setInterval(refreshRoom, 1000);
   }
 
   function renderLobby(room) {
