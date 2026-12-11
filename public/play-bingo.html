@@ -16,8 +16,7 @@
         <section class="selection-stats" aria-label="Board selection status">
           <div><span>BOARDS</span><strong>100</strong></div>
           <div><span>SELECTED</span><strong id="selectedBoardNumber">—</strong></div>
-          <div><span>AVAILABLE</span><strong id="availableBoardCount">100</strong></div>
-          <div><span>ROOM</span><strong>SHARED</strong></div>
+          <div><span>AVAILABLE</span><strong>100</strong></div>
         </section>
         <div id="boardChoices" class="board-choices" aria-label="Boards 1 to 100"></div>
         <div class="selection-bottom">
@@ -27,75 +26,6 @@
           <div class="selection-actions">
             <div class="preview-heading"><strong>Board preview</strong><span id="previewBoardLabel">No board selected</span></div>
             <div id="selectionMessage" role="status">Choose any board from 1 to 100.</div>
-            <p class="play-bingo-stake">STAKE: 10 BR PER CARTELA</p>
-            <button id="joinButton" type="button" disabled>CONTINUE</button>
-          </div>
-        </div>
-        <p id="roomActionMessage" role="status" hidden></p>
-      </section>
-
-      <section id="roomLobby" class="room-lobby" hidden>
-        <div class="room-lobby-heading"><span>SHARED BINGO ROOM</span><strong id="lobbyRoomCode">OPEN</strong></div>
-        <section class="player-card-area room-lobby-card">
-          <div class="room-lobby-title">
-            <strong>PLAYERS IN ROOM</strong>
-            <span id="lobbyPlayerCount">1 PLAYER</span>
-          </div>
-          <div id="lobbyPlayers" class="room-player-list"></div>
-        </section>
-        <p id="lobbyMessage" class="room-lobby-message" role="status">Waiting for another player. The game starts automatically.</p>
-        <button id="backToBoardsButton" type="button" class="room-back-button">BACK</button>
-      </section>
-
-      <section id="gameRoom" class="game-room" hidden>
-        <div class="game-info-bar">
-          <div><span>ROOM</span><strong id="gameRoomCode">SHARED</strong></div>
-          <div><span>PLAYERS</span><strong id="gameRoomPlayers">1</strong></div>
-          <div><span>CALLS</span><strong id="gameRoomCalls">0 / 75</strong></div>
-          <div><span>STATUS</span><strong id="gameRoomStatus">WAITING</strong></div>
-        </div>
-        <div id="liveGameScreen">
-          <div class="live-game-layout">
-            <section class="called-board">
-              <div class="bingo-letters">
-                <span>B</span><span>I</span><span>N</span><span>G</span><span>O</span>
-              </div>
-              <div id="calledNumbersBoard" class="called-numbers-board"></div>
-            </section>
-            <section class="game-main">
-              <div class="countdown-box">
-                <strong>GAME</strong>
-                <b id="gameCountdownLabel">Waiting for host</b>
-              </div>
-              <div class="current-call-panel">
-                <span>Current Call</span>
-                <strong id="latestCall">—</strong>
-              </div>
-              <div class="recent-calls-panel">
-                <div id="recentCalls" class="recent-calls"></div>
-              </div>
-              <section class="player-card-area">
-                <div class="bingo-letters player-letters">
-                  <span>B</span><span>I</span><span>N</span><span>G</span><span>O</span>
-                </div>
-                <div id="playerCardGrid" class="player-card-grid"></div>
-                <p class="player-board-caption">Board number <strong id="playerBoardNumber">—</strong></p>
-              </section>
-            </section>
-          </div>
-          <p id="gameResult" class="play-bingo-result" role="status" hidden></p>
-          <section id="winnerPopup" class="winner-popup" role="dialog" aria-modal="true" aria-labelledby="winnerPopupTitle" hidden>
-            <div class="winner-popup-card">
-              <div class="winner-popup-trophy">🏆</div>
-              <h2 id="winnerPopupTitle">BINGO WINNER!</h2>
-              <div id="winnerPopupContent"></div>
-            </div>
-          </section>
-          <button id="bingoBtn" type="button" disabled>BINGO!</button>
-          <button id="changeCartelaBtn" type="button" hidden>CHANGE CARTELA</button>
-          <div class="game-controls">
-            <button id="refreshGameBtn" type="button">↻ Refresh</button>
-            <button id="leaveGameBtn" type="button">← Back</button>
           </div>
         </div>
       </section>
