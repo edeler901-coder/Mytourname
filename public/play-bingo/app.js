@@ -2,9 +2,6 @@
   const telegram = window.Telegram && window.Telegram.WebApp;
   const choices = document.getElementById("boardChoices");
   const preview = document.getElementById("boardPreview");
-  const selectedLabel = document.getElementById("selectedBoardNumber");
-  const previewLabel = document.getElementById("previewBoardLabel");
-  const message = document.getElementById("selectionMessage");
   const CACHE_KEY = "bingo-champions-permanent-cartelas-v1";
   let selectedBoard = null;
   let boards = null;
@@ -34,17 +31,14 @@
     });
 
     preview.replaceChildren(fragment);
-    previewLabel.textContent = "BOARD #" + number;
   }
 
   function chooseBoard(number) {
     if (!boards) {
-      message.textContent = "Loading the permanent cartelas...";
       return;
     }
 
     selectedBoard = number;
-    selectedLabel.textContent = "#" + number;
 
     choices.querySelectorAll("button").forEach(item => {
       const active = Number(item.dataset.board) === number;
@@ -57,14 +51,11 @@
       if (!board) throw new Error("Board " + number + " is unavailable.");
       if (selectedBoard !== number) return;
       renderPreview(board, number);
-      message.textContent = "Board #" + number + " selected.";
     } catch (error) {
-      message.textContent = error.message;
       preview.replaceChildren(Object.assign(document.createElement("p"), {
         className: "selection-preview-empty",
         textContent: "Board preview unavailable."
       }));
-      previewLabel.textContent = "BOARD #" + number;
     }
   }
 
@@ -100,7 +91,6 @@
         const parsed = JSON.parse(saved);
         if (isValidCatalog(parsed)) {
           boards = parsed;
-          message.textContent = "Permanent cartelas loaded from this device.";
           return;
         }
         localStorage.removeItem(CACHE_KEY);
@@ -109,7 +99,6 @@
       // Continue by loading the permanent catalog from the server.
     }
 
-    message.textContent = "Loading permanent cartelas...";
     const response = await fetch("/api/player/boards", { method: "GET" });
     const data = await response.json();
 
@@ -124,15 +113,16 @@
       // The in-memory catalog remains usable if device storage is unavailable.
     }
 
-    message.textContent = "Permanent tournament cartelas loaded.";
     if (selectedBoard) chooseBoard(selectedBoard);
   }
 
   loadCatalog().catch(error => {
-    message.textContent = error.message;
+    preview.replaceChildren(Object.assign(document.createElement("p"), {
+      className: "selection-preview-empty",
+      textContent: error.message
+    }));
   });
 
   if (!telegram || !telegram.initData) {
-    message.textContent = "Open Play Bingo from the Bingo Champions Telegram bot.";
   }
 })();
