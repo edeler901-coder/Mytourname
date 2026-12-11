@@ -26,3 +26,10 @@ body.play-bingo-body{margin:0;padding:0;background:radial-gradient(ellipse at to
 .preview-heading span{color:#aa9bbf;font-size:9px;text-align:right}
 #selectionMessage{min-height:64px;margin:0;padding:11px 12px;border-radius:13px;background:#ffffff0d;border:1px solid #ffffff16;color:#d8cdef;font-size:clamp(11px,3.1vw,14px);line-height:1.45;text-align:left}
 @media(max-width:390px){body.play-bingo-body{padding-left:3px;padding-right:3px}.play-bingo-theme.app{padding-left:8px;padding-right:8px}.play-bingo-picker .board-choices{gap:5px}.selection-bottom{gap:8px;margin-top:24px}.selection-board-preview{min-height:145px;gap:3px;padding:8px 5px}}
+
+.selection-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px}
+.selection-actions button{min-height:42px;border:1px solid #ffffff24;border-radius:12px;padding:8px 12px;background:#8b5cf6;color:#fff;font-size:13px;font-weight:900}
+.selection-actions button:disabled{opacity:.45;cursor:not-allowed}
+.selection-actions #refreshBoardButton{background:#ffffff0d;color:#eee5fa}
+.selection-actions #confirmBoardButton:not(:disabled){background:#f2c34b;color:#21152f}
+#selectionMessage{margin:8px 0 0;color:#b6a7d2;font-size:11px;line-height:1.4;text-align:center}
