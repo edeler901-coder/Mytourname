@@ -1,5 +1,4 @@
 const express = require("express");
-const { getBoard } = require("../domain/bingo/boardCatalog");
 
 function createRoutes(dependencies) {
   const {
@@ -150,12 +149,53 @@ router.get("/api/matches/my", requireTelegramAuth, async (req, res) => {
   }
 });
 
-// Return the permanent server-catalog board for an exact preview.
-router.get("/api/player/board/:boardNumber", requireTelegramAuth, async (req, res) => {
-  const boardNumber = Number(req.params.boardNumber);
-  const board = getBoard(boardNumber);
-  if (!board) return res.status(400).json({ success: false, error: "Board number must be between 1 and 100." });
-  return res.json({ success: true, board });
+// Serve the tournament's existing Firebase cartela catalog in one read.
+// Cartela contents are public and permanent; the Play Bingo page caches this response locally.
+router.get("/api/player/boards", async (req, res) => {
+  try {
+    const snapshot = await db.ref("gameConfig/boardCatalog").once("value");
+    const catalog = snapshot.val();
+
+    if (!catalog) {
+      return res.status(503).json({
+        success: false,
+        error: "The permanent cartela catalog is not ready."
+      });
+    }
+
+    const boards = {};
+    const letters = ["B", "I", "N", "G", "O"];
+
+    for (let number = 1; number <= 100; number += 1) {
+      const entry = catalog[String(number)];
+      const card = entry && entry.card;
+
+      if (!card || !letters.every(letter =>
+        Array.isArray(card[letter]) && card[letter].length === 5
+      )) {
+        return res.status(503).json({
+          success: false,
+          error: "The permanent cartela catalog is incomplete."
+        });
+      }
+
+      boards[String(number)] = {
+        boardNumber: number,
+        rows: Array.from({ length: 5 }, (_, row) =>
+          letters.map(letter => Number(card[letter][row]))
+        )
+      };
+    }
+
+    res.set("Cache-Control", "public, max-age=86400");
+    return res.json({ success: true, boards });
+  } catch (error) {
+    console.error("Permanent cartela catalog lookup failed:", error);
+    return res.status(503).json({
+      success: false,
+      error: "Unable to load the permanent cartela catalog."
+    });
+  }
 });
 // Load player's game room
 
