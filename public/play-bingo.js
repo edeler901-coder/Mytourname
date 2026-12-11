@@ -10,7 +10,7 @@
   const roomActionMessage = document.getElementById("roomActionMessage");
   const cache = new Map();
   let selectedBoard = null;
-  let currentRoomCode = null;
+  let currentRoomCode = "SHARED";
   let currentRoom = null;
   let pollTimer = null;
   let requestId = 0;
@@ -118,28 +118,23 @@
 
   function renderLobby(room) {
     showScreen("lobby");
-    document.getElementById("lobbyRoomCode").textContent = room.code;
-    document.getElementById("lobbyPlayerCount").textContent =
-      room.playerCount + (room.playerCount === 1 ? " PLAYER" : " PLAYERS");
-    const list = document.getElementById("lobbyPlayers");
+    document.getElementById("lobbyRoomCode").textContent="OPEN";
+    document.getElementById("lobbyPlayerCount").textContent=room.playerCount+(room.playerCount===1?" PLAYER":" PLAYERS");
+    const list=document.getElementById("lobbyPlayers");
     list.replaceChildren();
-    (room.players || []).forEach(player => {
-      const row = document.createElement("div");
-      row.className = "room-player-row";
-      const name = document.createElement("strong");
-      name.textContent = player.displayName || "Player";
-      const detail = document.createElement("span");
-      detail.textContent = (player.isHost ? "HOST · " : "") + "BOARD #" + player.boardNumber;
-      row.append(name, detail);
-      list.appendChild(row);
+    (room.players||[]).forEach(player=>{
+      const row=document.createElement("div"); row.className="room-player-row";
+      const name=document.createElement("strong"); name.textContent=player.displayName||"Player";
+      const detail=document.createElement("span"); detail.textContent="BOARD #"+player.boardNumber;
+      row.append(name,detail); list.appendChild(row);
     });
-
-    const start = document.getElementById("startRoomButton");
-    start.disabled = !room.isHost || room.playerCount < 2;
-    start.textContent = room.isHost ? "START GAME" : "WAITING FOR HOST";
-    document.getElementById("lobbyMessage").textContent = room.isHost
-      ? (room.playerCount < 2 ? "Share the room code. You need at least one more player to start." : "Everyone is ready. You can start the game.")
-      : "You are in the room. Waiting for the host to start the game.";
+    const message=document.getElementById("lobbyMessage");
+    if(room.status==="countdown") {
+      const seconds=Math.max(0,Math.ceil((Number(room.countdownEndsAt)-Date.now())/1000));
+      message.textContent="GAME STARTS IN "+seconds+" SECONDS";
+    } else {
+      message.textContent="Waiting for another player. The 30-second countdown starts when the second player joins.";
+    }
   }
 
   function letterFor(number) {
@@ -223,7 +218,7 @@
       });
       currentRoom = data.room;
       if (currentRoom.status === "completed") stopRoomTimers();
-      if (currentRoom.status === "waiting") {
+      if (currentRoom.status === "waiting" || currentRoom.status === "countdown") {
         renderLobby(currentRoom);
         return;
       }
@@ -237,7 +232,7 @@
 
   function renderGame(room) {
     showScreen("game");
-    document.getElementById("gameRoomCode").textContent = room.code;
+    document.getElementById("gameRoomCode").textContent = "SHARED";
     document.getElementById("gameRoomPlayers").textContent = room.playerCount;
     document.getElementById("gameRoomCalls").textContent = (room.drawnNumbers || []).length + " / 75";
     document.getElementById("gameRoomStatus").textContent = room.status === "completed" ? "FINISHED" : "LIVE";
@@ -265,77 +260,31 @@
     }
   }
 
-  async function createRoom() {
-    if (!selectedBoard) return;
-    const button = document.getElementById("createRoomButton");
-    button.disabled = true;
-    roomActionMessage.textContent = "Creating your room...";
+  async function joinSharedRoom() {
+    if(!selectedBoard) return;
+    const button=document.getElementById("joinButton");
+    button.disabled=true;
+    message.textContent="Joining the shared room...";
     try {
-      const data = await apiRequest("/api/play-bingo/rooms", {
-        method: "POST",
-        headers: authHeaders(true),
-        body: JSON.stringify({ boardNumber: selectedBoard })
+      const data=await apiRequest("/api/play-bingo/rooms/SHARED/join",{
+        method:"POST",headers:authHeaders(true),body:JSON.stringify({boardNumber:selectedBoard})
       });
       await enterRoom(data.room);
-    } catch (error) {
-      roomActionMessage.textContent = error.message;
-      button.disabled = false;
-    }
-  }
-
-  async function joinRoom() {
-    if (!selectedBoard) return;
-    const code = document.getElementById("roomCodeInput").value.trim().toUpperCase();
-    if (!/^[A-F0-9]{8}$/.test(code)) {
-      roomActionMessage.textContent = "Enter the 8-character room code.";
-      return;
-    }
-    const button = document.getElementById("joinRoomButton");
-    button.disabled = true;
-    roomActionMessage.textContent = "Joining room...";
-    try {
-      const data = await apiRequest("/api/play-bingo/rooms/" + encodeURIComponent(code) + "/join", {
-        method: "POST",
-        headers: authHeaders(true),
-        body: JSON.stringify({ boardNumber: selectedBoard })
-      });
-      await enterRoom(data.room);
-    } catch (error) {
-      roomActionMessage.textContent = error.message;
-      button.disabled = false;
+    } catch(error) {
+      message.textContent=error.message;
+      button.disabled=false;
     }
   }
 
   async function enterRoom(room) {
-    currentRoomCode = room.code;
-    try { localStorage.setItem("playBingoRoomCode", room.code); } catch {}
+    currentRoomCode = "SHARED";
+    try { localStorage.setItem("playBingoRoomCode", "SHARED"); } catch {}
     currentRoom = room;
     markedNumbers = new Set();
     startRoomPolling();
     if (room.status === "waiting") renderLobby(room);
     else renderGame(room);
     await refreshRoom();
-  }
-
-  async function startGame() {
-    if (!currentRoomCode || !currentRoom || !currentRoom.isHost) return;
-    const button = document.getElementById("startRoomButton");
-    button.disabled = true;
-    button.textContent = "STARTING...";
-    try {
-      const data = await apiRequest("/api/play-bingo/rooms/" + encodeURIComponent(currentRoomCode) + "/start", {
-        method: "POST",
-        headers: authHeaders(true),
-        body: JSON.stringify({})
-      });
-      currentRoom = data.room;
-      renderGame(currentRoom);
-      startRoomPolling();
-    } catch (error) {
-      document.getElementById("lobbyMessage").textContent = error.message;
-      button.disabled = false;
-      button.textContent = "START GAME";
-    }
   }
 
   async function claimBingo() {
@@ -366,11 +315,7 @@
     currentRoom = null;
     markedNumbers = new Set();
     showScreen("picker");
-    document.getElementById("createRoomButton").disabled = false;
-    document.getElementById("joinRoomButton").disabled = false;
-    document.getElementById("startRoomButton").disabled = true;
-    document.getElementById("startRoomButton").textContent = "START GAME";
-    roomActions.hidden = true;
+    document.getElementById("joinButton").disabled = false;
   }
 
   for (let number = 1; number <= 100; number += 1) {
@@ -385,26 +330,7 @@
     choices.appendChild(button);
   }
 
-  document.getElementById("joinButton").addEventListener("click", () => {
-    if (!selectedBoard) return;
-    roomActions.hidden = false;
-    roomActionMessage.textContent = "Create a room or enter a friend's room code.";
-  });
-  document.getElementById("createRoomButton").addEventListener("click", createRoom);
-  document.getElementById("joinRoomButton").addEventListener("click", joinRoom);
-  document.getElementById("roomCodeInput").addEventListener("input", event => {
-    event.target.value = event.target.value.toUpperCase().replace(/[^A-F0-9]/g, "").slice(0, 8);
-  });
-  document.getElementById("copyRoomCodeButton").addEventListener("click", async () => {
-    if (!currentRoomCode) return;
-    try {
-      await navigator.clipboard.writeText(currentRoomCode);
-      document.getElementById("copyRoomCodeButton").textContent = "COPIED ✓";
-    } catch {
-      document.getElementById("lobbyMessage").textContent = "Room code: " + currentRoomCode;
-    }
-  });
-  document.getElementById("startRoomButton").addEventListener("click", startGame);
+  document.getElementById("joinButton").addEventListener("click", joinSharedRoom);
   document.getElementById("backToBoardsButton").addEventListener("click", backToBoards);
   document.getElementById("refreshGameBtn").addEventListener("click", refreshRoom);
   document.getElementById("leaveGameBtn").addEventListener("click", backToBoards);
@@ -415,7 +341,7 @@
     if (!telegram || !telegram.initData) return;
     let savedCode = "";
     try { savedCode = localStorage.getItem("playBingoRoomCode") || ""; } catch {}
-    if (!/^[A-F0-9]{8}$/.test(savedCode)) return;
+    if (savedCode !== "SHARED") return;
     currentRoomCode = savedCode;
     await refreshRoom();
     if (currentRoomCode && !pollTimer) startRoomPolling();
