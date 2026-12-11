@@ -266,7 +266,7 @@ body.play-bingo-body{margin:0;padding:0;background:radial-gradient(ellipse at to
   border-radius:6px;
   background:#484953;
   color:#fff;
-  font-family:'Roboto Condensed',Arial,sans-serif;
+  font-family:Georgia,serif;
   font-size:clamp(17px,5vw,27px);
   font-weight:700;
   cursor:pointer;
@@ -275,7 +275,7 @@ body.play-bingo-body{margin:0;padding:0;background:radial-gradient(ellipse at to
 .app.game-active .player-cell.marked { background:#20b26b; color:#fff; }
 .spectator-bingo-cell.is-called { background:#20b26b; color:#fff; }
 .spectator-bingo-cell.is-player-marked { outline:2px solid #ffffff; outline-offset:-3px; }
-.app.game-active .player-cell.free { background:#20bf69; color:#fff; font-family:'Roboto Condensed',Arial,sans-serif; font-size:clamp(17px,5vw,28px); font-weight:700; }
+.app.game-active .player-cell.free { background:#20bf69; color:#fff; font-family:Georgia,serif; font-size:clamp(17px,5vw,28px); font-weight:700; }
 .app.game-active .player-board-caption {
   margin:11px 0 0;
   color:#e5e2ed;
