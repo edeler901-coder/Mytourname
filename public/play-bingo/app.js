@@ -2,10 +2,14 @@
   const telegram = window.Telegram && window.Telegram.WebApp;
   const choices = document.getElementById("boardChoices");
   const preview = document.getElementById("boardPreview");
+  const confirmButton = document.getElementById("confirmBoardButton");
+  const refreshButton = document.getElementById("refreshBoardButton");
+  const selectionMessage = document.getElementById("selectionMessage");
   const walletDisplay = document.getElementById("playWalletBalance");
   const bonusDisplay = document.getElementById("playBonusBalance");
   const CACHE_KEY = "bingo-champions-permanent-cartelas-v1";
-  let selectedBoard = null;
+  let previewedBoard = null;
+  let confirmedBoard = null;
   let boards = null;
 
   if (telegram) {
@@ -65,18 +69,20 @@
       return;
     }
 
-    selectedBoard = number;
+    previewedBoard = number;
 
     choices.querySelectorAll("button").forEach(item => {
       const active = Number(item.dataset.board) === number;
       item.classList.toggle("selected", active);
       item.setAttribute("aria-pressed", active ? "true" : "false");
     });
+    confirmButton.disabled = false;
+    selectionMessage.textContent = "Previewing cartela " + number + ". Press Select to confirm it.";
 
     try {
       const board = boards[String(number)];
       if (!board) throw new Error("Board " + number + " is unavailable.");
-      if (selectedBoard !== number) return;
+      if (previewedBoard !== number) return;
       renderPreview(board, number);
     } catch (error) {
       preview.replaceChildren(Object.assign(document.createElement("p"), {
@@ -140,8 +146,17 @@
       // The in-memory catalog remains usable if device storage is unavailable.
     }
 
-    if (selectedBoard) chooseBoard(selectedBoard);
+    if (previewedBoard) chooseBoard(previewedBoard);
   }
+
+  confirmButton.addEventListener("click", () => {
+    if (!previewedBoard || !boards || !boards[String(previewedBoard)]) return;
+    confirmedBoard = previewedBoard;
+    selectionMessage.textContent = "Cartela " + confirmedBoard + " selected.";
+    confirmButton.textContent = "Selected";
+  });
+
+  refreshButton.addEventListener("click", () => window.location.reload());
 
   loadBalances();
 
@@ -150,6 +165,8 @@
       className: "selection-preview-empty",
       textContent: error.message
     }));
+    confirmButton.disabled = true;
+    selectionMessage.textContent = "Cartelas could not be loaded.";
   });
 
   if (!telegram || !telegram.initData) {
