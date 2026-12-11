@@ -1,4 +1,5 @@
 const express = require("express");
+const { ensurePlayBingoCatalog, formatBoards } = require("../services/playBingoBoardCatalog");
 
 function createRoutes(dependencies) {
   const {
@@ -149,54 +150,47 @@ router.get("/api/matches/my", requireTelegramAuth, async (req, res) => {
   }
 });
 
-// Serve the tournament's existing Firebase cartela catalog in one read.
-// Cartela contents are public and permanent; the Play Bingo page caches this response locally.
+// Play Bingo uses its own catalog so the tournament's 1–100 board system stays unchanged.
 router.get("/api/player/boards", async (req, res) => {
   try {
     const snapshot = await db.ref("gameConfig/boardCatalog").once("value");
     const catalog = snapshot.val();
-
     if (!catalog) {
-      return res.status(503).json({
-        success: false,
-        error: "The permanent cartela catalog is not ready."
-      });
+      return res.status(503).json({ success: false, error: "The original cartela catalog is not ready." });
     }
-
     const boards = {};
     const letters = ["B", "I", "N", "G", "O"];
-
     for (let number = 1; number <= 100; number += 1) {
       const entry = catalog[String(number)];
       const card = entry && entry.card;
-
-      if (!card || !letters.every(letter =>
-        Array.isArray(card[letter]) && card[letter].length === 5
-      )) {
-        return res.status(503).json({
-          success: false,
-          error: "The permanent cartela catalog is incomplete."
-        });
+      if (!card || !letters.every(letter => Array.isArray(card[letter]) && card[letter].length === 5)) {
+        return res.status(503).json({ success: false, error: "The original 1–100 cartela catalog is incomplete." });
       }
-
       boards[String(number)] = {
         boardNumber: number,
-        rows: Array.from({ length: 5 }, (_, row) =>
-          letters.map(letter => Number(card[letter][row]))
-        )
+        rows: Array.from({ length: 5 }, (_, row) => letters.map(letter => Number(card[letter][row])))
       };
     }
-
     res.set("Cache-Control", "public, max-age=86400");
     return res.json({ success: true, boards });
   } catch (error) {
-    console.error("Permanent cartela catalog lookup failed:", error);
-    return res.status(503).json({
-      success: false,
-      error: "Unable to load the permanent cartela catalog."
-    });
+    console.error("Play Bingo 1–100 catalog lookup failed:", error);
+    return res.status(503).json({ success: false, error: "Unable to load cartelas 1–100." });
   }
 });
+
+router.get("/api/player/boards/additional", async (req, res) => {
+  try {
+    const catalog = await ensurePlayBingoCatalog(db);
+    const boards = formatBoards(catalog, 101, 200);
+    res.set("Cache-Control", "public, max-age=86400");
+    return res.json({ success: true, boards });
+  } catch (error) {
+    console.error("Play Bingo additional cartela lookup failed:", error);
+    return res.status(503).json({ success: false, error: "Unable to load cartelas 101–200." });
+  }
+});
+
 // Load player's game room
 
 router.get("/api/player/match", requireTelegramAuth, async (req, res) => {
