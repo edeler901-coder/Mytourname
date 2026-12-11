@@ -1,0 +1,184 @@
+const crypto = require("crypto");
+const { getBoard } = require("../../domain/bingo/boardCatalog");
+const { makePublicRoom } = require("../services/roomService");
+const { PLAY_BINGO_STAKE, chargePlayBingoStake, refundPlayBingoStake } = require("../services/walletService");
+const { hasWinningPattern } = require("../services/winnerService");
+const { normalizeCode, validBoardNumber } = require("../utils/validation");
+
+function registerRoomRoutes(router, dependencies) {
+  const {
+    db, requireTelegramAuth, getPlayerName, readRoom, playBingoEngine
+  } = dependencies;
+
+router.post("/api/play-bingo/rooms/:code/join", requireTelegramAuth, async (req, res) => {
+  let paymentId = null;
+  let charged = false;
+  try {
+    if (normalizeCode(req.params.code) !== "SHARED") {
+      return res.status(404).json({success:false,error:"Play Bingo uses one shared room."});
+    }
+    const boardNumber=validBoardNumber(req.body && req.body.boardNumber);
+    if(!boardNumber) return res.status(400).json({success:false,error:"Choose a board from 1 to 100."});
+    const board=getBoard(boardNumber);
+    if(!board) return res.status(400).json({success:false,error:"That board is unavailable."});
+    const telegramId=String(req.telegramUser.id);
+    const displayName=await getPlayerName(req);
+    const roomRef=db.ref("playBingoRooms/shared");
+    const candidateGameId=crypto.randomUUID();
+    const initialized=await roomRef.transaction(current=>{
+      if(current && current.status==="completed") return;
+      const room=current || {
+        code:"SHARED",status:"waiting",createdAt:Date.now(),players:{},
+        drawnNumbers:[],lastCalledNumber:null,lastCalledAt:0,
+        countdownEndsAt:0,startedAt:0,winner:null
+      };
+      if(!room.gameId) room.gameId=candidateGameId;
+      return room;
+    });
+    if(!initialized.committed) throw new Error("The current game has finished. Please try again.");
+    const gameId=initialized.snapshot.val().gameId;
+    const existingPlayer=initialized.snapshot.val().players &&
+      initialized.snapshot.val().players[telegramId];
+    if(!existingPlayer) {
+      const payment=await chargePlayBingoStake(db,telegramId,gameId);
+      paymentId=payment.paymentId;
+      charged=payment.newlyCharged;
+    }
+
+    let rejectionReason=null;
+    const result=await roomRef.transaction(current=>{
+      rejectionReason=null;
+      if(current && current.status==="completed") {
+        rejectionReason="The current game has finished."; return;
+      }
+      // Re-create the permanent shared room inside this same transaction if
+      // another request/reset cleared it after the initial read.
+      const room=current || {
+        code:"SHARED",status:"waiting",createdAt:Date.now(),gameId,
+        players:{},drawnNumbers:[],lastCalledNumber:null,lastCalledAt:0,
+        countdownEndsAt:0,startedAt:0,winner:null
+      };
+      if(!room.gameId) room.gameId=gameId;
+      if(room.status!=="waiting" && room.status!=="countdown") {
+        rejectionReason="The game has already started. Please join the next game."; return;
+      }
+      const players=room.players || {};
+      if(players[telegramId]) {
+        if(room.status==="countdown" && Date.now() >= Number(room.countdownEndsAt || 0)) {
+          rejectionReason="Cartelas are locked because the countdown has finished."; return;
+        }
+        if(room.status!=="waiting" && room.status!=="countdown") {
+          rejectionReason="Cartelas can only be changed before the game starts."; return;
+        }
+        if(Object.values(players).some(player=>String(player.telegramId)!==telegramId && Number(player.boardNumber)===boardNumber)) {
+          rejectionReason="That board is already taken. Choose another board."; return;
+        }
+        players[telegramId]={...players[telegramId],displayName,boardNumber,card:board.rows};
+        room.players=players;
+        return room;
+      }
+      if(Object.keys(players).length>=100) { rejectionReason="The shared room is full."; return; }
+      if(Object.values(players).some(player=>Number(player.boardNumber)===boardNumber)) {
+        rejectionReason="That board is already taken. Choose another board."; return;
+      }
+      room.players=players;
+      room.players[telegramId]={telegramId,displayName,boardNumber,card:board.rows,joinedAt:Date.now()};
+return room;
+    });
+    if(!result.committed) throw new Error(rejectionReason || "Could not join the shared room.");
+    playBingoEngine.start();
+    const playerSnapshot=await db.ref("players/"+telegramId).once("value");
+    const playerAccount=playerSnapshot.val() || {};
+    return res.json({
+      success:true,room:makePublicRoom(result.snapshot.val(),telegramId),
+      stake: existingPlayer ? 0 : PLAY_BINGO_STAKE,
+      balance: Number(playerAccount.balance || 0),
+      bonusBalance: Number(playerAccount.bonusBalance || 0)
+    });
+  } catch(error) {
+    if(charged) {
+      try { await refundPlayBingoStake(db,String(req.telegramUser.id),paymentId); }
+      catch(refundError) { console.error("Play Bingo stake refund failed:",refundError); }
+    }
+    console.error("Play Bingo shared-room join failed:",error);
+    return res.status(400).json({success:false,error:error.message || "Unable to join Play Bingo."});
+  }
+});
+
+router.get("/api/play-bingo/rooms/:code", requireTelegramAuth, async (req, res) => {
+  try {
+    const code = normalizeCode(req.params.code);
+    const room = await readRoom(code);
+    const telegramId = String(req.telegramUser.id);
+    if (room.status !== "waiting" && (!room.players || !room.players[telegramId])) {
+      return res.status(403).json({ success: false, error: "You are not a member of this room." });
+    }
+    return res.json({ success: true, room: makePublicRoom(room, telegramId) });
+  } catch (error) {
+    return res.status(404).json({ success: false, error: error.message || "Unable to load this room." });
+  }
+});
+
+router.post("/api/play-bingo/rooms/:code/claim", requireTelegramAuth, async (req, res) => {
+  try {
+    const code = normalizeCode(req.params.code);
+    const telegramId = String(req.telegramUser.id);
+    if (code !== "SHARED") throw new Error("Play Bingo uses one shared room.");
+    const roomRef = db.ref("playBingoRooms/shared");
+    const before = await roomRef.once("value");
+    const roomBefore = before.val();
+    if (!roomBefore || (roomBefore.status !== "in_progress" &&
+        !(roomBefore.status === "completed" && Date.now() <= Number(roomBefore.claimWindowEndsAt || 0)))) {
+      throw new Error("This game is not accepting Bingo claims.");
+    }
+    const playerBefore = roomBefore.players && roomBefore.players[telegramId];
+    if (!playerBefore) throw new Error("You are not a member of this room.");
+    if (!hasWinningPattern(playerBefore.card, roomBefore.drawnNumbers || [])) {
+      throw new Error("Your board does not have a completed winning line yet.");
+    }
+
+    let rejectionReason = null;
+    const result = await roomRef.transaction(current => {
+      rejectionReason = null;
+      if (!current || (current.status !== "in_progress" &&
+        !(current.status === "completed" && Date.now() <= Number(current.claimWindowEndsAt || 0)))) {
+        rejectionReason = "This game is no longer accepting Bingo claims.";
+        return;
+      }
+      const player = current.players && current.players[telegramId];
+      if (!player || !hasWinningPattern(player.card, current.drawnNumbers || [])) {
+        rejectionReason = "Your winning line could not be verified.";
+        return;
+      }
+      const winners = Array.isArray(current.winners) ? current.winners : (current.winner ? [current.winner] : []);
+      if (winners.some(winner => String(winner.telegramId) === telegramId)) {
+        rejectionReason = "Your Bingo claim has already been received.";
+        return;
+      }
+      const claimedAt = Date.now();
+      winners.push({
+        telegramId,
+        displayName: player.displayName,
+        boardNumber: player.boardNumber,
+        card: player.card,
+        claimedAt
+      });
+      current.winners = winners;
+      if (!current.winner) current.winner = winners[0];
+      if (current.status !== "completed") {
+        current.status = "completed";
+        current.claimWindowEndsAt = claimedAt + 1500;
+        current.resultDisplayUntil = claimedAt + 5000;
+      }
+      return current;
+    });
+    if (!result.committed) throw new Error(rejectionReason || "Bingo claim could not be verified.");
+    playBingoEngine.start();
+    return res.json({ success: true, room: makePublicRoom(result.snapshot.val(), telegramId) });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error.message || "Bingo claim could not be verified." });
+  }
+});
+}
+
+module.exports = { registerRoomRoutes };
