@@ -2,6 +2,8 @@
   const telegram = window.Telegram && window.Telegram.WebApp;
   const choices = document.getElementById("boardChoices");
   const preview = document.getElementById("boardPreview");
+  const walletDisplay = document.getElementById("playWalletBalance");
+  const bonusDisplay = document.getElementById("playBonusBalance");
   const CACHE_KEY = "bingo-champions-permanent-cartelas-v1";
   let selectedBoard = null;
   let boards = null;
@@ -9,6 +11,31 @@
   if (telegram) {
     telegram.ready();
     telegram.expand();
+  }
+
+  async function loadBalances() {
+    if (!telegram || !telegram.initData) {
+      walletDisplay.textContent = "—";
+      bonusDisplay.textContent = "—";
+      return;
+    }
+
+    try {
+      const response = await fetch("/api/player/balance", {
+        headers: { "X-Telegram-Init-Data": telegram.initData },
+        cache: "no-store"
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Unable to load balances.");
+
+      const format = value => Number(value || 0).toLocaleString("en-US") + " Br";
+      walletDisplay.textContent = format(result.balance);
+      bonusDisplay.textContent = format(result.bonusBalance);
+    } catch (error) {
+      console.error("Play Bingo balance lookup failed:", error);
+      walletDisplay.textContent = "—";
+      bonusDisplay.textContent = "—";
+    }
   }
 
   function renderPreview(board, number) {
@@ -115,6 +142,8 @@
 
     if (selectedBoard) chooseBoard(selectedBoard);
   }
+
+  loadBalances();
 
   loadCatalog().catch(error => {
     preview.replaceChildren(Object.assign(document.createElement("p"), {
