@@ -302,3 +302,22 @@ body.play-bingo-body{
   .room-join-row{grid-template-columns:1fr}
   #joinRoomButton{width:100%}
 }
+
+.winner-popup[hidden]{display:none!important}
+.winner-popup{
+  position:fixed;inset:0;z-index:1000;display:grid;place-items:center;
+  padding:20px;background:#080510d9;backdrop-filter:blur(5px);
+}
+.winner-popup-card{
+  width:min(360px,100%);padding:25px 18px;border:2px solid #f2c34b;
+  border-radius:22px;background:linear-gradient(155deg,#35204f,#160d27);
+  box-shadow:0 18px 60px #0009;text-align:center;
+  animation:winner-popup-in .25s ease-out;
+}
+.winner-popup-trophy{font-size:48px;line-height:1.2}
+.winner-popup-card h2{margin:10px 0 14px;color:#f2c34b;font-size:23px}
+.winner-popup-player{
+  margin:8px 0;padding:10px;border-radius:10px;
+  background:#ffffff12;color:#fff;font-size:15px;font-weight:900;
+}
+@keyframes winner-popup-in{from{opacity:0;transform:scale(.88)}to{opacity:1;transform:scale(1)}}
