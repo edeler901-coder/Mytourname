@@ -22,7 +22,7 @@
   const CACHE_KEY = "bingo-champions-play-bingo-cartelas-1-100-v3";
   const ADDITIONAL_CACHE_KEY = "bingo-champions-play-bingo-cartelas-101-200-v1";
   let previewedBoard = null;
-  let additionalPreviewedBoard = null;
+  const additionalSelectedBoards = new Set();
   const selectedBoards = new Set();
   const liveGameScreen = document.getElementById("liveGameScreen");
   function updateCartelaScrollMode() {
@@ -155,9 +155,15 @@
       button.dataset.board = String(number);
       button.addEventListener("click", () => {
         if (!additionalBoards || selectedBoards.has(number)) return;
-        additionalPreviewedBoard = number;
+        if (additionalSelectedBoards.has(number)) {
+          additionalSelectedBoards.delete(number);
+        } else {
+          additionalSelectedBoards.add(number);
+        }
         additionalBoardChoices.querySelectorAll("button").forEach(item => {
-          item.classList.toggle("selected", Number(item.dataset.board) === number);
+          const itemNumber = Number(item.dataset.board);
+          item.classList.toggle("selected", additionalSelectedBoards.has(itemNumber));
+          item.setAttribute("aria-pressed", additionalSelectedBoards.has(itemNumber) ? "true" : "false");
         });
         const board = additionalBoards[String(number)];
         additionalBoardPreview.replaceChildren();
@@ -167,7 +173,10 @@
           cell.textContent = rowIndex === 2 && columnIndex === 2 ? "★" : String(value);
           additionalBoardPreview.appendChild(cell);
         }));
-        confirmAdditionalBoardButton.disabled = false;
+        confirmAdditionalBoardButton.disabled = additionalSelectedBoards.size === 0;
+        confirmAdditionalBoardButton.textContent = additionalSelectedBoards.size
+          ? "Add " + additionalSelectedBoards.size + " Cartela" + (additionalSelectedBoards.size === 1 ? "" : "s")
+          : "Add Selected Cartelas";
       });
       additionalBoardChoices.appendChild(button);
     }
@@ -282,19 +291,7 @@
     });
   });
 
-  cancelAdditionalBoardButton.addEventListener("click", () => {
-    additionalBoardPicker.hidden = true;
-    gameRoomMain.hidden = false;
-    additionalPreviewedBoard = null;
-    confirmAdditionalBoardButton.disabled = true;
-    additionalBoardChoices.querySelectorAll("button").forEach(item => item.classList.remove("selected"));
-    additionalBoardPreview.textContent = "Select a board to preview it";
-  });
-
-  confirmAdditionalBoardButton.addEventListener("click", () => {
-    const number = Number(additionalPreviewedBoard);
-    const board = additionalBoards && additionalBoards[String(number)];
-    if (!board || selectedBoards.has(number)) return;
+  function appendAdditionalCartela(number, board) {
     const area = document.createElement("section");
     area.className = "player-card-area";
     area.dataset.boardNumber = String(number);
@@ -330,13 +327,42 @@
     if (chosenButton) {
       chosenButton.disabled = true;
       chosenButton.classList.add("already-added");
+      chosenButton.classList.remove("selected");
+      chosenButton.setAttribute("aria-pressed", "false");
     }
+  }
+
+  function resetAdditionalBoardSelection() {
+    additionalSelectedBoards.clear();
+    confirmAdditionalBoardButton.disabled = true;
+    confirmAdditionalBoardButton.textContent = "Add Selected Cartelas";
+    additionalBoardChoices.querySelectorAll("button").forEach(item => {
+      item.classList.remove("selected");
+      item.setAttribute("aria-pressed", "false");
+    });
+    additionalBoardPreview.textContent = "Select cartelas to preview them";
+  }
+
+  cancelAdditionalBoardButton.addEventListener("click", () => {
     additionalBoardPicker.hidden = true;
     gameRoomMain.hidden = false;
-    additionalPreviewedBoard = null;
-    confirmAdditionalBoardButton.disabled = true;
-    additionalBoardChoices.querySelectorAll("button").forEach(item => item.classList.remove("selected"));
-    additionalBoardPreview.textContent = "Select a board to preview it";
+    resetAdditionalBoardSelection();
+  });
+
+  confirmAdditionalBoardButton.addEventListener("click", () => {
+    const numbers = Array.from(additionalSelectedBoards)
+      .filter(number => !selectedBoards.has(number))
+      .sort((a, b) => a - b);
+    if (!numbers.length || !additionalBoards) return;
+
+    numbers.forEach(number => {
+      const board = additionalBoards[String(number)];
+      if (board) appendAdditionalCartela(number, board);
+    });
+
+    additionalBoardPicker.hidden = true;
+    gameRoomMain.hidden = false;
+    resetAdditionalBoardSelection();
   });
 
   refreshButton.addEventListener("click", () => window.location.reload());
