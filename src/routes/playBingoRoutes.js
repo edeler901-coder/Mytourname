@@ -36,19 +36,20 @@ function makePublicRoom(room, viewerId) {
   const players = Object.values(room.players || {});
   const viewer = (room.players || {})[String(viewerId)];
   return {
-    code: room.code,
+    code: "SHARED",
     status: room.status,
     hostName: room.hostName,
     playerCount: players.length,
     players: players.map(player => ({
       displayName: player.displayName,
       boardNumber: player.boardNumber,
-      isHost: String(player.telegramId) === String(room.hostId)
+      isHost: false
     })),
     drawnNumbers: Array.isArray(room.drawnNumbers) ? room.drawnNumbers : [],
     lastCalledNumber: room.lastCalledNumber || null,
     lastCalledAt: Number(room.lastCalledAt || 0),
     startedAt: Number(room.startedAt || 0),
+    countdownEndsAt: Number(room.countdownEndsAt || 0),
     winner: room.winner ? {
       displayName: room.winner.displayName,
       boardNumber: room.winner.boardNumber,
@@ -56,7 +57,7 @@ function makePublicRoom(room, viewerId) {
       claimedAt: room.winner.claimedAt,
       isYou: String(room.winner.telegramId) === String(viewerId)
     } : null,
-    isHost: String(room.hostId) === String(viewerId),
+    isHost: false,
     ownBoardNumber: viewer ? viewer.boardNumber : null,
     ownCard: viewer ? viewer.card : null
   };
@@ -77,143 +78,89 @@ function createRoutes(dependencies) {
 
 
   async function advanceRoomIfDue(code, room) {
-    if (!room || room.status !== "in_progress") return room;
-    const lastActivity = Number(room.lastCalledAt || room.startedAt || 0);
-    if (!lastActivity || Date.now() - lastActivity < 5000) return room;
-
+    if (!room) return room;
     const roomRef = db.ref("playBingoRooms/" + code);
     const result = await roomRef.transaction(current => {
-      if (!current || current.status !== "in_progress") return;
-      const anchor = Number(current.lastCalledAt || current.startedAt || 0);
-      if (!anchor || Date.now() - anchor < 5000) return;
-      const drawn = Array.isArray(current.drawnNumbers) ? current.drawnNumbers : [];
-      const remaining = Array.from({ length: 75 }, (_, index) => index + 1)
-        .filter(number => !drawn.includes(number));
-      if (!remaining.length) {
-        current.status = "completed";
+      if (!current) return;
+      const now = Date.now();
+      if (current.status === "countdown") {
+        const end = Number(current.countdownEndsAt || 0);
+        if (end && now >= end) {
+          current.status = "in_progress";
+          current.startedAt = end;
+          current.lastCalledAt = end;
+        }
         return current;
       }
-      const number = remaining[Math.floor(Math.random() * remaining.length)];
-      current.drawnNumbers = drawn.concat(number);
-      current.lastCalledNumber = number;
-      current.lastCalledAt = Date.now();
-      if (current.drawnNumbers.length === 75) current.status = "completed";
+      if (current.status !== "in_progress") return;
+      const anchor = Number(current.lastCalledAt || current.startedAt || 0);
+      if (!anchor || now - anchor < 5000) return;
+      const drawn = Array.isArray(current.drawnNumbers) ? current.drawnNumbers : [];
+      const remaining = Array.from({length:75}, (_,i)=>i+1).filter(n=>!drawn.includes(n));
+      if (!remaining.length) { current.status="completed"; return current; }
+      const number=remaining[Math.floor(Math.random()*remaining.length)];
+      current.drawnNumbers=drawn.concat(number);
+      current.lastCalledNumber=number;
+      current.lastCalledAt=now;
+      if(current.drawnNumbers.length===75) current.status="completed";
       return current;
     });
-
-    if (result.committed) return result.snapshot.val();
-    const latest = await roomRef.once("value");
+    if(result.committed) return result.snapshot.val();
+    const latest=await roomRef.once("value");
     return latest.val() || room;
   }
 
   async function readRoom(code) {
-    if (!/^[A-F0-9]{8}$/.test(code)) throw new Error("Enter a valid 8-character room code.");
-    const snapshot = await db.ref("playBingoRooms/" + code).once("value");
+    if (normalizeCode(code) !== "SHARED") throw new Error("Play Bingo uses one shared room.");
+    const snapshot = await db.ref("playBingoRooms/shared").once("value");
     const room = snapshot.val();
-    if (!room) throw new Error("Room not found. Check the code and try again.");
+    if (!room) throw new Error("The shared room is waiting for players.");
     return room;
   }
 
-  router.post("/api/play-bingo/rooms", requireTelegramAuth, async (req, res) => {
-    try {
-      const boardNumber = validBoardNumber(req.body && req.body.boardNumber);
-      if (!boardNumber) return res.status(400).json({ success: false, error: "Choose a board from 1 to 100." });
-      const board = getBoard(boardNumber);
-      if (!board) return res.status(400).json({ success: false, error: "That board is unavailable." });
-
-      const telegramId = String(req.telegramUser.id);
-      const displayName = await getPlayerName(req);
-      let createdRoom = null;
-
-      for (let attempt = 0; attempt < 5 && !createdRoom; attempt += 1) {
-        const code = crypto.randomBytes(4).toString("hex").toUpperCase();
-        const room = {
-          code,
-          status: "waiting",
-          hostId: telegramId,
-          hostName: displayName,
-          createdAt: Date.now(),
-          players: {
-            [telegramId]: {
-              telegramId,
-              displayName,
-              boardNumber,
-              card: board.rows,
-              joinedAt: Date.now()
-            }
-          },
-          drawnNumbers: [],
-          lastCalledNumber: null,
-          lastCalledAt: 0,
-          winner: null
-        };
-        const result = await db.ref("playBingoRooms/" + code).transaction(current => current ? undefined : room);
-        if (result.committed) createdRoom = result.snapshot.val();
-      }
-
-      if (!createdRoom) throw new Error("Could not create a room. Please try again.");
-      return res.status(201).json({
-        success: true,
-        room: makePublicRoom(createdRoom, telegramId)
-      });
-    } catch (error) {
-      console.error("Play Bingo room creation failed:", error);
-      return res.status(400).json({ success: false, error: error.message || "Unable to create a room." });
-    }
-  });
-
   router.post("/api/play-bingo/rooms/:code/join", requireTelegramAuth, async (req, res) => {
     try {
-      const code = normalizeCode(req.params.code);
-      const boardNumber = validBoardNumber(req.body && req.body.boardNumber);
-      if (!boardNumber) return res.status(400).json({ success: false, error: "Choose a board from 1 to 100." });
-      const board = getBoard(boardNumber);
-      if (!board) return res.status(400).json({ success: false, error: "That board is unavailable." });
-
-      const telegramId = String(req.telegramUser.id);
-      const displayName = await getPlayerName(req);
-      const roomRef = db.ref("playBingoRooms/" + code);
-      let rejectionReason = null;
-
-      const result = await roomRef.transaction(current => {
-        rejectionReason = null;
-        if (!current) {
-          rejectionReason = "Room not found. Check the code and try again.";
-          return;
-        }
-        if (current.status !== "waiting") {
-          rejectionReason = "This room has already started.";
-          return;
-        }
-        const players = current.players || {};
-        if (players[telegramId]) return current;
-        if (Object.keys(players).length >= 100) {
-          rejectionReason = "This room is full.";
-          return;
-        }
-        if (Object.values(players).some(player => Number(player.boardNumber) === boardNumber)) {
-          rejectionReason = "That board is already taken in this room. Choose another board.";
-          return;
-        }
-        current.players = players;
-        current.players[telegramId] = {
-          telegramId,
-          displayName,
-          boardNumber,
-          card: board.rows,
-          joinedAt: Date.now()
+      if (normalizeCode(req.params.code) !== "SHARED") {
+        return res.status(404).json({success:false,error:"Play Bingo uses one shared room."});
+      }
+      const boardNumber=validBoardNumber(req.body && req.body.boardNumber);
+      if(!boardNumber) return res.status(400).json({success:false,error:"Choose a board from 1 to 100."});
+      const board=getBoard(boardNumber);
+      if(!board) return res.status(400).json({success:false,error:"That board is unavailable."});
+      const telegramId=String(req.telegramUser.id);
+      const displayName=await getPlayerName(req);
+      const roomRef=db.ref("playBingoRooms/shared");
+      let rejectionReason=null;
+      const result=await roomRef.transaction(current=>{
+        rejectionReason=null;
+        if(current && current.status==="completed") { rejectionReason="The current game has finished."; return; }
+        const room=current || {
+          code:"SHARED",status:"waiting",createdAt:Date.now(),players:{},
+          drawnNumbers:[],lastCalledNumber:null,lastCalledAt:0,
+          countdownEndsAt:0,startedAt:0,winner:null
         };
-        return current;
+        if(room.status!=="waiting" && room.status!=="countdown") {
+          rejectionReason="The game has already started. Please join the next game."; return;
+        }
+        const players=room.players || {};
+        if(players[telegramId]) return room;
+        if(Object.keys(players).length>=100) { rejectionReason="The shared room is full."; return; }
+        if(Object.values(players).some(player=>Number(player.boardNumber)===boardNumber)) {
+          rejectionReason="That board is already taken. Choose another board."; return;
+        }
+        room.players=players;
+        room.players[telegramId]={telegramId,displayName,boardNumber,card:board.rows,joinedAt:Date.now()};
+        if(Object.keys(room.players).length>=2 && room.status==="waiting") {
+          room.status="countdown";
+          room.countdownEndsAt=Date.now()+30000;
+        }
+        return room;
       });
-
-      if (!result.committed) throw new Error(rejectionReason || "Could not join this room.");
-      return res.json({
-        success: true,
-        room: makePublicRoom(result.snapshot.val(), telegramId)
-      });
-    } catch (error) {
-      console.error("Play Bingo room join failed:", error);
-      return res.status(400).json({ success: false, error: error.message || "Unable to join this room." });
+      if(!result.committed) throw new Error(rejectionReason || "Could not join the shared room.");
+      return res.json({success:true,room:makePublicRoom(result.snapshot.val(),telegramId)});
+    } catch(error) {
+      console.error("Play Bingo shared-room join failed:",error);
+      return res.status(400).json({success:false,error:error.message || "Unable to join Play Bingo."});
     }
   });
 
@@ -229,41 +176,6 @@ function createRoutes(dependencies) {
       return res.json({ success: true, room: makePublicRoom(room, telegramId) });
     } catch (error) {
       return res.status(404).json({ success: false, error: error.message || "Unable to load this room." });
-    }
-  });
-
-  router.post("/api/play-bingo/rooms/:code/start", requireTelegramAuth, async (req, res) => {
-    try {
-      const code = normalizeCode(req.params.code);
-      const telegramId = String(req.telegramUser.id);
-      const roomRef = db.ref("playBingoRooms/" + code);
-      let rejectionReason = null;
-      const result = await roomRef.transaction(current => {
-        rejectionReason = null;
-        if (!current) {
-          rejectionReason = "Room not found.";
-          return;
-        }
-        if (String(current.hostId) !== telegramId) {
-          rejectionReason = "Only the room creator can start the game.";
-          return;
-        }
-        if (current.status !== "waiting") {
-          rejectionReason = "This game has already started.";
-          return;
-        }
-        if (Object.keys(current.players || {}).length < 2) {
-          rejectionReason = "At least 2 players are needed to start.";
-          return;
-        }
-        current.status = "in_progress";
-        current.startedAt = Date.now();
-        return current;
-      });
-      if (!result.committed) throw new Error(rejectionReason || "Unable to start the game.");
-      return res.json({ success: true, room: makePublicRoom(result.snapshot.val(), telegramId) });
-    } catch (error) {
-      return res.status(400).json({ success: false, error: error.message || "Unable to start the game." });
     }
   });
 
