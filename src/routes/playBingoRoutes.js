@@ -29,7 +29,7 @@ function hasWinningPattern(rows, drawnNumbers) {
   }
   if ([0, 1, 2, 3, 4].every(index => marked(index, index))) return true;
   if ([0, 1, 2, 3, 4].every(index => marked(index, 4 - index))) return true;
-  return [[0, 0], [0, 4], [4, 0], [4, 4]].every(([row, column]) => marked(row, column));
+  return false;
 }
 
 function makePublicRoom(room, viewerId) {
@@ -155,6 +155,31 @@ function createRoutes(dependencies) {
     return latest.val() || room;
   }
 
+  let engineTimer = null;
+
+  function scheduleEngineTick() {
+    if (engineTimer) return;
+    engineTimer = setTimeout(async () => {
+      engineTimer = null;
+      try {
+        const roomRef = db.ref("playBingoRooms/shared");
+        const snapshot = await roomRef.once("value");
+        const room = snapshot.val();
+        if (room && ["countdown", "in_progress", "completed"].includes(room.status)) {
+          await advanceRoomIfDue("shared", room);
+          scheduleEngineTick();
+        }
+      } catch (error) {
+        console.error("Play Bingo game engine tick failed:", error);
+        scheduleEngineTick();
+      }
+    }, 1000);
+  }
+
+  // Resume an active shared game after a server restart, and keep number
+  // calling independent of whether any player remains connected.
+  scheduleEngineTick();
+
   async function readRoom(code) {
     if (normalizeCode(code) !== "SHARED") throw new Error("Play Bingo uses one shared room.");
     const snapshot = await db.ref("playBingoRooms/shared").once("value");
@@ -215,6 +240,7 @@ function createRoutes(dependencies) {
         return room;
       });
       if(!result.committed) throw new Error(rejectionReason || "Could not join the shared room.");
+      scheduleEngineTick();
       return res.json({success:true,room:makePublicRoom(result.snapshot.val(),telegramId)});
     } catch(error) {
       console.error("Play Bingo shared-room join failed:",error);
@@ -291,6 +317,7 @@ function createRoutes(dependencies) {
         return current;
       });
       if (!result.committed) throw new Error(rejectionReason || "Bingo claim could not be verified.");
+      scheduleEngineTick();
       return res.json({ success: true, room: makePublicRoom(result.snapshot.val(), telegramId) });
     } catch (error) {
       return res.status(400).json({ success: false, error: error.message || "Bingo claim could not be verified." });
