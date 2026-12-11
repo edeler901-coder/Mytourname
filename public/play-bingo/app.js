@@ -24,8 +24,19 @@
   let previewedBoard = null;
   let additionalPreviewedBoard = null;
   const selectedBoards = new Set();
+  const liveGameScreen = document.getElementById("liveGameScreen");
   function updateCartelaScrollMode() {
-    playerCardsContainer.classList.toggle("has-multiple-cartelas", selectedBoards.size > 1);
+    const multiple = selectedBoards.size > 1;
+    playerCardsContainer.classList.toggle("has-multiple-cartelas", multiple);
+    liveGameScreen.classList.toggle("has-multiple-cartelas", multiple);
+  }
+  function createCartelaBingoButton(number) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "cartela-bingo-button";
+    button.textContent = "BINGO! (" + number + ")";
+    button.setAttribute("aria-label", "Bingo for cartela " + number);
+    return button;
   }
   let boards = null;
   let additionalBoards = null;
@@ -251,6 +262,8 @@
       });
     });
     playerCardGrid.replaceChildren(cardFragment);
+    const firstCardArea = playerCardGrid.closest(".player-card-area");
+    firstCardArea.appendChild(createCartelaBingoButton(previewedBoard));
     playerBoardNumber.textContent = String(previewedBoard);
     playerCardGrid.closest(".player-card-area").dataset.boardNumber = String(previewedBoard);
     selectedBoards.add(Number(previewedBoard));
@@ -309,7 +322,7 @@
     const strong = document.createElement("strong");
     strong.textContent = String(number);
     caption.appendChild(strong);
-    area.append(letters, grid, caption);
+    area.append(letters, grid, caption, createCartelaBingoButton(number));
     playerCardsContainer.appendChild(area);
     selectedBoards.add(number);
     updateCartelaScrollMode();
