@@ -12,16 +12,6 @@ function createRoutes(dependencies) {
   const router = express.Router();
   const { getPlayerName } = createPlayerService(getPlayerDisplayName);
 
-  async function getPlayerName(req) {
-    return getPlayerDisplayName({
-      telegramId: String(req.telegramUser.id),
-      isSimulator: false,
-      firstName: req.telegramUser.first_name,
-      username: req.telegramUser.username
-    });
-  }
-
-
   const { createPlayBingoEngine } = require("../engine/gameEngine");
   const playBingoEngine = createPlayBingoEngine(db);
   playBingoEngine.start();
