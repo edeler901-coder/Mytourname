@@ -245,7 +245,10 @@ function createRoutes(dependencies) {
       const roomRef = db.ref("playBingoRooms/shared");
       const before = await roomRef.once("value");
       const roomBefore = before.val();
-      if (!roomBefore || roomBefore.status !== "in_progress") throw new Error("This game is not active.");
+      if (!roomBefore || (roomBefore.status !== "in_progress" &&
+          !(roomBefore.status === "completed" && Date.now() <= Number(roomBefore.claimWindowEndsAt || 0)))) {
+        throw new Error("This game is not accepting Bingo claims.");
+      }
       const playerBefore = roomBefore.players && roomBefore.players[telegramId];
       if (!playerBefore) throw new Error("You are not a member of this room.");
       if (!hasWinningPattern(playerBefore.card, roomBefore.drawnNumbers || [])) {
