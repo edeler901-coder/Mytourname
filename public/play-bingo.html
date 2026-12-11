@@ -17,7 +17,7 @@
           <div><span>BOARDS</span><strong>100</strong></div>
           <div><span>SELECTED</span><strong id="selectedBoardNumber">—</strong></div>
           <div><span>AVAILABLE</span><strong id="availableBoardCount">100</strong></div>
-          <div><span>ROOM</span><strong>—</strong></div>
+          <div><span>ROOM</span><strong>SHARED</strong></div>
         </section>
         <div id="boardChoices" class="board-choices" aria-label="Boards 1 to 100"></div>
         <div class="selection-bottom">
@@ -30,22 +30,11 @@
             <button id="joinButton" type="button" disabled>CONTINUE</button>
           </div>
         </div>
-        <section id="roomActions" class="room-actions" hidden>
-          <button id="createRoomButton" type="button">CREATE ROOM</button>
-          <div class="room-join-row">
-            <input id="roomCodeInput" type="text" maxlength="8" autocomplete="off" autocapitalize="characters" placeholder="ENTER 8-CHARACTER ROOM CODE" aria-label="Room code">
-            <button id="joinRoomButton" type="button">JOIN ROOM</button>
-          </div>
-          <p id="roomActionMessage" role="status">Create a room or enter a friend's room code.</p>
-        </section>
+        <p id="roomActionMessage" role="status" hidden></p>
       </section>
 
       <section id="roomLobby" class="room-lobby" hidden>
-        <div class="room-lobby-heading">
-          <span>PRIVATE BINGO ROOM</span>
-          <strong id="lobbyRoomCode">--------</strong>
-          <button id="copyRoomCodeButton" type="button">COPY CODE</button>
-        </div>
+        <div class="room-lobby-heading"><span>SHARED BINGO ROOM</span><strong id="lobbyRoomCode">OPEN</strong></div>
         <section class="player-card-area room-lobby-card">
           <div class="room-lobby-title">
             <strong>PLAYERS IN ROOM</strong>
@@ -53,14 +42,13 @@
           </div>
           <div id="lobbyPlayers" class="room-player-list"></div>
         </section>
-        <p id="lobbyMessage" class="room-lobby-message" role="status">Waiting for other players to join.</p>
-        <button id="startRoomButton" type="button" disabled>START GAME</button>
+        <p id="lobbyMessage" class="room-lobby-message" role="status">Waiting for another player. The game starts automatically.</p>
         <button id="backToBoardsButton" type="button" class="room-back-button">BACK</button>
       </section>
 
       <section id="gameRoom" class="game-room" hidden>
         <div class="game-info-bar">
-          <div><span>ROOM</span><strong id="gameRoomCode">—</strong></div>
+          <div><span>ROOM</span><strong id="gameRoomCode">SHARED</strong></div>
           <div><span>PLAYERS</span><strong id="gameRoomPlayers">1</strong></div>
           <div><span>CALLS</span><strong id="gameRoomCalls">0 / 75</strong></div>
           <div><span>STATUS</span><strong id="gameRoomStatus">WAITING</strong></div>
