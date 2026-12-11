@@ -1,4 +1,4 @@
-const { MATCH_PATH, HOUSE_PER_CARTELA, PRIZE_PER_CARTELA } = require("../routes/playBingoRoutes");
+const { MATCH_PATH, HOUSE_PER_CARTELA, PRIZE_PER_CARTELA, creditHouse } = require("../routes/playBingoRoutes");
 
 async function debitPlayer(db, matchId, playerId, player) {
   const cost = Number(player.stake || 0);
@@ -79,16 +79,12 @@ async function drawNextNumber(db) {
   });
   const match = result.snapshot.val();
   if (result.committed && match && match.status === "completed" && match.houseAmount) {
-    await creditHouse(db, match);
+    await recordHouseSettlement(db, match);
   }
 }
 
-async function creditHouse(db, match) {
-  const ref = db.ref("playBingo/house/settlements/" + match.matchId);
-  const reservation = await ref.transaction(current => current || { amount: Number(match.houseAmount || 0), status: "pending" });
-  if (reservation.snapshot.val().status === "paid") return;
-  await db.ref("playBingo/house/balance").transaction(value => Number(value || 0) + Number(match.houseAmount || 0));
-  await ref.update({ status: "paid", paidAt: Date.now() });
+async function recordHouseSettlement(db, match) {
+  return creditHouse(db, match.matchId);
 }
 
 function startPlayBingoWorker(db) {
