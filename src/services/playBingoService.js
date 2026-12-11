@@ -96,25 +96,9 @@ async function processPendingMatch(db) {
     return;
   }
   if (match.status !== "countdown" || Date.now() < Number(match.countdownEndsAt || 0)) return;
-  const players = Object.entries(match.players || {});
-  for (const [id, player] of players) {
-    if (!player.debited && !(await debitPlayer(db, match.matchId, id, player))) {
-      console.error("Play Bingo payment failed:", { matchId: match.matchId, playerId: id, wallet: player.wallet, stake: player.stake });
-      await ref.child("players/" + id).update({ paymentFailed: true });
-      await ref.transaction(current => {
-        if (!current || current.matchId !== match.matchId || current.status !== "countdown") return;
-        delete current.players[id];
-        Object.keys(current.usedBoards || {}).forEach(number => { if (current.usedBoards[number] === id) delete current.usedBoards[number]; });
-        return current;
-      });
-      continue;
-    }
-    await ref.child("players/" + id).update({ debited: true });
-    console.log("Play Bingo payment confirmed:", { matchId: match.matchId, playerId: id });
-  }
   const latest = (await ref.once("value")).val();
   if (!latest || latest.matchId !== match.matchId || latest.status !== "countdown") return;
-  const activePlayers = Object.values(latest.players || {}).filter(p => p.debited);
+  const activePlayers = Object.values(latest.players || {}).filter(p => p.debited === true);
   if (activePlayers.length < 2) {
     const resetStarted = await ref.transaction(current => {
       if (!current || current.matchId !== match.matchId || current.status !== "countdown") return;
