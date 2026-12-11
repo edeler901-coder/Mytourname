@@ -3,6 +3,7 @@ const crypto = require("crypto");
 
 const HOUSE_PER_CARTELA = 2;
 const PRIZE_PER_CARTELA = 8;
+const TOTAL_PER_CARTELA = HOUSE_PER_CARTELA + PRIZE_PER_CARTELA;
 const LOBBY_MS = 30000;
 const DRAW_INTERVAL_MS = 4000;
 const MATCH_PATH = "playBingo/activeMatch";
@@ -36,7 +37,7 @@ function createRoutes({ db, requireTelegramAuth, getPlayerDisplayName }) {
       }
       const boards = {};
       for (const number of numbers) boards[number] = await getCatalogBoard(number);
-      const cost = numbers.length * 2;
+      const cost = numbers.length * TOTAL_PER_CARTELA;
       const account = (await db.ref("players/" + playerId).once("value")).val() || {};
       const main = Number(account.balance || 0);
       const bonus = Number(account.bonusBalance || 0);
@@ -99,7 +100,7 @@ function createRoutes({ db, requireTelegramAuth, getPlayerDisplayName }) {
         if (!match || !player || !["waiting", "countdown"].includes(match.status)) { rejection = "Cartelas are locked after the game starts."; return; }
         if (numbers.some(number => match.usedBoards && match.usedBoards[number])) { rejection = "A selected cartela is already in use."; return; }
         const total = (player.boardNumbers || []).length + numbers.length;
-        const stake = total * 2;
+        const stake = total * TOTAL_PER_CARTELA;
         const account = req.playerAccount || {};
         const main = Number(account.balance || 0);
         const bonus = Number(account.bonusBalance || 0);
