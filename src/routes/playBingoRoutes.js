@@ -98,10 +98,6 @@ function createRoutes({ db, requireTelegramAuth, getPlayerDisplayName }) {
         match.usedBoards = match.usedBoards || {};
         match.players[playerId] = { telegramId: playerId, displayName: name, boardNumbers: numbers, boards, stake: cost, wallet, joinedAt: now, debited: false };
         numbers.forEach(number => { match.usedBoards[number] = playerId; });
-        if (players >= 1 && match.status === "waiting") {
-          match.status = "countdown";
-          match.countdownEndsAt = now + LOBBY_MS;
-        }
         return match;
       });
       if (rejection) return res.status(409).json({ success: false, error: rejection });
