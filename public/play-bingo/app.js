@@ -129,36 +129,7 @@
     return true;
   }
 
-  async function loadCatalog() {
-    try {
-      const saved = localStorage.getItem(CACHE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (isValidCatalog(parsed)) {
-          boards = parsed;
-          return;
-        }
-        localStorage.removeItem(CACHE_KEY);
-      }
-    } catch (error) {
-      // Continue by loading the permanent catalog from the server.
-    }
-
-    const response = await fetch("/api/player/boards", { method: "GET" });
-    const data = await response.json();
-
-    if (!response.ok || !data.success || !isValidCatalog(data.boards)) {
-      throw new Error(data.error || "Could not load the permanent cartelas.");
-    }
-
-    boards = data.boards;
-    try {
-      localStorage.setItem(CACHE_KEY, JSON.stringify(boards));
-    } catch (error) {
-      // The in-memory catalog remains usable if device storage is unavailable.
-    }
-
-    if (previewedBoard) chooseBoard(previewedBoard);
+  function renderAdditionalBoardChoices() {
     for (let number = 101; number <= 200; number += 1) {
       const button = document.createElement("button");
       button.type = "button";
@@ -183,6 +154,40 @@
       });
       additionalBoardChoices.appendChild(button);
     }
+  }
+
+  async function loadCatalog() {
+    try {
+      const saved = localStorage.getItem(CACHE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (isValidCatalog(parsed)) {
+          boards = parsed;
+          renderAdditionalBoardChoices();
+          return;
+        }
+        localStorage.removeItem(CACHE_KEY);
+      }
+    } catch (error) {
+      // Continue by loading the permanent catalog from the server.
+    }
+
+    const response = await fetch("/api/player/boards", { method: "GET" });
+    const data = await response.json();
+
+    if (!response.ok || !data.success || !isValidCatalog(data.boards)) {
+      throw new Error(data.error || "Could not load the permanent cartelas.");
+    }
+
+    boards = data.boards;
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify(boards));
+    } catch (error) {
+      // The in-memory catalog remains usable if device storage is unavailable.
+    }
+
+    if (previewedBoard) chooseBoard(previewedBoard);
+    renderAdditionalBoardChoices();
   }
 
   confirmButton.addEventListener("click", () => {
