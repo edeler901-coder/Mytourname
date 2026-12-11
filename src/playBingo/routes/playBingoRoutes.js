@@ -5,10 +5,12 @@ const { makePublicRoom } = require("../services/roomService");
 const { PLAY_BINGO_STAKE, chargePlayBingoStake, refundPlayBingoStake } = require("../services/walletService");
 const { hasWinningPattern } = require("../services/winnerService");
 const { normalizeCode, validBoardNumber } = require("../utils/validation");
+const { createPlayerService } = require("../services/playerService");
 
 function createRoutes(dependencies) {
   const { db, requireTelegramAuth, getPlayerDisplayName } = dependencies;
   const router = express.Router();
+  const { getPlayerName } = createPlayerService(getPlayerDisplayName);
 
   async function getPlayerName(req) {
     return getPlayerDisplayName({
