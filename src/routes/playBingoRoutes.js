@@ -187,15 +187,29 @@ function createRoutes(dependencies) {
         return current;
       }
       if (current.status === "countdown") {
-        const end = Number(current.countdownEndsAt || 0);
-        if (end && now >= end) {
-          // Start the game and publish the first call in the same atomic
-          // transaction. This prevents a room remaining at COUNTDOWN/0
-          // while waiting for a separate engine tick.
+        const playerCount = Object.keys(current.players || {}).length;
+        if (playerCount < 2) {
+          current.status = "waiting";
+          current.countdownEndsAt = 0;
+          return current;
+        }
+
+        // Older/incomplete room records can have a missing or malformed
+        // deadline. The client displays those as 00, so recover by starting
+        // immediately instead of leaving the shared room stuck forever.
+        let end = Number(current.countdownEndsAt);
+        if (Number.isFinite(end) && end > 0 && end < 1000000000000) {
+          end *= 1000; // tolerate Unix timestamps stored in seconds
+          current.countdownEndsAt = end;
+        }
+        const deadlineInvalid = !Number.isFinite(end) || end <= 0;
+        if (deadlineInvalid || now >= end) {
+          // Start and publish the first call in the same atomic transaction.
           const drawn = Array.isArray(current.drawnNumbers) ? current.drawnNumbers : [];
           const remaining = Array.from({length:75}, (_,i)=>i+1).filter(n=>!drawn.includes(n));
           current.status = "in_progress";
           current.startedAt = now;
+          current.countdownEndsAt = 0;
           if (remaining.length) {
             const number = remaining[Math.floor(Math.random() * remaining.length)];
             current.drawnNumbers = drawn.concat(number);
@@ -206,8 +220,9 @@ function createRoutes(dependencies) {
             current.claimWindowEndsAt = now;
             current.resultDisplayUntil = now + 5000;
           }
-          console.log("Play Bingo countdown completed; game is live.", {
-            playerCount: Object.keys(current.players || {}).length,
+          console.log("Play Bingo countdown advanced.", {
+            reason: deadlineInvalid ? "missing_or_invalid_deadline" : "deadline_reached",
+            playerCount,
             firstCall: current.lastCalledNumber || null,
             gameId: current.gameId || null
           });
@@ -382,9 +397,8 @@ function createRoutes(dependencies) {
   router.get("/api/play-bingo/rooms/:code", requireTelegramAuth, async (req, res) => {
     try {
       const code = normalizeCode(req.params.code);
-      let room = await readRoom(code);
+      const room = await readRoom(code);
       const telegramId = String(req.telegramUser.id);
-      room = await advanceRoomIfDue("shared", room);
       if (room.status !== "waiting" && (!room.players || !room.players[telegramId])) {
         return res.status(403).json({ success: false, error: "You are not a member of this room." });
       }
