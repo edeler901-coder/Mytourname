@@ -317,6 +317,7 @@
 
   async function enterRoom(room) {
     currentRoomCode = room.code;
+    try { localStorage.setItem("playBingoRoomCode", room.code); } catch {}
     currentRoom = room;
     markedNumbers = new Set();
     startRoomPolling();
@@ -401,6 +402,7 @@
 
   function backToBoards() {
     stopRoomTimers();
+    try { localStorage.removeItem("playBingoRoomCode"); } catch {}
     currentRoomCode = null;
     currentRoom = null;
     markedNumbers = new Set();
@@ -448,6 +450,17 @@
   document.getElementById("refreshGameBtn").addEventListener("click", refreshRoom);
   document.getElementById("leaveGameBtn").addEventListener("click", backToBoards);
   document.getElementById("bingoBtn").addEventListener("click", claimBingo);
+
+
+  (async function resumeSavedRoom() {
+    if (!telegram || !telegram.initData) return;
+    let savedCode = "";
+    try { savedCode = localStorage.getItem("playBingoRoomCode") || ""; } catch {}
+    if (!/^[A-F0-9]{8}$/.test(savedCode)) return;
+    currentRoomCode = savedCode;
+    await refreshRoom();
+    if (currentRoomCode && !pollTimer) startRoomPolling();
+  })();
 
   document.getElementById("playerCardGrid").addEventListener("click", event => {
     const cell = event.target.closest(".player-cell[data-number]");
