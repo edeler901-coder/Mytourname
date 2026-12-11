@@ -18,11 +18,13 @@
   const cancelAdditionalBoardButton = document.getElementById("cancelAdditionalBoardButton");
   const walletDisplay = document.getElementById("playWalletBalance");
   const bonusDisplay = document.getElementById("playBonusBalance");
-  const CACHE_KEY = "bingo-champions-permanent-cartelas-v2";
+  const CACHE_KEY = "bingo-champions-play-bingo-cartelas-1-100-v3";
+  const ADDITIONAL_CACHE_KEY = "bingo-champions-play-bingo-cartelas-101-200-v1";
   let previewedBoard = null;
   let additionalPreviewedBoard = null;
   const selectedBoards = new Set();
   let boards = null;
+  let additionalBoards = null;
 
   if (telegram) {
     telegram.ready();
@@ -116,9 +118,9 @@
     choices.appendChild(button);
   }
 
-  function isValidCatalog(value) {
+  function isValidCatalog(value, start, end) {
     if (!value || typeof value !== "object") return false;
-    for (let number = 1; number <= 200; number += 1) {
+    for (let number = start; number <= end; number += 1) {
       const board = value[String(number)];
       if (!board || Number(board.boardNumber) !== number ||
           !Array.isArray(board.rows) || board.rows.length !== 5 ||
@@ -137,12 +139,12 @@
       button.textContent = String(number);
       button.dataset.board = String(number);
       button.addEventListener("click", () => {
-        if (selectedBoards.has(number)) return;
+        if (!additionalBoards || selectedBoards.has(number)) return;
         additionalPreviewedBoard = number;
         additionalBoardChoices.querySelectorAll("button").forEach(item => {
           item.classList.toggle("selected", Number(item.dataset.board) === number);
         });
-        const board = boards[String(number)];
+        const board = additionalBoards[String(number)];
         additionalBoardPreview.replaceChildren();
         board.rows.forEach((row, rowIndex) => row.forEach((value, columnIndex) => {
           const cell = document.createElement("span");
@@ -161,7 +163,7 @@
       const saved = localStorage.getItem(CACHE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (isValidCatalog(parsed)) {
+        if (isValidCatalog(parsed, 1, 100)) {
           boards = parsed;
           renderAdditionalBoardChoices();
           return;
@@ -175,7 +177,7 @@
     const response = await fetch("/api/player/boards", { method: "GET" });
     const data = await response.json();
 
-    if (!response.ok || !data.success || !isValidCatalog(data.boards)) {
+    if (!response.ok || !data.success || !isValidCatalog(data.boards, 1, 100)) {
       throw new Error(data.error || "Could not load the permanent cartelas.");
     }
 
@@ -187,6 +189,37 @@
     }
 
     if (previewedBoard) chooseBoard(previewedBoard);
+    renderAdditionalBoardChoices();
+  }
+
+  async function loadAdditionalCatalog() {
+    if (additionalBoards) return;
+    try {
+      const saved = localStorage.getItem(ADDITIONAL_CACHE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (isValidCatalog(parsed, 101, 200)) {
+          additionalBoards = parsed;
+          renderAdditionalBoardChoices();
+          return;
+        }
+        localStorage.removeItem(ADDITIONAL_CACHE_KEY);
+      }
+    } catch (error) {
+      // Continue with the server catalog.
+    }
+
+    const response = await fetch("/api/player/boards/additional", { method: "GET" });
+    const data = await response.json();
+    if (!response.ok || !data.success || !isValidCatalog(data.boards, 101, 200)) {
+      throw new Error(data.error || "Could not load cartelas 101–200.");
+    }
+    additionalBoards = data.boards;
+    try {
+      localStorage.setItem(ADDITIONAL_CACHE_KEY, JSON.stringify(additionalBoards));
+    } catch (error) {
+      // The in-memory catalog remains usable.
+    }
     renderAdditionalBoardChoices();
   }
 
@@ -209,9 +242,9 @@
         const cell = document.createElement("button");
         const free = rowIndex === 2 && columnIndex === 2;
         cell.type = "button";
-        cell.disabled = true;
         cell.className = "player-cell" + (free ? " free" : "");
         cell.textContent = free ? "★" : String(value);
+        if (!free) cell.addEventListener("click", () => cell.classList.toggle("marked"));
         cardFragment.appendChild(cell);
       });
     });
@@ -227,6 +260,9 @@
   addBoardButton.addEventListener("click", () => {
     additionalBoardPicker.hidden = false;
     additionalBoardPicker.scrollIntoView({ behavior: "smooth", block: "start" });
+    loadAdditionalCatalog().catch(error => {
+      additionalBoardPreview.textContent = error.message;
+    });
   });
 
   cancelAdditionalBoardButton.addEventListener("click", () => {
@@ -239,7 +275,7 @@
 
   confirmAdditionalBoardButton.addEventListener("click", () => {
     const number = Number(additionalPreviewedBoard);
-    const board = boards && boards[String(number)];
+    const board = additionalBoards && additionalBoards[String(number)];
     if (!board || selectedBoards.has(number)) return;
     const area = document.createElement("section");
     area.className = "player-card-area";
@@ -257,9 +293,9 @@
       const cell = document.createElement("button");
       const free = rowIndex === 2 && columnIndex === 2;
       cell.type = "button";
-      cell.disabled = true;
       cell.className = "player-cell" + (free ? " free" : "");
       cell.textContent = free ? "★" : String(value);
+      if (!free) cell.addEventListener("click", () => cell.classList.toggle("marked"));
       grid.appendChild(cell);
     }));
     const caption = document.createElement("p");
