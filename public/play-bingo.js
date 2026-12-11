@@ -222,6 +222,7 @@
         cache: "no-store"
       });
       currentRoom = data.room;
+      if (currentRoom.status === "completed") stopRoomTimers();
       if (currentRoom.status === "waiting") {
         renderLobby(currentRoom);
         return;
@@ -350,6 +351,7 @@
       });
       currentRoom = data.room;
       renderGame(currentRoom);
+      if (currentRoom.status === "completed") stopRoomTimers();
     } catch (error) {
       window.alert(error.message);
       button.disabled = false;
