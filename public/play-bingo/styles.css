@@ -470,3 +470,9 @@ body.play-bingo-body{margin:0;padding:0;background:radial-gradient(ellipse at to
   min-height: 36px;
   padding: 6px 10px;
 }
+
+
+/* Keep only 5px below each Bingo button in multi-cartela mode. */
+.app.game-active .player-cards-container.has-multiple-cartelas .player-card-area {
+  padding-bottom: 5px;
+}
