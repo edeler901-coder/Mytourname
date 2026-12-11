@@ -11,7 +11,7 @@
 html,body{min-height:100%;background:#120a22}
 body.play-bingo-body{
   margin:0;
-  padding:8px 5px 28px;
+  padding:0;
   background:radial-gradient(ellipse at top,#2b1750 0,#120a22 58%);
   color:#fff;
 }
@@ -19,7 +19,7 @@ body.play-bingo-body{
   width:min(480px,100%);
   max-width:480px;
   margin:0 auto;
-  padding:20px 8px 30px;
+  padding:20px 8px 100px;
   color:#f4f5fb;
 }
 .play-bingo-page{width:100%;min-width:0}
@@ -236,7 +236,7 @@ body.play-bingo-body{
 
 /* Keep the tournament game-room geometry and component dimensions.
    Only the Play Bingo palette is changed below. */
-.play-bingo-theme .game-room{width:100%;padding:10px 0 30px;color:#fff}
+.play-bingo-theme .game-room{width:100%;padding:10px 0 110px;color:#fff}
 .play-bingo-theme .game-info-bar{
   background:#211536;
   border:1px solid #604184;
