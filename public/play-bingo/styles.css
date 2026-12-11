@@ -156,7 +156,11 @@ body.play-bingo-body{margin:0;padding:0;background:radial-gradient(ellipse at to
 .app.game-active .recent-calls-panel {
   margin:0 0 3px;
 }
-.app.game-active .game-main { min-width:0; }
+.app.game-active .game-main {
+  min-width:0;
+  width:95%;
+  justify-self:end;
+}
 .app.game-active .countdown-box {
   min-height:43px;
   height:43px;
