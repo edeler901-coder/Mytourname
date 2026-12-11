@@ -18,6 +18,20 @@ async function debitPlayer(db, matchId, playerId, player) {
   return result.committed && !!(result.snapshot.val() || {}).playBingoDebits?.[matchId];
 }
 
+async function refundPlayer(db, matchId, playerId) {
+  await db.ref("players/" + playerId).transaction(account => {
+    if (!account || !account.playBingoDebits || !account.playBingoDebits[matchId]) return account;
+    account.playBingoRefunds = account.playBingoRefunds || {};
+    if (account.playBingoRefunds[matchId]) return account;
+    const debit = account.playBingoDebits[matchId];
+    account[debit.wallet] = Number(account[debit.wallet] || 0) + Number(debit.amount || 0);
+    account.playBingoRefunds[matchId] = { amount: Number(debit.amount || 0), wallet: debit.wallet, refundedAt: Date.now() };
+    delete account.playBingoDebits[matchId];
+    if (account.transactions) delete account.transactions["play-bingo-stake-" + matchId];
+    return account;
+  });
+}
+
 async function startPendingMatch(db) {
   const ref = db.ref(MATCH_PATH);
   const snapshot = await ref.once("value");
@@ -41,6 +55,12 @@ async function startPendingMatch(db) {
   if (!latest || latest.matchId !== match.matchId || latest.status !== "countdown") return;
   const activePlayers = Object.values(latest.players || {}).filter(p => p.debited);
   if (activePlayers.length < 2) {
+    for (const [id, player] of Object.entries(latest.players || {})) {
+      if (player.debited) {
+        await refundPlayer(db, match.matchId, id);
+        await ref.child("players/" + id).update({ debited: false });
+      }
+    }
     await ref.update({ status: "waiting", countdownEndsAt: null });
     return;
   }
