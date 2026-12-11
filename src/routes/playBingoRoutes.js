@@ -287,8 +287,8 @@ function createRoutes(dependencies) {
       let rejectionReason=null;
       const result=await roomRef.transaction(current=>{
         rejectionReason=null;
-        if(!current || current.gameId!==gameId) {
-          rejectionReason="The game changed. Please select your cartela again."; return;
+        if(!current) {
+          rejectionReason="The shared room is not available. Please try again."; return;
         }
         if(current.status==="completed") { rejectionReason="The current game has finished."; return; }
         const room=current;
