@@ -1,7 +1,7 @@
 
 const { db } = require("../config/firebase");
 
-const TOTAL_BOARDS = 100;
+const TOTAL_BOARDS = 200;
 
 const COLUMNS = {
   B: [1, 15],
@@ -102,13 +102,24 @@ async function ensureBoardCatalog() {
 
   const result = await catalogRef.transaction((current) => {
     const catalog = current || {};
+    const usedLayouts = new Set(
+      Object.values(catalog)
+        .filter(entry => entry && entry.card)
+        .map(entry => JSON.stringify(entry.card))
+    );
 
     for (let number = 1; number <= TOTAL_BOARDS; number++) {
       const key = String(number);
+      if (catalog[key]) continue;
 
-      if (!catalog[key]) {
-        catalog[key] = generated[key];
+      let entry = generated[key];
+      let attempt = 0;
+      while (usedLayouts.has(JSON.stringify(entry.card))) {
+        attempt += 1;
+        entry = { boardNumber: number, card: generateBoard(number, attempt) };
       }
+      catalog[key] = entry;
+      usedLayouts.add(JSON.stringify(entry.card));
     }
 
     return catalog;
@@ -118,7 +129,7 @@ async function ensureBoardCatalog() {
     throw new Error("Unable to initialize permanent board catalog.");
   }
 
-  console.log("Permanent Bingo boards ready: 100");
+  console.log("Permanent Bingo boards ready: 200");
 
   return result.snapshot.val();
 }
