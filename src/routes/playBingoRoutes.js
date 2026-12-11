@@ -157,7 +157,20 @@ function createRoutes(dependencies) {
           rejectionReason="The game has already started. Please join the next game."; return;
         }
         const players=room.players || {};
-        if(players[telegramId]) return room;
+        if(players[telegramId]) {
+          if(room.status==="countdown" && Date.now() >= Number(room.countdownEndsAt || 0)) {
+            rejectionReason="Cartelas are locked because the countdown has finished."; return;
+          }
+          if(room.status!=="waiting" && room.status!=="countdown") {
+            rejectionReason="Cartelas can only be changed before the game starts."; return;
+          }
+          if(Object.values(players).some(player=>String(player.telegramId)!==telegramId && Number(player.boardNumber)===boardNumber)) {
+            rejectionReason="That board is already taken. Choose another board."; return;
+          }
+          players[telegramId]={...players[telegramId],displayName,boardNumber,card:board.rows};
+          room.players=players;
+          return room;
+        }
         if(Object.keys(players).length>=100) { rejectionReason="The shared room is full."; return; }
         if(Object.values(players).some(player=>Number(player.boardNumber)===boardNumber)) {
           rejectionReason="That board is already taken. Choose another board."; return;
