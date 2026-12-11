@@ -383,7 +383,7 @@
       window.scrollTo(0, 0);
       renderMatch(match);
       if (stateTimer) clearInterval(stateTimer);
-      stateTimer = setInterval(refreshMatchState, 1500);
+      stateTimer = setInterval(refreshMatchState, 1000);
       await loadBalances();
     } catch (error) {
       selectedBoards.delete(Number(previewedBoard));
