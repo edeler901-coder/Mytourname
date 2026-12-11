@@ -142,7 +142,7 @@ body.play-bingo-body{margin:0;padding:0;background:radial-gradient(ellipse at to
 .app.game-active .called-number {
   display:grid;
   place-items:center;
-  aspect-ratio:1;
+  aspect-ratio:1 / 0.9;
   min-width:0;
   border-radius:6px;
   background:#484953;
