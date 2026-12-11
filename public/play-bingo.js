@@ -241,7 +241,7 @@
     document.getElementById("gameRoomCalls").textContent = (room.drawnNumbers || []).length + " / 75";
     document.getElementById("gameRoomStatus").textContent = room.status === "completed" ? "FINISHED" : "LIVE";
     document.getElementById("gameCountdownLabel").textContent =
-      room.status === "completed" ? "Finished" : room.isHost ? "Host is calling" : "Numbers are being called";
+      room.status === "completed" ? "Finished" : "Numbers called every 5 seconds";
     const latest = Number(room.lastCalledNumber || 0);
     document.getElementById("latestCall").textContent = latest ? letterFor(latest) + "-" + latest : "—";
     renderCalledNumbers(room.drawnNumbers || []);
