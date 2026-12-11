@@ -34,7 +34,9 @@ function menu() {
     ? { text: "🏆 Play Tournament", web_app: { url: WEBAPP_URL } }
     : { text: "🏆 Play Tournament", callback_data: "m:tournament" };
   const rows = [
-    [tournamentButton, { text: "🎯 Play Bingo", callback_data: "m:play_bingo" }],
+    [tournamentButton, WEBAPP_URL && WEBAPP_URL.startsWith("https://")
+      ? { text: "🎯 Play Bingo", web_app: { url: new URL("play-bingo.html", WEBAPP_URL.endsWith("/") ? WEBAPP_URL : WEBAPP_URL + "/").toString() } }
+      : { text: "🎯 Play Bingo", callback_data: "m:play_bingo" }],
     [{ text: "💳 Deposit", callback_data: "m:deposit" }, { text: "💸 Withdraw", callback_data: "m:withdraw" }],
     [{ text: "💰 Balance", callback_data: "m:balance" }, { text: "👤 Profile", callback_data: "m:profile" }],
     [{ text: "🔁 Transfer Money", callback_data: "m:transfer" }, { text: "🎁 Bonus & Referrals", callback_data: "m:referrals" }]
