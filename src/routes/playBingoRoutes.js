@@ -6,11 +6,13 @@ const PRIZE_PER_CARTELA = 8;
 const LOBBY_MS = 30000;
 const DRAW_INTERVAL_MS = 4000;
 const MATCH_PATH = "playBingo/activeMatch";
+const { ensurePlayBingoCatalog } = require("../services/playBingoBoardCatalog");
 
 function createRoutes({ db, requireTelegramAuth, getPlayerDisplayName }) {
   const router = express.Router();
 
   async function getCatalogBoard(number) {
+    if (number > 100) await ensurePlayBingoCatalog(db);
     const snap = await db.ref("gameConfig/playBingoBoardCatalog/" + number).once("value");
     let entry = snap.val();
     if (!entry && number <= 100) {
