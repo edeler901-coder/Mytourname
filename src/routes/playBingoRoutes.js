@@ -152,146 +152,207 @@ function createRoutes(dependencies) {
   }
 
 
-  async function advanceRoomIfDue(code, room) {
-    if (!room) return room;
-    const roomRef = db.ref("playBingoRooms/" + code);
+  // One authoritative server-side state machine for the permanent shared room.
+  // Every transition is committed through one RTDB transaction, so multiple
+  // server instances cannot call two numbers for the same interval.
+  async function advanceRoomIfDue(code) {
+    if (normalizeCode(code) !== "SHARED") throw new Error("Play Bingo uses one shared room.");
+    const roomRef = db.ref("playBingoRooms/shared");
+    const now = Date.now();
+
     const result = await roomRef.transaction(current => {
       if (!current) return;
-      const now = Date.now();
-      if (current.status === "completed") {
-        if (!Number(current.resultDisplayUntil || 0)) {
-          current.claimWindowEndsAt = Number(current.claimWindowEndsAt || now);
+
+      const players = current.players && typeof current.players === "object"
+        ? current.players : {};
+      const playerCount = Object.values(players).filter(player =>
+        player && typeof player === "object"
+      ).length;
+
+      // WAITING -> COUNTDOWN: the second player starts the 30-second clock.
+      if (current.status === "waiting") {
+        if (playerCount < 2) return;
+        current.status = "countdown";
+        current.countdownStartedAt = now;
+        current.countdownEndsAt = now + 30000;
+        console.log("Play Bingo: countdown started.", {
+          playerCount, gameId: current.gameId || null
+        });
+        return current;
+      }
+
+      // COUNTDOWN -> IN_PROGRESS: never start before a full valid 30 seconds.
+      if (current.status === "countdown") {
+        if (playerCount < 2) {
+          current.status = "waiting";
+          current.countdownStartedAt = 0;
+          current.countdownEndsAt = 0;
+          return current;
+        }
+
+        let deadline = Number(current.countdownEndsAt);
+        if (Number.isFinite(deadline) && deadline > 0 && deadline < 1000000000000) {
+          deadline *= 1000;
+          current.countdownEndsAt = deadline;
+        }
+        if (!Number.isFinite(deadline) || deadline <= 0) {
+          current.countdownStartedAt = now;
+          current.countdownEndsAt = now + 30000;
+          console.warn("Play Bingo: repaired missing countdown deadline; 30 seconds restarted.", {
+            playerCount, gameId: current.gameId || null
+          });
+          return current;
+        }
+        if (now < deadline) return;
+
+        const drawn = Array.isArray(current.drawnNumbers)
+          ? current.drawnNumbers.map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= 75)
+          : [];
+        const uniqueDrawn = [...new Set(drawn)];
+        const remaining = Array.from({ length: 75 }, (_, index) => index + 1)
+          .filter(number => !uniqueDrawn.includes(number));
+
+        current.countdownStartedAt = 0;
+        current.countdownEndsAt = 0;
+        current.startedAt = now;
+
+        if (!remaining.length) {
+          current.drawnNumbers = uniqueDrawn;
+          current.status = "completed";
+          current.claimWindowEndsAt = now + 1500;
           current.resultDisplayUntil = now + 5000;
           return current;
         }
-        const resetAt = Number(current.resultDisplayUntil || 0);
-        if (resetAt && now >= resetAt) {
-          current.lastResult = {
-            winners: Array.isArray(current.winners) ? current.winners : (current.winner ? [current.winner] : []),
-            noWinner: !(Array.isArray(current.winners) && current.winners.length) && !current.winner,
-            completedAt: now
-          };
-          current.status = "waiting";
-          current.gameId = crypto.randomUUID();
-          current.players = {};
-          current.drawnNumbers = [];
-          current.lastCalledNumber = null;
-          current.lastCalledAt = 0;
-          current.startedAt = 0;
-          current.countdownEndsAt = 0;
-          current.winner = null;
-          current.winners = [];
-          current.claimWindowEndsAt = 0;
-          current.resultDisplayUntil = 0;
-        }
+
+        const firstCall = remaining[Math.floor(Math.random() * remaining.length)];
+        current.status = "in_progress";
+        current.drawnNumbers = uniqueDrawn.concat(firstCall);
+        current.lastCalledNumber = firstCall;
+        current.lastCalledAt = now;
+        console.log("Play Bingo: game started; first number called.", {
+          playerCount, firstCall, gameId: current.gameId || null
+        });
         return current;
       }
-      if (current.status === "countdown") {
-        const playerCount = Object.keys(current.players || {}).length;
-        if (playerCount < 2) {
-          current.status = "waiting";
-          current.countdownEndsAt = 0;
+
+      // IN_PROGRESS -> next call: exactly one new number per five seconds.
+      if (current.status === "in_progress") {
+        const drawn = Array.isArray(current.drawnNumbers)
+          ? [...new Set(current.drawnNumbers.map(Number).filter(n =>
+              Number.isInteger(n) && n >= 1 && n <= 75
+            ))]
+          : [];
+
+        if (drawn.length >= 75) {
+          current.status = "completed";
+          current.claimWindowEndsAt = now + 1500;
+          current.resultDisplayUntil = now + 5000;
           return current;
         }
 
-        // Older/incomplete room records can have a missing or malformed
-        // deadline. The client displays those as 00, so recover by starting
-        // immediately instead of leaving the shared room stuck forever.
-        let end = Number(current.countdownEndsAt);
-        if (Number.isFinite(end) && end > 0 && end < 1000000000000) {
-          end *= 1000; // tolerate Unix timestamps stored in seconds
-          current.countdownEndsAt = end;
+        if (drawn.length > 0) {
+          const lastCallAt = Number(current.lastCalledAt || current.startedAt || 0);
+          if (!lastCallAt || now - lastCallAt < 5000) return;
         }
-        const deadlineInvalid = !Number.isFinite(end) || end <= 0;
-        if (deadlineInvalid || now >= end) {
-          // Start and publish the first call in the same atomic transaction.
-          const drawn = Array.isArray(current.drawnNumbers) ? current.drawnNumbers : [];
-          const remaining = Array.from({length:75}, (_,i)=>i+1).filter(n=>!drawn.includes(n));
-          current.status = "in_progress";
-          current.startedAt = now;
-          current.countdownEndsAt = 0;
-          if (remaining.length) {
-            const number = remaining[Math.floor(Math.random() * remaining.length)];
-            current.drawnNumbers = drawn.concat(number);
-            current.lastCalledNumber = number;
-            current.lastCalledAt = now;
-          } else {
-            current.status = "completed";
-            current.claimWindowEndsAt = now;
-            current.resultDisplayUntil = now + 5000;
-          }
-          console.log("Play Bingo countdown advanced.", {
-            reason: deadlineInvalid ? "missing_or_invalid_deadline" : "deadline_reached",
-            playerCount,
-            firstCall: current.lastCalledNumber || null,
-            gameId: current.gameId || null
-          });
+
+        const remaining = Array.from({ length: 75 }, (_, index) => index + 1)
+          .filter(number => !drawn.includes(number));
+        if (!remaining.length) {
+          current.status = "completed";
+          current.claimWindowEndsAt = now + 1500;
+          current.resultDisplayUntil = now + 5000;
+          return current;
+        }
+
+        const calledNumber = remaining[Math.floor(Math.random() * remaining.length)];
+        current.drawnNumbers = drawn.concat(calledNumber);
+        current.lastCalledNumber = calledNumber;
+        current.lastCalledAt = now;
+
+        if (current.drawnNumbers.length === 75) {
+          current.status = "completed";
+          current.claimWindowEndsAt = now + 1500;
+          current.resultDisplayUntil = now + 5000;
         }
         return current;
       }
-      if (current.status !== "in_progress") return;
-      const anchor = Number(current.lastCalledAt || current.startedAt || 0);
-      if (!anchor || now - anchor < 5000) return;
-      const drawn = Array.isArray(current.drawnNumbers) ? current.drawnNumbers : [];
-      const remaining = Array.from({length:75}, (_,i)=>i+1).filter(n=>!drawn.includes(n));
-      if (!remaining.length) {
-        current.status = "completed";
-        current.claimWindowEndsAt = now;
-        current.resultDisplayUntil = now + 5000;
+
+      // COMPLETED -> WAITING: show the result, then clear the room for the next game.
+      if (current.status === "completed") {
+        if (!Number(current.resultDisplayUntil || 0)) {
+          current.claimWindowEndsAt = Number(current.claimWindowEndsAt || (now + 1500));
+          current.resultDisplayUntil = now + 5000;
+          return current;
+        }
+
+        if (now < Number(current.resultDisplayUntil)) return current;
+
+        current.lastResult = {
+          winners: Array.isArray(current.winners)
+            ? current.winners
+            : (current.winner ? [current.winner] : []),
+          noWinner: !(Array.isArray(current.winners) && current.winners.length) && !current.winner,
+          completedAt: now
+        };
+        current.status = "waiting";
+        current.gameId = crypto.randomUUID();
+        current.players = {};
+        current.drawnNumbers = [];
+        current.lastCalledNumber = null;
+        current.lastCalledAt = 0;
+        current.startedAt = 0;
+        current.countdownStartedAt = 0;
+        current.countdownEndsAt = 0;
+        current.winner = null;
+        current.winners = [];
+        current.claimWindowEndsAt = 0;
+        current.resultDisplayUntil = 0;
+        console.log("Play Bingo: room reset for next game.", {
+          previousGameId: current.lastResult && current.lastResult.gameId || null
+        });
         return current;
       }
-      const number=remaining[Math.floor(Math.random()*remaining.length)];
-      current.drawnNumbers=drawn.concat(number);
-      current.lastCalledNumber=number;
-      current.lastCalledAt=now;
-      if (current.drawnNumbers.length === 75) {
-        current.status = "completed";
-        current.claimWindowEndsAt = now;
-        current.resultDisplayUntil = now + 5000;
-      }
-      return current;
+
+      return;
     });
-    if(result.committed) return result.snapshot.val();
-    const latest=await roomRef.once("value");
-    return latest.val() || room;
+
+    if (result && result.snapshot) return result.snapshot.val();
+    const latest = await roomRef.once("value");
+    return latest.val();
   }
 
   let engineTimer = null;
+  let engineTickRunning = false;
+
+  async function runSharedGameEngine() {
+    if (engineTickRunning) return;
+    engineTickRunning = true;
+    try {
+      await advanceRoomIfDue("SHARED");
+    } catch (error) {
+      console.error("Play Bingo game engine tick failed:", error);
+    } finally {
+      engineTickRunning = false;
+    }
+  }
 
   function scheduleEngineTick() {
     if (engineTimer) return;
-    engineTimer = setTimeout(async () => {
-      engineTimer = null;
-      try {
-        const roomRef = db.ref("playBingoRooms/shared");
-        const snapshot = await roomRef.once("value");
-        const room = snapshot.val();
-        if (room && ["countdown", "in_progress", "completed"].includes(room.status)) {
-          await advanceRoomIfDue("shared", room);
-        }
-      } catch (error) {
-        console.error("Play Bingo game engine tick failed:", error);
-      } finally {
-        // Keep the one-second engine loop alive even while the room is waiting.
-        // This prevents a join racing with a timer that just observed "waiting".
-        scheduleEngineTick();
-      }
-    }, 1000);
+    // The engine runs independently of browser polling and player connections.
+    engineTimer = setInterval(runSharedGameEngine, 1000);
+    if (engineTimer && typeof engineTimer.unref === "function") engineTimer.unref();
+    runSharedGameEngine();
   }
 
-  // Resume the shared game engine after a server restart.
+  // Start the server-owned engine on application startup and resume any saved game.
   scheduleEngineTick();
 
   async function readRoom(code) {
     if (normalizeCode(code) !== "SHARED") throw new Error("Play Bingo uses one shared room.");
+    await advanceRoomIfDue("SHARED");
     const snapshot = await db.ref("playBingoRooms/shared").once("value");
-    let room = snapshot.val();
+    const room = snapshot.val();
     if (!room) throw new Error("The shared room is waiting for players.");
-    // The room read is also a safety-net game tick: if the countdown has
-    // expired, advance it even if the background timer missed its tick.
-    if (["countdown", "in_progress", "completed"].includes(room.status)) {
-      room = await advanceRoomIfDue("shared", room);
-    }
     return room;
   }
 
