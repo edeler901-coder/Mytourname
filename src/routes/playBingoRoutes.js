@@ -183,10 +183,14 @@ async function creditHouse(db, matchId) {
   const match = (await db.ref(MATCH_PATH).once("value")).val();
   if (!match || match.matchId !== matchId) throw new Error("Play Bingo match not found for house settlement.");
   const amount = Number(match.houseAmount || 0);
-  const ledgerRef = db.ref("playBingo/house/settlements/" + matchId);
-  await ledgerRef.transaction(current => current && current.status === "paid"
-    ? current
-    : { amount, status: "paid", paidAt: Date.now() });
+  await db.ref("playBingo/house").transaction(house => {
+    house = house || {};
+    house.settlements = house.settlements || {};
+    if (house.settlements[matchId]) return house;
+    house.balance = Number(house.balance || 0) + amount;
+    house.settlements[matchId] = { amount, status: "paid", paidAt: Date.now() };
+    return house;
+  });
 }
 
 async function settleWinner(db, matchId, winnerId, prize) {
