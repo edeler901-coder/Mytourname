@@ -262,8 +262,10 @@
     changeCartela.hidden = !(room.status === "waiting" ||
       (room.status === "countdown" && Date.now() < Number(room.countdownEndsAt || 0)));
     const bingo = document.getElementById("bingoBtn");
-    bingo.disabled = room.status !== "in_progress";
-    bingo.textContent = room.status === "completed" ? "GAME FINISHED" : "BINGO!";
+    const claimWindowOpen = room.status === "completed" &&
+      Date.now() <= Number(room.claimWindowEndsAt || 0);
+    bingo.disabled = room.status !== "in_progress" && !claimWindowOpen;
+    bingo.textContent = room.status === "completed" && !claimWindowOpen ? "GAME FINISHED" : "BINGO!";
     const result = document.getElementById("gameResult");
     const winners = Array.isArray(room.winners) ? room.winners : (room.winner ? [room.winner] : []);
     const winnerPopup = document.getElementById("winnerPopup");
