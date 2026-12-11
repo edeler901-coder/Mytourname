@@ -55,9 +55,20 @@ async function releaseWorkerLock(db, owner) {
 }
 
 async function startPendingMatch(db, owner = "play-bingo-" + crypto.randomBytes(16).toString("hex")) {
-  if (!(await acquireWorkerLock(db, owner))) return;
+  if (!(await acquireWorkerLock(db, owner))) {
+    console.warn("Play Bingo start skipped: worker lock is held.");
+    return;
+  }
   try {
+    const before = (await db.ref(MATCH_PATH).once("value")).val();
+    console.log("Play Bingo start attempt:", before && before.matchId, before && before.status,
+      "countdownEndsAt:", before && before.countdownEndsAt, "now:", Date.now());
     await processPendingMatch(db);
+    const after = (await db.ref(MATCH_PATH).once("value")).val();
+    console.log("Play Bingo start result:", after && after.matchId, after && after.status);
+  } catch (error) {
+    console.error("Play Bingo start processing failed:", error);
+    throw error;
   } finally {
     await releaseWorkerLock(db, owner);
   }
@@ -76,6 +87,7 @@ async function processPendingMatch(db) {
   const players = Object.entries(match.players || {});
   for (const [id, player] of players) {
     if (!player.debited && !(await debitPlayer(db, match.matchId, id, player))) {
+      console.error("Play Bingo payment failed:", { matchId: match.matchId, playerId: id, wallet: player.wallet, stake: player.stake });
       await ref.child("players/" + id).update({ paymentFailed: true });
       await ref.transaction(current => {
         if (!current || current.matchId !== match.matchId || current.status !== "countdown") return;
@@ -86,6 +98,7 @@ async function processPendingMatch(db) {
       continue;
     }
     await ref.child("players/" + id).update({ debited: true });
+    console.log("Play Bingo payment confirmed:", { matchId: match.matchId, playerId: id });
   }
   const latest = (await ref.once("value")).val();
   if (!latest || latest.matchId !== match.matchId || latest.status !== "countdown") return;
@@ -97,6 +110,7 @@ async function processPendingMatch(db) {
       return current;
     });
     if (resetStarted.committed && resetStarted.snapshot.val()) {
+      console.warn("Play Bingo resetting lobby: fewer than two paid players.", { matchId: match.matchId, paidPlayers: activePlayers.length });
       await finishAbortedMatchReset(db, resetStarted.snapshot.val());
     }
     return;
@@ -113,6 +127,9 @@ async function processPendingMatch(db) {
     current.calledNumbers = [];
     return current;
   });
+  const started = (await ref.once("value")).val();
+  console.log("Play Bingo countdown transition:", started && started.matchId, started && started.status,
+    "paidPlayers:", activePlayers.length, "cartelas:", totalCartelas);
 }
 
 async function finishAbortedMatchReset(db, match) {
@@ -173,46 +190,18 @@ async function recordHouseSettlement(db, match) {
 
 function startPlayBingoWorker(db) {
   let busy = false;
-  let countdownTimer = null;
-  let scheduledMatchId = null;
-  let scheduledEndAt = null;
-
-  async function scheduleCountdownStart() {
-    const match = (await db.ref(MATCH_PATH).once("value")).val();
-    if (!match || match.status !== "countdown" || !Number(match.countdownEndsAt)) {
-      if (countdownTimer) clearTimeout(countdownTimer);
-      countdownTimer = null;
-      scheduledMatchId = null;
-      scheduledEndAt = null;
-      return;
-    }
-
-    const matchId = match.matchId;
-    const endAt = Number(match.countdownEndsAt);
-    if (countdownTimer && scheduledMatchId === matchId && scheduledEndAt === endAt) return;
-
-    if (countdownTimer) clearTimeout(countdownTimer);
-    scheduledMatchId = matchId;
-    scheduledEndAt = endAt;
-    countdownTimer = setTimeout(async () => {
-      countdownTimer = null;
-      scheduledMatchId = null;
-      scheduledEndAt = null;
-      try {
-        await startPendingMatch(db);
-      } catch (error) {
-        console.error("Play Bingo countdown start failed:", error);
-      }
-    }, Math.max(0, endAt - Date.now()));
-  }
 
   setInterval(async () => {
     if (busy) return;
     busy = true;
     try {
-      await scheduleCountdownStart();
       const current = (await db.ref(MATCH_PATH).once("value")).val();
-      if (current && current.status === "resetting") await startPendingMatch(db);
+      if (current && current.status === "countdown" &&
+          Date.now() >= Number(current.countdownEndsAt || 0)) {
+        await startPendingMatch(db);
+      } else if (current && current.status === "resetting") {
+        await startPendingMatch(db);
+      }
       await drawNextNumber(db);
     } catch (error) {
       console.error("Play Bingo worker error:", error);
@@ -221,7 +210,7 @@ function startPlayBingoWorker(db) {
     }
   }, 1000);
 
-  console.log("Play Bingo worker started with scheduled countdown start.");
+  console.log("Play Bingo worker started; expired countdowns are retried every second.");
 }
 
 module.exports = { startPlayBingoWorker, startPendingMatch, drawNextNumber, debitPlayer, creditHouse };
