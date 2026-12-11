@@ -189,9 +189,28 @@ function createRoutes(dependencies) {
       if (current.status === "countdown") {
         const end = Number(current.countdownEndsAt || 0);
         if (end && now >= end) {
+          // Start the game and publish the first call in the same atomic
+          // transaction. This prevents a room remaining at COUNTDOWN/0
+          // while waiting for a separate engine tick.
+          const drawn = Array.isArray(current.drawnNumbers) ? current.drawnNumbers : [];
+          const remaining = Array.from({length:75}, (_,i)=>i+1).filter(n=>!drawn.includes(n));
           current.status = "in_progress";
-          current.startedAt = end;
-          current.lastCalledAt = end;
+          current.startedAt = now;
+          if (remaining.length) {
+            const number = remaining[Math.floor(Math.random() * remaining.length)];
+            current.drawnNumbers = drawn.concat(number);
+            current.lastCalledNumber = number;
+            current.lastCalledAt = now;
+          } else {
+            current.status = "completed";
+            current.claimWindowEndsAt = now;
+            current.resultDisplayUntil = now + 5000;
+          }
+          console.log("Play Bingo countdown completed; game is live.", {
+            playerCount: Object.keys(current.players || {}).length,
+            firstCall: current.lastCalledNumber || null,
+            gameId: current.gameId || null
+          });
         }
         return current;
       }
