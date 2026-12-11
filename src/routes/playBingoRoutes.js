@@ -10,6 +10,7 @@ async function chargePlayBingoStake(db, telegramId, gameId) {
   const playerRef = db.ref("players/" + telegramId);
   const paymentId = "play_bingo_" + gameId + "_" + telegramId;
   let reason = null;
+  const paymentCreatedAt = Date.now();
   const result = await playerRef.transaction(player => {
     reason = null;
     if (!player) { reason = "wallet_missing_in_transaction"; return null; }
@@ -32,7 +33,7 @@ async function chargePlayBingoStake(db, telegramId, gameId) {
     player.playBingoPayments[paymentId] = {
       type: "play_bingo_cartela_stake", amount: PLAY_BINGO_STAKE,
       mainBalancePaid: mainPaid, bonusBalancePaid: bonusPaid,
-      gameId, status: "completed", createdAt: Date.now()
+      gameId, status: "completed", createdAt: paymentCreatedAt
     };
     return player;
   });
@@ -41,7 +42,12 @@ async function chargePlayBingoStake(db, telegramId, gameId) {
   if (!payment || payment.status !== "completed" || Number(payment.amount) !== PLAY_BINGO_STAKE) {
     throw new Error(reason || "Could not charge the 10 Br cartela stake. No cartela was reserved.");
   }
-  return { paymentId, balance: Number(latest.balance), bonusBalance: Number(latest.bonusBalance || 0) };
+  return {
+    paymentId,
+    newlyCharged: Number(payment.createdAt) === paymentCreatedAt,
+    balance: Number(latest.balance),
+    bonusBalance: Number(latest.bonusBalance || 0)
+  };
 }
 
 async function refundPlayBingoStake(db, telegramId, paymentId) {
@@ -281,17 +287,23 @@ function createRoutes(dependencies) {
       if(!existingPlayer) {
         const payment=await chargePlayBingoStake(db,telegramId,gameId);
         paymentId=payment.paymentId;
-        charged=true;
+        charged=payment.newlyCharged;
       }
 
       let rejectionReason=null;
       const result=await roomRef.transaction(current=>{
         rejectionReason=null;
-        if(!current) {
-          rejectionReason="The shared room is not available. Please try again."; return;
+        if(current && current.status==="completed") {
+          rejectionReason="The current game has finished."; return;
         }
-        if(current.status==="completed") { rejectionReason="The current game has finished."; return; }
-        const room=current;
+        // Re-create the permanent shared room inside this same transaction if
+        // another request/reset cleared it after the initial read.
+        const room=current || {
+          code:"SHARED",status:"waiting",createdAt:Date.now(),gameId,
+          players:{},drawnNumbers:[],lastCalledNumber:null,lastCalledAt:0,
+          countdownEndsAt:0,startedAt:0,winner:null
+        };
+        if(!room.gameId) room.gameId=gameId;
         if(room.status!=="waiting" && room.status!=="countdown") {
           rejectionReason="The game has already started. Please join the next game."; return;
         }
