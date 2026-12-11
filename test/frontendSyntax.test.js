@@ -4,14 +4,25 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
+function assertJavaScriptFilesParse(relativePaths) {
+  for (const relativePath of relativePaths) {
+    const filePath = path.join(__dirname, "..", relativePath);
+    const source = fs.readFileSync(filePath, "utf8");
+    assert.doesNotThrow(
+      () => new vm.Script(source, { filename: filePath }),
+      relativePath + " must have valid JavaScript syntax"
+    );
+  }
+}
+
 test("browser application JavaScript has valid syntax", () => {
-  const appPath = path.join(__dirname, "..", "public", "app.js");
-  const source = fs.readFileSync(appPath, "utf8");
-  assert.doesNotThrow(() => new vm.Script(source, { filename: appPath }));
+  assertJavaScriptFilesParse(["public/app.js", "public/play-bingo.js"]);
 });
 
-test("active server JavaScript has valid syntax", () => {
-  const serverPath = path.join(__dirname, "..", "src", "server.js");
-  const source = fs.readFileSync(serverPath, "utf8");
-  assert.doesNotThrow(() => new vm.Script(source, { filename: serverPath }));
+test("server JavaScript has valid syntax", () => {
+  assertJavaScriptFilesParse([
+    "src/server.js",
+    "src/app.js",
+    "src/routes/playBingoRoutes.js"
+  ]);
 });
