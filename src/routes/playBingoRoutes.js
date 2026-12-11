@@ -49,7 +49,13 @@ function makePublicRoom(room, viewerId) {
     lastCalledNumber: room.lastCalledNumber || null,
     lastCalledAt: Number(room.lastCalledAt || 0),
     startedAt: Number(room.startedAt || 0),
-    winner: room.winner || null,
+    winner: room.winner ? {
+      displayName: room.winner.displayName,
+      boardNumber: room.winner.boardNumber,
+      card: room.winner.card,
+      claimedAt: room.winner.claimedAt,
+      isYou: String(room.winner.telegramId) === String(viewerId)
+    } : null,
     isHost: String(room.hostId) === String(viewerId),
     ownBoardNumber: viewer ? viewer.boardNumber : null,
     ownCard: viewer ? viewer.card : null
