@@ -248,7 +248,7 @@ body.play-bingo-body{margin:0;padding:0;background:radial-gradient(ellipse at to
 .app.game-active .player-card-grid {
   display:grid;
   grid-template-columns:repeat(5,minmax(0,1fr));
-  gap:5px;
+  gap:3px;
 }
 .app.game-active .player-cell {
   display:grid;
