@@ -452,20 +452,31 @@
     resetAdditionalBoardSelection();
   });
 
-  confirmAdditionalBoardButton.addEventListener("click", () => {
+  confirmAdditionalBoardButton.addEventListener("click", async () => {
     const numbers = Array.from(additionalSelectedBoards)
       .filter(number => !selectedBoards.has(number))
       .sort((a, b) => a - b);
     if (!numbers.length || !additionalBoards) return;
-
-    numbers.forEach(number => {
-      const board = additionalBoards[String(number)];
-      if (board) appendAdditionalCartela(number, board);
-    });
-
-    additionalBoardPicker.hidden = true;
-    gameRoomMain.hidden = false;
-    resetAdditionalBoardSelection();
+    confirmAdditionalBoardButton.disabled = true;
+    try {
+      await api("/api/play-bingo/add-cartelas", "POST", { boardNumbers: numbers });
+      numbers.forEach(number => {
+        const board = additionalBoards[String(number)];
+        if (board) {
+          appendAdditionalCartela(number, board);
+          const area = playerCardsContainer.querySelector('[data-board-number="' + number + '"]');
+          if (area) buildPlayerCard(area, board, number);
+        }
+      });
+      additionalBoardPicker.hidden = true;
+      gameRoomMain.hidden = false;
+      resetAdditionalBoardSelection();
+      await loadBalances();
+      await refreshMatchState();
+    } catch (error) {
+      alert(error.message);
+      confirmAdditionalBoardButton.disabled = additionalSelectedBoards.size === 0;
+    }
   });
 
   refreshButton.addEventListener("click", () => window.location.reload());
