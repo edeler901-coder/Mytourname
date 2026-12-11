@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@400&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@700&display=swap');
 
 *{box-sizing:border-box}
 .play-bingo-theme [hidden]{display:none!important}
@@ -268,14 +268,14 @@ body.play-bingo-body{margin:0;padding:0;background:radial-gradient(ellipse at to
   color:#fff;
   font-family:'Roboto Condensed',Arial,sans-serif;
   font-size:clamp(17px,5vw,27px);
-  font-weight:400;
+  font-weight:700;
   cursor:pointer;
 }
 .app.game-active .player-cell:disabled { opacity:1; cursor:default; }
 .app.game-active .player-cell.marked { background:#20b26b; color:#fff; }
 .spectator-bingo-cell.is-called { background:#20b26b; color:#fff; }
 .spectator-bingo-cell.is-player-marked { outline:2px solid #ffffff; outline-offset:-3px; }
-.app.game-active .player-cell.free { background:#20bf69; color:#fff; font-family:'Roboto Condensed',Arial,sans-serif; font-size:clamp(17px,5vw,28px); font-weight:400; }
+.app.game-active .player-cell.free { background:#20bf69; color:#fff; font-family:'Roboto Condensed',Arial,sans-serif; font-size:clamp(17px,5vw,28px); font-weight:700; }
 .app.game-active .player-board-caption {
   margin:11px 0 0;
   color:#e5e2ed;
