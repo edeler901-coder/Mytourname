@@ -4,12 +4,15 @@
   const preview = document.getElementById("boardPreview");
   const confirmButton = document.getElementById("confirmBoardButton");
   const refreshButton = document.getElementById("refreshBoardButton");
-  const selectionMessage = document.getElementById("selectionMessage");
+  const boardPicker = document.getElementById("boardPicker");
+  const gameRoom = document.getElementById("gameRoom");
+  const calledNumbersBoard = document.getElementById("calledNumbersBoard");
+  const playerCardGrid = document.getElementById("playerCardGrid");
+  const playerBoardNumber = document.getElementById("playerBoardNumber");
   const walletDisplay = document.getElementById("playWalletBalance");
   const bonusDisplay = document.getElementById("playBonusBalance");
   const CACHE_KEY = "bingo-champions-permanent-cartelas-v1";
   let previewedBoard = null;
-  let confirmedBoard = null;
   let boards = null;
 
   if (telegram) {
@@ -77,7 +80,7 @@
       item.setAttribute("aria-pressed", active ? "true" : "false");
     });
     confirmButton.disabled = false;
-    selectionMessage.textContent = "Previewing cartela " + number + ". Press Select to confirm it.";
+    confirmButton.textContent = "Select";
 
     try {
       const board = boards[String(number)];
@@ -151,9 +154,34 @@
 
   confirmButton.addEventListener("click", () => {
     if (!previewedBoard || !boards || !boards[String(previewedBoard)]) return;
-    confirmedBoard = previewedBoard;
-    selectionMessage.textContent = "Cartela " + confirmedBoard + " selected.";
-    confirmButton.textContent = "Selected";
+
+    const board = boards[String(previewedBoard)];
+    const calledFragment = document.createDocumentFragment();
+    for (let number = 1; number <= 75; number += 1) {
+      const cell = document.createElement("span");
+      cell.className = "called-number";
+      cell.textContent = String(number);
+      calledFragment.appendChild(cell);
+    }
+    calledNumbersBoard.replaceChildren(calledFragment);
+
+    const cardFragment = document.createDocumentFragment();
+    board.rows.forEach((row, rowIndex) => {
+      row.forEach((value, columnIndex) => {
+        const cell = document.createElement("button");
+        const free = rowIndex === 2 && columnIndex === 2;
+        cell.type = "button";
+        cell.disabled = true;
+        cell.className = "player-cell" + (free ? " free" : "");
+        cell.textContent = free ? "★" : String(value);
+        cardFragment.appendChild(cell);
+      });
+    });
+    playerCardGrid.replaceChildren(cardFragment);
+    playerBoardNumber.textContent = String(previewedBoard);
+    boardPicker.hidden = true;
+    gameRoom.hidden = false;
+    window.scrollTo(0, 0);
   });
 
   refreshButton.addEventListener("click", () => window.location.reload());
@@ -166,7 +194,6 @@
       textContent: error.message
     }));
     confirmButton.disabled = true;
-    selectionMessage.textContent = "Cartelas could not be loaded.";
   });
 
   if (!telegram || !telegram.initData) {
