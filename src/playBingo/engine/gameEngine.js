@@ -4,9 +4,8 @@ function createPlayBingoEngine(db) {
 async function advanceRoomIfDue(code) {
   if (normalizeCode(code) !== "SHARED") throw new Error("Play Bingo uses one shared room.");
   const roomRef = db.ref("playBingoRooms/shared");
-  const now = Date.now();
-
   const result = await roomRef.transaction(current => {
+    const now = Date.now();
     if (!current) return;
 
     const players = current.players && typeof current.players === "object"
@@ -42,10 +41,14 @@ async function advanceRoomIfDue(code) {
         current.countdownEndsAt = deadline;
       }
       if (!Number.isFinite(deadline) || deadline <= 0) {
-        current.countdownStartedAt = now;
-        current.countdownEndsAt = now + 30000;
-        console.warn("Play Bingo: repaired missing countdown deadline; 30 seconds restarted.", {
-          playerCount, gameId: current.gameId || null
+        const startedAt = Number(current.countdownStartedAt || 0);
+        const normalizedStartedAt = startedAt > 0 && startedAt < 1000000000000
+          ? startedAt * 1000 : startedAt;
+        deadline = normalizedStartedAt > 0 ? normalizedStartedAt + 30000 : now + 30000;
+        current.countdownStartedAt = normalizedStartedAt || now;
+        current.countdownEndsAt = deadline;
+        console.warn("Play Bingo: repaired countdown deadline.", {
+          playerCount, gameId: current.gameId || null, deadline
         });
         return current;
       }
@@ -162,7 +165,18 @@ async function advanceRoomIfDue(code) {
     return;
   });
 
-  if (result && result.snapshot) return result.snapshot.val();
+  if (result && result.snapshot) {
+    const room = result.snapshot.val();
+    if (room && room.status === "countdown") {
+      console.log("Play Bingo: countdown engine check.", {
+        playerCount: Object.values(room.players || {}).filter(player => player && typeof player === "object").length,
+        countdownEndsAt: Number(room.countdownEndsAt || 0),
+        now: Date.now(),
+        committed: result.committed
+      });
+    }
+    return room;
+  }
   const latest = await roomRef.once("value");
   return latest.val();
 }
