@@ -75,6 +75,37 @@ function createRoutes(dependencies) {
     });
   }
 
+
+  async function advanceRoomIfDue(code, room) {
+    if (!room || room.status !== "in_progress") return room;
+    const lastActivity = Number(room.lastCalledAt || room.startedAt || 0);
+    if (!lastActivity || Date.now() - lastActivity < 5000) return room;
+
+    const roomRef = db.ref("playBingoRooms/" + code);
+    const result = await roomRef.transaction(current => {
+      if (!current || current.status !== "in_progress") return;
+      const anchor = Number(current.lastCalledAt || current.startedAt || 0);
+      if (!anchor || Date.now() - anchor < 5000) return;
+      const drawn = Array.isArray(current.drawnNumbers) ? current.drawnNumbers : [];
+      const remaining = Array.from({ length: 75 }, (_, index) => index + 1)
+        .filter(number => !drawn.includes(number));
+      if (!remaining.length) {
+        current.status = "completed";
+        return current;
+      }
+      const number = remaining[Math.floor(Math.random() * remaining.length)];
+      current.drawnNumbers = drawn.concat(number);
+      current.lastCalledNumber = number;
+      current.lastCalledAt = Date.now();
+      if (current.drawnNumbers.length === 75) current.status = "completed";
+      return current;
+    });
+
+    if (result.committed) return result.snapshot.val();
+    const latest = await roomRef.once("value");
+    return latest.val() || room;
+  }
+
   async function readRoom(code) {
     if (!/^[A-F0-9]{8}$/.test(code)) throw new Error("Enter a valid 8-character room code.");
     const snapshot = await db.ref("playBingoRooms/" + code).once("value");
@@ -189,11 +220,12 @@ function createRoutes(dependencies) {
   router.get("/api/play-bingo/rooms/:code", requireTelegramAuth, async (req, res) => {
     try {
       const code = normalizeCode(req.params.code);
-      const room = await readRoom(code);
+      let room = await readRoom(code);
       const telegramId = String(req.telegramUser.id);
       if (!room.players || !room.players[telegramId]) {
         return res.status(403).json({ success: false, error: "You are not a member of this room." });
       }
+      room = await advanceRoomIfDue(code, room);
       return res.json({ success: true, room: makePublicRoom(room, telegramId) });
     } catch (error) {
       return res.status(404).json({ success: false, error: error.message || "Unable to load this room." });
