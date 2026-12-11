@@ -213,8 +213,9 @@
         cache: "no-store"
       });
       currentRoom = data.room;
-      if (currentRoom.status === "completed") stopRoomTimers();
       renderGame(currentRoom);
+      if (currentRoom.status === "completed" &&
+          Date.now() > Number(currentRoom.claimWindowEndsAt || 0) + 500) stopRoomTimers();
 
     } catch (error) {
       document.getElementById("lobbyMessage").textContent = error.message;
@@ -246,13 +247,25 @@
     bingo.disabled = room.status !== "in_progress";
     bingo.textContent = room.status === "completed" ? "GAME FINISHED" : "BINGO!";
     const result = document.getElementById("gameResult");
-    if (room.winner) {
-      result.hidden = false;
-      result.textContent = "🏆 WINNER: " + room.winner.displayName + " · BOARD #" + room.winner.boardNumber;
+    const winners = Array.isArray(room.winners) ? room.winners : (room.winner ? [room.winner] : []);
+    const winnerPopup = document.getElementById("winnerPopup");
+    const winnerPopupContent = document.getElementById("winnerPopupContent");
+    if (winners.length) {
+      winnerPopupContent.replaceChildren();
+      winners.forEach(winner => {
+        const line = document.createElement("p");
+        line.className = "winner-popup-player";
+        line.textContent = winner.displayName + " · BOARD #" + winner.boardNumber;
+        winnerPopupContent.appendChild(line);
+      });
+      winnerPopup.hidden = false;
+      result.hidden = true;
     } else if (room.status === "completed") {
+      winnerPopup.hidden = true;
       result.hidden = false;
-      result.textContent = "All 75 numbers have been called. No winner.";
+      result.textContent = "NO WINNER — All 75 numbers have been called.";
     } else {
+      winnerPopup.hidden = true;
       result.hidden = true;
       result.textContent = "";
     }
