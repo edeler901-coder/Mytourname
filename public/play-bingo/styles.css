@@ -461,3 +461,12 @@ body.play-bingo-body{margin:0;padding:0;background:radial-gradient(ellipse at to
   padding-right: 3px;
   scrollbar-width: thin;
 }
+
+/* Multi-cartela sizing: reduce each cartela grid height by 15% and its Bingo button by 25%. */
+.app.game-active .player-cards-container.has-multiple-cartelas .player-card-grid .player-cell {
+  aspect-ratio: 1 / 0.952;
+}
+.app.game-active .player-cards-container.has-multiple-cartelas .cartela-bingo-button {
+  min-height: 36px;
+  padding: 6px 10px;
+}
