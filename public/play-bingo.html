@@ -10,38 +10,21 @@
 </head>
 <body>
   <main class="play-bingo-app">
-    <header class="play-bingo-header">
-      <a class="back-link" href="javascript:history.back()" aria-label="Go back">←</a>
-      <div class="brand-mark">🏆</div>
-      <div><h1><span>BINGO</span> CHAMPIONS</h1><p>INDEPENDENT BINGO</p></div>
-    </header>
-
-    <section class="selection-heading">
-      <p class="eyebrow">CHOOSE YOUR CARTELA</p>
-      <h2>Select your board</h2>
-      <p>Choose from 100 boards and preview your selection.</p>
-    </section>
-
     <section class="selection-stats" aria-label="Board selection status">
       <div><span>BOARDS</span><strong>100</strong></div>
       <div><span>SELECTED</span><strong id="selectedBoardNumber">—</strong></div>
       <div><span>AVAILABLE</span><strong id="availableBoardCount">100</strong></div>
+      <div><span>ROOM</span><strong>SOLO</strong></div>
     </section>
-
-    <section class="board-picker">
-      <div class="board-picker-heading"><strong>Choose a board</strong><span>1–100</span></div>
-      <div id="boardChoices" class="board-choices" aria-label="Boards 1 to 100"></div>
-    </section>
-
-    <section class="preview-panel">
-      <div class="preview-heading"><strong>Board preview</strong><span id="previewBoardLabel">No board selected</span></div>
-      <div id="boardPreview" class="board-preview">
-        <p>Select a board number to preview your cartela.</p>
+    <div id="boardChoices" class="board-choices" aria-label="Boards 1 to 100"></div>
+    <div class="selection-bottom">
+      <div class="selection-board-preview" id="boardPreview"><div class="selection-preview-empty">Select a board to preview it</div></div>
+      <div class="selection-actions">
+        <div class="preview-heading"><strong>Board preview</strong><span id="previewBoardLabel">No board selected</span></div>
+        <div id="selectionMessage" role="status">Choose any board from 1 to 100.</div>
+        <button id="joinButton" type="button" disabled>JOIN GAME</button>
       </div>
-      <p id="selectionMessage" class="selection-message" role="status">Choose any board from 1 to 100.</p>
-      <button id="joinButton" type="button" disabled>JOIN GAME</button>
-      <p class="coming-next">Independent game rooms are not connected yet. Your board choice is a preview only.</p>
-    </section>
+    </div>
   </main>
   <script src="play-bingo.js"></script>
 </body>
