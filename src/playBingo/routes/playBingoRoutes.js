@@ -2,21 +2,9 @@ const express = require("express");
 const crypto = require("crypto");
 const { getBoard } = require("../../domain/bingo/boardCatalog");
 const { makePublicRoom } = require("../services/roomService");
-
-const LETTERS = ["B", "I", "N", "G", "O"];
-
 const { PLAY_BINGO_STAKE, chargePlayBingoStake, refundPlayBingoStake } = require("../services/walletService");
-
-function normalizeCode(value) {
-  return String(value || "").trim().toUpperCase();
-}
-
-function validBoardNumber(value) {
-  const number = Number(value);
-  return Number.isInteger(number) && number >= 1 && number <= 100 ? number : null;
-}
-
 const { hasWinningPattern } = require("../services/winnerService");
+const { normalizeCode, validBoardNumber } = require("../utils/validation");
 
 function createRoutes(dependencies) {
   const { db, requireTelegramAuth, getPlayerDisplayName } = dependencies;
