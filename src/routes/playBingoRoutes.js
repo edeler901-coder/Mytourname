@@ -12,7 +12,7 @@ async function chargePlayBingoStake(db, telegramId, gameId) {
   let reason = null;
   const result = await playerRef.transaction(player => {
     reason = null;
-    if (!player) { reason = "Player wallet was not found."; return; }
+    if (!player) { reason = "wallet_missing_in_transaction"; return null; }
     player.playBingoPayments = player.playBingoPayments || {};
     const prior = player.playBingoPayments[paymentId];
     if (prior && prior.status === "completed" && Number(prior.amount) === PLAY_BINGO_STAKE) return player;
