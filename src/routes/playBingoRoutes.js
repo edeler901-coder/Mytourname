@@ -82,6 +82,43 @@ function createRoutes({ db, requireTelegramAuth, getPlayerDisplayName }) {
     }
   });
 
+  router.post("/api/play-bingo/add-cartelas", requireTelegramAuth, async (req, res) => {
+    try {
+      const playerId = String(req.telegramUser.id);
+      const numbers = [...new Set((Array.isArray(req.body && req.body.boardNumbers) ? req.body.boardNumbers : []).map(Number))];
+      if (!numbers.length || numbers.some(n => !Number.isInteger(n) || n < 1 || n > 200)) return res.status(400).json({ success: false, error: "Choose valid cartelas." });
+      const boards = {};
+      for (const number of numbers) boards[number] = await getCatalogBoard(number);
+      const matchRef = db.ref(MATCH_PATH);
+      let rejection = null;
+      const result = await matchRef.transaction(match => {
+        rejection = null;
+        const player = match && match.players && match.players[playerId];
+        if (!match || !player || !["waiting", "countdown"].includes(match.status)) { rejection = "Cartelas are locked after the game starts."; return; }
+        if (numbers.some(number => match.usedBoards && match.usedBoards[number])) { rejection = "A selected cartela is already in use."; return; }
+        const total = (player.boardNumbers || []).length + numbers.length;
+        const stake = total * 2;
+        const account = req.playerAccount || {};
+        const main = Number(account.balance || 0);
+        const bonus = Number(account.bonusBalance || 0);
+        const wallet = player.wallet === "balance" && main >= stake ? "balance" : player.wallet === "bonusBalance" && bonus >= stake ? "bonusBalance" : main >= stake ? "balance" : bonus >= stake ? "bonusBalance" : null;
+        if (!wallet) { rejection = "One wallet must cover the full " + stake + " Br stake. Wallets cannot be combined."; return; }
+        player.wallet = wallet;
+        player.stake = stake;
+        player.boardNumbers = [...player.boardNumbers, ...numbers];
+        player.boards = player.boards || {};
+        numbers.forEach(number => { player.boards[number] = boards[number]; match.usedBoards[number] = playerId; });
+        return match;
+      });
+      if (rejection) return res.status(409).json({ success: false, error: rejection });
+      if (!result.committed) return res.status(409).json({ success: false, error: "Unable to add cartelas." });
+      return res.json({ success: true, match: result.snapshot.val() });
+    } catch (error) {
+      console.error("Play Bingo add cartelas failed:", error);
+      return res.status(500).json({ success: false, error: "Unable to add cartelas." });
+    }
+  });
+
   router.get("/api/play-bingo/state", requireTelegramAuth, async (req, res) => {
     try {
       const match = (await db.ref(MATCH_PATH).once("value")).val();
@@ -129,6 +166,7 @@ function createRoutes({ db, requireTelegramAuth, getPlayerDisplayName }) {
       });
       if (!result.committed || !claimResult) return res.status(409).json({ success: false, error: "BINGO could not be confirmed. Keep playing." });
       if (!claimResult.valid) return res.status(400).json({ success: false, error: "No valid winning pattern yet." });
+      await creditHouse(db, claimResult.matchId);
       await settleWinner(db, claimResult.matchId, playerId, claimResult.prize);
       return res.json({ success: true, winner: true, prize: claimResult.prize });
     } catch (error) {
@@ -137,6 +175,17 @@ function createRoutes({ db, requireTelegramAuth, getPlayerDisplayName }) {
     }
   });
   return router;
+}
+
+async function creditHouse(db, matchId) {
+  const match = (await db.ref(MATCH_PATH).once("value")).val();
+  if (!match || match.matchId !== matchId) throw new Error("Play Bingo match not found for house settlement.");
+  const amount = Number(match.houseAmount || 0);
+  const ledgerRef = db.ref("playBingo/house/settlements/" + matchId);
+  const reservation = await ledgerRef.transaction(current => current || { amount, status: "pending", createdAt: Date.now() });
+  if (reservation.snapshot.val().status === "paid") return;
+  await db.ref("playBingo/house/balance").transaction(value => Number(value || 0) + amount);
+  await ledgerRef.update({ status: "paid", paidAt: Date.now() });
 }
 
 async function settleWinner(db, matchId, winnerId, prize) {
@@ -158,4 +207,4 @@ async function settleWinner(db, matchId, winnerId, prize) {
   await settlementRef.update({ status: "paid", paidAt: Date.now() });
 }
 
-module.exports = { createRoutes, HOUSE_PER_CARTELA, PRIZE_PER_CARTELA, LOBBY_MS, DRAW_INTERVAL_MS, MATCH_PATH };
+module.exports = { createRoutes, creditHouse, HOUSE_PER_CARTELA, PRIZE_PER_CARTELA, LOBBY_MS, DRAW_INTERVAL_MS, MATCH_PATH };
