@@ -183,7 +183,8 @@ function createRoutes(dependencies) {
     try {
       const code = normalizeCode(req.params.code);
       const telegramId = String(req.telegramUser.id);
-      const roomRef = db.ref("playBingoRooms/" + code);
+      if (code !== "SHARED") throw new Error("Play Bingo uses one shared room.");
+      const roomRef = db.ref("playBingoRooms/shared");
       const before = await roomRef.once("value");
       const roomBefore = before.val();
       if (!roomBefore || roomBefore.status !== "in_progress") throw new Error("This game is not active.");
