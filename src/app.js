@@ -3,7 +3,6 @@ const cors = require("cors");
 const path = require("path");
 
 const { db } = require("./config/firebase");
-const { consumeAdminPreviewToken } = require("./services/adminPreviewTokens");
 const { getPlayerDisplayName } = require("./services/playerNames");
 const { router: registrationRouter } = require("./routes/registrationRoutes");
 const { requireTelegramAuth } = require("./auth/telegramAuth");
@@ -180,15 +179,6 @@ app.use(express.static(path.join(__dirname, "../public")));
 
 // Tournament registration
 app.use("/api/tournament", registrationRouter);
-
-// One-time, short-lived admin-only Game Room preview access.
-app.get("/api/admin/game-room-preview/:token", (req, res) => {
-  if (!consumeAdminPreviewToken(req.params.token)) {
-    return res.status(401).json({ success: false, error: "This preview link is invalid or expired. Generate a new one from Admin Bot." });
-  }
-  res.set("Cache-Control", "no-store");
-  return res.json({ success: true });
-});
 
 // Health check
 app.get("/api/health", (req, res) => {
