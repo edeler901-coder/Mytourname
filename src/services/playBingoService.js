@@ -67,7 +67,12 @@ async function processPendingMatch(db) {
   const ref = db.ref(MATCH_PATH);
   const snapshot = await ref.once("value");
   const match = snapshot.val();
-  if (!match || match.status !== "countdown" || Date.now() < Number(match.countdownEndsAt || 0)) return;
+  if (!match) return;
+  if (match.status === "resetting") {
+    await finishAbortedMatchReset(db, match);
+    return;
+  }
+  if (match.status !== "countdown" || Date.now() < Number(match.countdownEndsAt || 0)) return;
   const players = Object.entries(match.players || {});
   for (const [id, player] of players) {
     if (!player.debited && !(await debitPlayer(db, match.matchId, id, player))) {
@@ -86,13 +91,14 @@ async function processPendingMatch(db) {
   if (!latest || latest.matchId !== match.matchId || latest.status !== "countdown") return;
   const activePlayers = Object.values(latest.players || {}).filter(p => p.debited);
   if (activePlayers.length < 2) {
-    for (const [id, player] of Object.entries(latest.players || {})) {
-      if (player.debited) {
-        await refundPlayer(db, match.matchId, id);
-        await ref.child("players/" + id).update({ debited: false });
-      }
+    const resetStarted = await ref.transaction(current => {
+      if (!current || current.matchId !== match.matchId || current.status !== "countdown") return;
+      current.status = "resetting";
+      return current;
+    });
+    if (resetStarted.committed && resetStarted.snapshot.val()) {
+      await finishAbortedMatchReset(db, resetStarted.snapshot.val());
     }
-    await ref.update({ status: "waiting", countdownEndsAt: null });
     return;
   }
   const totalCartelas = activePlayers.reduce((sum, p) => sum + p.boardNumbers.length, 0);
@@ -106,6 +112,31 @@ async function processPendingMatch(db) {
     current.totalCartelas = totalCartelas;
     current.calledNumbers = [];
     return current;
+  });
+}
+
+async function finishAbortedMatchReset(db, match) {
+  if (!match || !match.matchId) return;
+  for (const [id, player] of Object.entries(match.players || {})) {
+    if (player && player.debited) await refundPlayer(db, match.matchId, id);
+  }
+  const now = Date.now();
+  await db.ref(MATCH_PATH).transaction(current => {
+    if (!current || current.matchId !== match.matchId || current.status !== "resetting") return;
+    return {
+      matchId: "PB-" + now + "-" + crypto.randomBytes(3).toString("hex"),
+      status: "waiting",
+      players: {},
+      usedBoards: {},
+      calledNumbers: [],
+      currentCall: null,
+      createdAt: now,
+      countdownEndsAt: null,
+      startedAt: null,
+      completedAt: null,
+      prizePool: 0,
+      houseAmount: 0
+    };
   });
 }
 
