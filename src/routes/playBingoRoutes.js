@@ -172,7 +172,7 @@ function createRoutes(dependencies) {
       if (!room.players || !room.players[telegramId]) {
         return res.status(403).json({ success: false, error: "You are not a member of this room." });
       }
-      room = await advanceRoomIfDue(code, room);
+      room = await advanceRoomIfDue("shared", room);
       return res.json({ success: true, room: makePublicRoom(room, telegramId) });
     } catch (error) {
       return res.status(404).json({ success: false, error: error.message || "Unable to load this room." });
