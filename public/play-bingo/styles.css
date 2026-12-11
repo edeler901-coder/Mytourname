@@ -53,8 +53,8 @@ body.play-bingo-body{margin:0;padding:0;background:radial-gradient(ellipse at to
 }
 .app.game-active .game-info-bar {
   display: grid;
-  grid-template-columns: repeat(6,minmax(0,1fr));
-  gap: 4px;
+  grid-template-columns: repeat(5,minmax(0,1fr));
+  gap: 7px;
   margin: 0 0 12px;
   padding: 0;
   border: 0;
@@ -63,30 +63,35 @@ body.play-bingo-body{margin:0;padding:0;background:radial-gradient(ellipse at to
 .app.game-active .game-info-bar > div,
 .app.game-active .game-info-bar > button {
   min-width: 0;
-  min-height: 64px;
-  padding: 6px 2px;
-  border: 0;
-  border-radius: 11px;
-  background: #171d35;
-  color: #aeb5ca;
+  min-height: 54px;
+  padding: 7px 4px;
+  border: 1px solid #ffffff20;
+  border-radius: 12px;
+  background: #ffffff0d;
+  color: #fff;
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  gap: 2px;
-  font-size: clamp(9px,2.6vw,13px);
-  line-height: 1.15;
+  gap: 5px;
   text-align: center;
 }
 .app.game-active .game-info-bar > div span,
-.app.game-active .game-info-bar > button span { color:#aeb5ca; }
+.app.game-active .game-info-bar > button span {
+  color: #b6a7d2;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .7px;
+}
 .app.game-active .game-info-bar strong,
 .app.game-active .game-info-bar > button strong {
   display: block;
   margin: 0;
-  color: #f7f7fb;
-  font-size: clamp(12px,3.4vw,17px);
+  color: #fff;
+  font-size: clamp(11px,3vw,15px);
   font-weight: 900;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
 }
 .app.game-active .game-info-bar > button { cursor:pointer; }
 .app.game-active #liveGameScreen { width:100%; }
