@@ -214,9 +214,23 @@
         cache: "no-store"
       });
       currentRoom = data.room;
+      if (currentRoom.status === "waiting" && !currentRoom.ownCard) {
+        stopRoomTimers();
+        currentRoomCode = null;
+        currentRoom = null;
+        markedNumbers = new Set();
+        try { localStorage.removeItem("playBingoRoomCode"); } catch {}
+        showScreen("picker");
+        document.getElementById("joinButton").disabled = false;
+        document.getElementById("joinButton").textContent = "JOIN GAME";
+        message.textContent = "The previous game has ended. Choose a cartela for the next game.";
+        return;
+      }
       renderGame(currentRoom);
       if (currentRoom.status === "completed" &&
-          Date.now() > Number(currentRoom.claimWindowEndsAt || 0) + 500) stopRoomTimers();
+          Date.now() > Number(currentRoom.resultDisplayUntil || 0) + 500) {
+        // Keep polling once more so the server can reset the shared room.
+      }
 
     } catch (error) {
       document.getElementById("lobbyMessage").textContent = error.message;
@@ -265,10 +279,15 @@
       winnerPopup.hidden = false;
       result.hidden = true;
     } else if (room.status === "completed") {
-      winnerPopup.hidden = true;
-      result.hidden = false;
-      result.textContent = "NO WINNER — All 75 numbers have been called.";
+      document.getElementById("winnerPopupTitle").textContent = "NO WINNER";
+      winnerPopupContent.replaceChildren(Object.assign(document.createElement("p"), {
+        className: "winner-popup-player",
+        textContent: "All 75 numbers have been called."
+      }));
+      winnerPopup.hidden = false;
+      result.hidden = true;
     } else {
+      document.getElementById("winnerPopupTitle").textContent = "BINGO WINNER!";
       winnerPopup.hidden = true;
       result.hidden = true;
       result.textContent = "";
@@ -315,7 +334,8 @@
       });
       currentRoom = data.room;
       renderGame(currentRoom);
-      if (currentRoom.status === "completed") stopRoomTimers();
+      // Continue polling through the simultaneous-claim window so every
+      // claimant receives the complete winners list.
     } catch (error) {
       window.alert(error.message);
       button.disabled = false;
