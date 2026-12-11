@@ -29,6 +29,9 @@
     const multiple = selectedBoards.size > 1;
     playerCardsContainer.classList.toggle("has-multiple-cartelas", multiple);
     liveGameScreen.classList.toggle("has-multiple-cartelas", multiple);
+    if (playerBoardNumber.parentElement) {
+      playerBoardNumber.parentElement.hidden = multiple;
+    }
   }
   function createCartelaBingoButton(number) {
     const button = document.createElement("button");
@@ -313,13 +316,7 @@
       if (!free) cell.addEventListener("click", () => cell.classList.toggle("marked"));
       grid.appendChild(cell);
     }));
-    const caption = document.createElement("p");
-    caption.className = "player-board-caption";
-    caption.textContent = "Board number ";
-    const strong = document.createElement("strong");
-    strong.textContent = String(number);
-    caption.appendChild(strong);
-    area.append(letters, grid, caption, createCartelaBingoButton(number));
+    area.append(letters, grid, createCartelaBingoButton(number));
     playerCardsContainer.appendChild(area);
     selectedBoards.add(number);
     updateCartelaScrollMode();
