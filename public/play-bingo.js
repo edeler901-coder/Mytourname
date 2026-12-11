@@ -13,10 +13,8 @@
   let currentRoomCode = null;
   let currentRoom = null;
   let pollTimer = null;
-  let callTimer = null;
   let requestId = 0;
   let markedNumbers = new Set();
-  let callRequestRunning = false;
 
   if (telegram) {
     telegram.ready();
@@ -110,10 +108,7 @@
 
   function stopRoomTimers() {
     if (pollTimer) clearInterval(pollTimer);
-    if (callTimer) clearInterval(callTimer);
     pollTimer = null;
-    callTimer = null;
-    callRequestRunning = false;
   }
 
   function startRoomPolling() {
@@ -232,12 +227,7 @@
         return;
       }
       renderGame(currentRoom);
-      if (currentRoom.status === "completed") {
-        if (callTimer) clearInterval(callTimer);
-        callTimer = null;
-      } else if (currentRoom.status === "in_progress" && currentRoom.isHost) {
-        startCallLoop();
-      }
+
     } catch (error) {
       document.getElementById("lobbyMessage").textContent = error.message;
       document.getElementById("gameRoomStatus").textContent = "RECONNECTING";
@@ -339,43 +329,12 @@
       });
       currentRoom = data.room;
       renderGame(currentRoom);
-      startCallLoop();
       startRoomPolling();
     } catch (error) {
       document.getElementById("lobbyMessage").textContent = error.message;
       button.disabled = false;
       button.textContent = "START GAME";
     }
-  }
-
-  async function callNextNumber() {
-    if (!currentRoomCode || callRequestRunning || !currentRoom || !currentRoom.isHost || currentRoom.status !== "in_progress") return;
-    callRequestRunning = true;
-    try {
-      const data = await apiRequest("/api/play-bingo/rooms/" + encodeURIComponent(currentRoomCode) + "/call", {
-        method: "POST",
-        headers: authHeaders(true),
-        body: JSON.stringify({})
-      });
-      currentRoom = data.room;
-      renderGame(currentRoom);
-      if (currentRoom.status === "completed" && callTimer) {
-        clearInterval(callTimer);
-        callTimer = null;
-      }
-    } catch (error) {
-      if (error.message !== "Please wait for the next call.") {
-        console.warn("Play Bingo number call:", error.message);
-      }
-    } finally {
-      callRequestRunning = false;
-    }
-  }
-
-  function startCallLoop() {
-    if (callTimer || !currentRoom || !currentRoom.isHost) return;
-    callNextNumber();
-    callTimer = setInterval(callNextNumber, 5000);
   }
 
   async function claimBingo() {
@@ -391,8 +350,6 @@
       });
       currentRoom = data.room;
       renderGame(currentRoom);
-      if (callTimer) clearInterval(callTimer);
-      callTimer = null;
     } catch (error) {
       window.alert(error.message);
       button.disabled = false;
