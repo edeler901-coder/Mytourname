@@ -30,7 +30,8 @@
       </section>
 
       <section id="gameRoom" class="game-room" hidden>
-        <div class="game-info-bar">
+        <div id="gameRoomMain">
+      <div class="game-info-bar">
           <div><span>Match</span><strong>—</strong></div>
           <div><span>Players</span><strong>—</strong></div>
           <div><span>Countdown</span><strong>—</strong></div>
@@ -63,6 +64,8 @@
             <button id="leaveGameBtn" type="button" disabled>← Back</button>
             <button id="addBoardButton" type="button">Add Board</button>
           </div>
+        </div>
+        </div>
           <section id="additionalBoardPicker" class="additional-board-picker" hidden>
             <div class="additional-board-heading">Select another cartela (101–200)</div>
             <div id="additionalBoardChoices" class="additional-board-choices" aria-label="Boards 101 to 200"></div>
@@ -72,7 +75,6 @@
               <button id="cancelAdditionalBoardButton" type="button">Cancel</button>
             </div>
           </section>
-        </div>
       </section>
     </main>
   </div>
