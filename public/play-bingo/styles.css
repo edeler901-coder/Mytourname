@@ -302,3 +302,112 @@ body.play-bingo-body{margin:0;padding:0;background:radial-gradient(ellipse at to
   .app.game-active .called-numbers-board,
   .app.game-active .player-card-grid { gap:4px; }
 }
+
+
+/* Multiple-cartela Play Bingo layout */
+.app.game-active .player-cards-container{
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:10px;
+  min-width:0;
+}
+.app.game-active .player-cards-container .player-card-area{
+  width:100%;
+}
+.app.game-active .game-controls{
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  margin-left:0;
+  margin-right:0;
+}
+.app.game-active #addBoardButton{
+  background:#8b5cf6;
+}
+.additional-board-picker{
+  margin:14px 0 0;
+  padding:12px 9px;
+  border:1px solid #ffffff20;
+  border-radius:16px;
+  background:#171326;
+}
+.additional-board-heading{
+  margin:0 0 10px;
+  color:#f2c34b;
+  text-align:center;
+  font-size:13px;
+  font-weight:900;
+}
+.additional-board-choices{
+  display:grid;
+  grid-template-columns:repeat(10,minmax(0,1fr));
+  gap:5px;
+}
+.additional-board-choice{
+  min-width:0;
+  aspect-ratio:1;
+  padding:0;
+  border:1px solid #ffffff20;
+  border-radius:7px;
+  background:#2b2040;
+  color:#f0eafa;
+  font-size:clamp(10px,2.8vw,14px);
+  font-weight:800;
+}
+.additional-board-choice.selected{
+  background:#f2c34b;
+  color:#21152f;
+}
+.additional-board-choice:disabled,
+.additional-board-choice.already-added{
+  opacity:.35;
+  cursor:not-allowed;
+}
+.additional-board-preview{
+  width:min(100%,230px);
+  margin:12px auto 0;
+  display:grid;
+  grid-template-columns:repeat(5,minmax(0,1fr));
+  gap:4px;
+  padding:8px;
+  border-radius:12px;
+  background:#ffffff0d;
+  color:#aa9bbf;
+  text-align:center;
+  font-size:11px;
+}
+.additional-preview-cell{
+  display:grid;
+  place-items:center;
+  aspect-ratio:1;
+  min-width:0;
+  border-radius:5px;
+  background:#383047;
+  color:#fff;
+  font-size:clamp(10px,3vw,15px);
+  font-weight:800;
+}
+.additional-preview-cell.free{
+  background:#f2c34b;
+  color:#21152f;
+}
+.additional-board-actions{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:8px;
+  margin-top:10px;
+}
+.additional-board-actions button{
+  min-height:40px;
+  border:0;
+  border-radius:10px;
+  background:#f2c34b;
+  color:#21152f;
+  font-size:12px;
+  font-weight:900;
+}
+.additional-board-actions button:disabled{
+  opacity:.4;
+}
+.additional-board-actions #cancelAdditionalBoardButton{
+  background:#ffffff16;
+  color:#fff;
+}
