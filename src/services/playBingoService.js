@@ -7,6 +7,7 @@ async function debitPlayer(db, matchId, playerId, player) {
     if (!account) return;
     account.playBingoDebits = account.playBingoDebits || {};
     if (account.playBingoDebits[matchId]) return account;
+    if (account.playBingoRefunds) delete account.playBingoRefunds[matchId];
     const balance = Number(account[wallet] || 0);
     if (balance < cost) return;
     account[wallet] = balance - cost;
