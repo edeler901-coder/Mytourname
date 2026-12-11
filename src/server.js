@@ -7,6 +7,7 @@ require("./bots/adminBot");
 const { createSimulators } = require("./workers/simulatorSetup");
 const { startSimulatorScheduler } = require("./workers/simulatorWorker");
 const { startGameScheduler } = require("./workers/matchScheduler");
+const { startPlayBingoWorker } = require("./services/playBingoService");
 const { startTournamentSetup } = require("./workers/tournamentWorker");
 
 const PORT = Number(process.env.PORT || 3000);
@@ -36,6 +37,14 @@ app.listen(PORT, () => {
       console.error("Simulator initialization failed:", error);
     }
   })();
+
+  // Dedicated Play Bingo worker; Tournament scheduling remains unchanged.
+  try {
+    const { db } = require("./config/firebase");
+    startPlayBingoWorker(db);
+  } catch (error) {
+    console.error("Play Bingo worker failed to start:", error);
+  }
 
   // Match scheduling remains independent from simulator setup.
   try {
