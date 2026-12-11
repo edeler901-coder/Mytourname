@@ -460,7 +460,7 @@ body.play-bingo-body{margin:0;padding:0;background:radial-gradient(ellipse at to
 }
 
 .app.game-active .player-cards-container.has-multiple-cartelas {
-  max-height: calc(100dvh - 250px);
+  max-height: calc(100dvh - 180px);
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
