@@ -166,7 +166,7 @@ router.get("/api/player/boards", async (req, res) => {
     const boards = {};
     const letters = ["B", "I", "N", "G", "O"];
 
-    for (let number = 1; number <= 100; number += 1) {
+    for (let number = 1; number <= 200; number += 1) {
       const entry = catalog[String(number)];
       const card = entry && entry.card;
 
