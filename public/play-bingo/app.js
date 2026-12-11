@@ -24,6 +24,9 @@
   let previewedBoard = null;
   let additionalPreviewedBoard = null;
   const selectedBoards = new Set();
+  function updateCartelaScrollMode() {
+    playerCardsContainer.classList.toggle("has-multiple-cartelas", selectedBoards.size > 1);
+  }
   let boards = null;
   let additionalBoards = null;
 
@@ -251,6 +254,7 @@
     playerBoardNumber.textContent = String(previewedBoard);
     playerCardGrid.closest(".player-card-area").dataset.boardNumber = String(previewedBoard);
     selectedBoards.add(Number(previewedBoard));
+    updateCartelaScrollMode();
     boardPicker.hidden = true;
     gameRoom.hidden = false;
     window.scrollTo(0, 0);
@@ -308,6 +312,7 @@
     area.append(letters, grid, caption);
     playerCardsContainer.appendChild(area);
     selectedBoards.add(number);
+    updateCartelaScrollMode();
     const chosenButton = additionalBoardChoices.querySelector('[data-board="' + number + '"]');
     if (chosenButton) {
       chosenButton.disabled = true;
