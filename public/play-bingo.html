@@ -38,43 +38,40 @@
           <div><span>Watching</span><strong>0</strong></div>
           <button type="button" disabled aria-label="Sound"><span>Sound</span><strong>🔊</strong></button>
         </div>
-
         <div id="liveGameScreen">
           <div class="live-game-layout">
             <section class="called-board">
-              <div class="bingo-letters">
-                <span>B</span><span>I</span><span>N</span><span>G</span><span>O</span>
-              </div>
+              <div class="bingo-letters"><span>B</span><span>I</span><span>N</span><span>G</span><span>O</span></div>
               <div id="calledNumbersBoard" class="called-numbers-board"></div>
             </section>
-
             <section class="game-main">
-              <div class="countdown-box">
-                <strong>Count Down</strong>
-                <b>—</b>
+              <div class="countdown-box"><strong>Count Down</strong><b>—</b></div>
+              <div class="current-call-panel"><span>Current Call</span><strong>—</strong></div>
+              <div class="recent-calls-panel"><div class="recent-calls"></div></div>
+              <div id="playerCardsContainer" class="player-cards-container">
+                <section class="player-card-area" data-board-number="">
+                  <div class="bingo-letters player-letters"><span>B</span><span>I</span><span>N</span><span>G</span><span>O</span></div>
+                  <div id="playerCardGrid" class="player-card-grid"></div>
+                  <p class="player-board-caption">Board number <strong id="playerBoardNumber">—</strong></p>
+                </section>
               </div>
-              <div class="current-call-panel">
-                <span>Current Call</span>
-                <strong>—</strong>
-              </div>
-              <div class="recent-calls-panel">
-                <div class="recent-calls"></div>
-              </div>
-              <section class="player-card-area">
-                <div class="bingo-letters player-letters">
-                  <span>B</span><span>I</span><span>N</span><span>G</span><span>O</span>
-                </div>
-                <div id="playerCardGrid" class="player-card-grid"></div>
-                <p class="player-board-caption">Board number <strong id="playerBoardNumber">—</strong></p>
-              </section>
             </section>
           </div>
-
           <button id="bingoBtn" type="button" disabled>BINGO!</button>
           <div class="game-controls">
             <button id="refreshGameBtn" type="button" disabled>↻ Refresh</button>
             <button id="leaveGameBtn" type="button" disabled>← Back</button>
+            <button id="addBoardButton" type="button">Add Board</button>
           </div>
+          <section id="additionalBoardPicker" class="additional-board-picker" hidden>
+            <div class="additional-board-heading">Select another cartela (101–200)</div>
+            <div id="additionalBoardChoices" class="additional-board-choices" aria-label="Boards 101 to 200"></div>
+            <div class="additional-board-preview" id="additionalBoardPreview">Select a board to preview it</div>
+            <div class="additional-board-actions">
+              <button id="confirmAdditionalBoardButton" type="button" disabled>Add Selected Board</button>
+              <button id="cancelAdditionalBoardButton" type="button">Cancel</button>
+            </div>
+          </section>
         </div>
       </section>
     </main>
