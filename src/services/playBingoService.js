@@ -2,22 +2,34 @@ const crypto = require("crypto");
 const { MATCH_PATH, HOUSE_PER_CARTELA, PRIZE_PER_CARTELA, creditHouse } = require("../routes/playBingoRoutes");
 
 async function debitPlayer(db, matchId, playerId, player) {
-  const cost = Number(player.stake || 0);
+  const cost = Number(player.stake);
   const wallet = player.wallet;
+  let failureReason = null;
   const result = await db.ref("players/" + playerId).transaction(account => {
-    if (!account) return;
+    failureReason = null;
+    if (!account) { failureReason = "player_account_missing"; return; }
+    if (!["balance", "bonusBalance"].includes(wallet)) { failureReason = "invalid_wallet_field"; return; }
+    if (!Number.isFinite(cost) || cost <= 0) { failureReason = "invalid_stake"; return; }
     account.playBingoDebits = account.playBingoDebits || {};
     if (account.playBingoDebits[matchId]) return account;
     if (account.playBingoRefunds) delete account.playBingoRefunds[matchId];
     const balance = Number(account[wallet] || 0);
-    if (balance < cost) return;
+    if (balance < cost) { failureReason = "insufficient_balance"; return; }
     account[wallet] = balance - cost;
     account.playBingoDebits[matchId] = { amount: cost, wallet, createdAt: Date.now() };
     account.transactions = account.transactions || {};
     account.transactions["play-bingo-stake-" + matchId] = { type: "play_bingo_stake", amount: cost, status: "completed", createdAt: Date.now() };
     return account;
   });
-  return result.committed && !!(result.snapshot.val() || {}).playBingoDebits?.[matchId];
+  const paid = result.committed && !!(result.snapshot.val() || {}).playBingoDebits?.[matchId];
+  if (!paid) {
+    console.error("Play Bingo debit rejected:", {
+      matchId, playerId, wallet, stake: cost, reason: failureReason || "transaction_not_committed",
+      committed: result.committed,
+      availableBalance: result.snapshot.exists() ? Number((result.snapshot.val() || {})[wallet] || 0) : null
+    });
+  }
+  return paid;
 }
 
 async function refundPlayer(db, matchId, playerId) {
