@@ -267,54 +267,6 @@ function createRoutes(dependencies) {
     }
   });
 
-  router.post("/api/play-bingo/rooms/:code/call", requireTelegramAuth, async (req, res) => {
-    try {
-      const code = normalizeCode(req.params.code);
-      const telegramId = String(req.telegramUser.id);
-      const roomRef = db.ref("playBingoRooms/" + code);
-      let rejectionReason = null;
-      const result = await roomRef.transaction(current => {
-        rejectionReason = null;
-        if (!current || current.status !== "in_progress") {
-          rejectionReason = "This game is not active.";
-          return;
-        }
-        if (String(current.hostId) !== telegramId) {
-          rejectionReason = "Only the room creator controls the number calls.";
-          return;
-        }
-        const lastCalledAt = Number(current.lastCalledAt || 0);
-        if (lastCalledAt && Date.now() - lastCalledAt < 4500) {
-          rejectionReason = "Please wait for the next call.";
-          return;
-        }
-        const drawn = Array.isArray(current.drawnNumbers) ? current.drawnNumbers : [];
-        const remaining = Array.from({ length: 75 }, (_, index) => index + 1).filter(number => !drawn.includes(number));
-        if (!remaining.length) {
-          current.status = "completed";
-          return current;
-        }
-        const number = remaining[Math.floor(Math.random() * remaining.length)];
-        current.drawnNumbers = drawn.concat(number);
-        current.lastCalledNumber = number;
-        current.lastCalledAt = Date.now();
-        if (current.drawnNumbers.length === 75) current.status = "completed";
-        return current;
-      });
-      if (!result.committed) {
-        const latest = await roomRef.once("value");
-        const current = latest.val();
-        if (current && current.status === "in_progress" && rejectionReason === "Please wait for the next call.") {
-          return res.status(429).json({ success: false, error: rejectionReason });
-        }
-        throw new Error(rejectionReason || "Unable to call the next number.");
-      }
-      return res.json({ success: true, room: makePublicRoom(result.snapshot.val(), telegramId) });
-    } catch (error) {
-      return res.status(400).json({ success: false, error: error.message || "Unable to call the next number." });
-    }
-  });
-
   router.post("/api/play-bingo/rooms/:code/claim", requireTelegramAuth, async (req, res) => {
     try {
       const code = normalizeCode(req.params.code);
