@@ -256,16 +256,18 @@
     const changeCartela = document.getElementById("changeCartelaBtn");
     changeCartela.hidden = !(room.status === "waiting" ||
       (room.status === "countdown" && Date.now() < Number(room.countdownEndsAt || 0)));
+    const winners = Array.isArray(room.winners) ? room.winners : (room.winner ? [room.winner] : []);
     const bingo = document.getElementById("bingoBtn");
     const claimWindowOpen = room.status === "completed" &&
       Date.now() <= Number(room.claimWindowEndsAt || 0);
-    bingo.disabled = room.status !== "in_progress" && !claimWindowOpen;
+    const alreadyClaimed = winners.some(winner => winner.isYou);
+    bingo.disabled = (room.status !== "in_progress" && !claimWindowOpen) || alreadyClaimed;
     bingo.textContent = room.status === "completed" && !claimWindowOpen ? "GAME FINISHED" : "BINGO!";
     const result = document.getElementById("gameResult");
-    const winners = Array.isArray(room.winners) ? room.winners : (room.winner ? [room.winner] : []);
     const winnerPopup = document.getElementById("winnerPopup");
     const winnerPopupContent = document.getElementById("winnerPopupContent");
     if (winners.length) {
+      document.getElementById("winnerPopupTitle").textContent = "BINGO WINNER!";
       winnerPopupContent.replaceChildren();
       winners.forEach(winner => {
         const line = document.createElement("p");
