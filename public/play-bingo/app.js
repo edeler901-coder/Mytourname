@@ -6,6 +6,7 @@
   const refreshButton = document.getElementById("refreshBoardButton");
   const boardPicker = document.getElementById("boardPicker");
   const gameRoom = document.getElementById("gameRoom");
+  const gameRoomMain = document.getElementById("gameRoomMain");
   const calledNumbersBoard = document.getElementById("calledNumbersBoard");
   const playerCardGrid = document.getElementById("playerCardGrid");
   const playerBoardNumber = document.getElementById("playerBoardNumber");
@@ -256,6 +257,7 @@
   });
 
   addBoardButton.addEventListener("click", () => {
+    gameRoomMain.hidden = true;
     additionalBoardPicker.hidden = false;
     additionalBoardPicker.scrollIntoView({ behavior: "smooth", block: "start" });
     loadAdditionalCatalog().catch(error => {
@@ -265,6 +267,7 @@
 
   cancelAdditionalBoardButton.addEventListener("click", () => {
     additionalBoardPicker.hidden = true;
+    gameRoomMain.hidden = false;
     additionalPreviewedBoard = null;
     confirmAdditionalBoardButton.disabled = true;
     additionalBoardChoices.querySelectorAll("button").forEach(item => item.classList.remove("selected"));
@@ -311,6 +314,7 @@
       chosenButton.classList.add("already-added");
     }
     additionalBoardPicker.hidden = true;
+    gameRoomMain.hidden = false;
     additionalPreviewedBoard = null;
     confirmAdditionalBoardButton.disabled = true;
     additionalBoardChoices.querySelectorAll("button").forEach(item => item.classList.remove("selected"));
