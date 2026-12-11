@@ -12,6 +12,34 @@ const { ensurePlayBingoCatalog } = require("../services/playBingoBoardCatalog");
 function createRoutes({ db, requireTelegramAuth, getPlayerDisplayName }) {
   const router = express.Router();
 
+  async function chargePlayer(playerId, matchId, amount, wallet, operationId) {
+    const cost = Number(amount);
+    if (!Number.isFinite(cost) || cost <= 0 || !["balance", "bonusBalance"].includes(wallet)) return false;
+    const result = await db.ref("players/" + playerId).transaction(account => {
+      if (!account) return;
+      account.playBingoDebits = account.playBingoDebits || {};
+      const debit = account.playBingoDebits[matchId] || { amount: 0, wallet, operations: {} };
+      debit.operations = debit.operations || {};
+      if (debit.operations[operationId]) return account;
+      if (debit.wallet !== wallet) return;
+      const balance = Number(account[wallet] || 0);
+      if (balance < cost) return;
+      account[wallet] = balance - cost;
+      debit.amount = Number(debit.amount || 0) + cost;
+      debit.operations[operationId] = { amount: cost, createdAt: Date.now() };
+      debit.createdAt = Date.now();
+      account.playBingoDebits[matchId] = debit;
+      account.transactions = account.transactions || {};
+      account.transactions["play-bingo-stake-" + matchId] = {
+        type: "play_bingo_stake", amount: debit.amount, status: "completed", createdAt: Date.now()
+      };
+      return account;
+    });
+    const saved = result.snapshot.val();
+    return result.committed && !!(saved && saved.playBingoDebits && saved.playBingoDebits[matchId] &&
+      saved.playBingoDebits[matchId].operations && saved.playBingoDebits[matchId].operations[operationId]);
+  }
+
   async function getCatalogBoard(number) {
     if (number > 100) await ensurePlayBingoCatalog(db);
     const snap = await db.ref("gameConfig/playBingoBoardCatalog/" + number).once("value");
@@ -78,7 +106,35 @@ function createRoutes({ db, requireTelegramAuth, getPlayerDisplayName }) {
       });
       if (rejection) return res.status(409).json({ success: false, error: rejection });
       if (!result.committed) return res.status(409).json({ success: false, error: "Unable to join this match. Try again." });
-      return res.json({ success: true, match: result.snapshot.val() });
+
+      const joinedMatch = result.snapshot.val();
+      const matchId = joinedMatch.matchId;
+      const paid = await chargePlayer(playerId, matchId, cost, wallet, "join");
+      if (!paid) {
+        await matchRef.transaction(current => {
+          if (!current || current.matchId !== matchId || !current.players || !current.players[playerId]) return;
+          delete current.players[playerId];
+          numbers.forEach(number => { if (current.usedBoards && current.usedBoards[number] === playerId) delete current.usedBoards[number]; });
+          return current;
+        });
+        return res.status(409).json({ success: false, error: "Payment could not be completed. No cartelas were reserved." });
+      }
+
+      const paidMatch = await matchRef.transaction(current => {
+        if (!current || current.matchId !== matchId || !current.players || !current.players[playerId]) return;
+        current.players[playerId].debited = true;
+        const paidCount = Object.values(current.players).filter(player => player.debited === true).length;
+        if (paidCount >= 2 && current.status === "waiting") {
+          current.status = "countdown";
+          current.countdownEndsAt = Date.now() + LOBBY_MS;
+        }
+        return current;
+      });
+      if (!paidMatch.committed) {
+        return res.status(409).json({ success: false, error: "Payment was recorded, but the match could not be updated. Contact support with match ID " + matchId + "." });
+      }
+      console.log("Play Bingo join payment confirmed:", matchId, playerId, cost, wallet);
+      return res.json({ success: true, match: paidMatch.snapshot.val() });
     } catch (error) {
       console.error("Play Bingo join failed:", error);
       return res.status(500).json({ success: false, error: error.message || "Unable to join Play Bingo." });
@@ -101,11 +157,11 @@ function createRoutes({ db, requireTelegramAuth, getPlayerDisplayName }) {
         if (numbers.some(number => match.usedBoards && match.usedBoards[number])) { rejection = "A selected cartela is already in use."; return; }
         const total = (player.boardNumbers || []).length + numbers.length;
         const stake = total * TOTAL_PER_CARTELA;
-        const account = req.playerAccount || {};
-        const main = Number(account.balance || 0);
-        const bonus = Number(account.bonusBalance || 0);
-        const wallet = player.wallet === "balance" && main >= stake ? "balance" : player.wallet === "bonusBalance" && bonus >= stake ? "bonusBalance" : main >= stake ? "balance" : bonus >= stake ? "bonusBalance" : null;
-        if (!wallet) { rejection = "One wallet must cover the full " + stake + " Br stake. Wallets cannot be combined."; return; }
+        const wallet = player.wallet;
+        const existingDebit = req.playerAccount && req.playerAccount.playBingoDebits;
+        if (!["balance", "bonusBalance"].includes(wallet) || !existingDebit) {
+          // The authoritative balance check happens in chargePlayer after the cartelas are reserved.
+        }
         player.wallet = wallet;
         player.stake = stake;
         player.boardNumbers = [...player.boardNumbers, ...numbers];
@@ -115,7 +171,23 @@ function createRoutes({ db, requireTelegramAuth, getPlayerDisplayName }) {
       });
       if (rejection) return res.status(409).json({ success: false, error: rejection });
       if (!result.committed) return res.status(409).json({ success: false, error: "Unable to add cartelas." });
-      return res.json({ success: true, match: result.snapshot.val() });
+      const updatedMatch = result.snapshot.val();
+      const extraCost = numbers.length * TOTAL_PER_CARTELA;
+      const operationId = "add-" + crypto.randomBytes(8).toString("hex");
+      const paid = await chargePlayer(playerId, updatedMatch.matchId, extraCost,
+        updatedMatch.players[playerId].wallet, operationId);
+      if (!paid) {
+        await matchRef.transaction(current => {
+          if (!current || current.matchId !== updatedMatch.matchId || !current.players || !current.players[playerId]) return;
+          const player = current.players[playerId];
+          player.boardNumbers = player.boardNumbers.filter(number => !numbers.includes(number));
+          numbers.forEach(number => { delete player.boards[number]; if (current.usedBoards) delete current.usedBoards[number]; });
+          player.stake = Number(player.stake || 0) - extraCost;
+          return current;
+        });
+        return res.status(409).json({ success: false, error: "Payment for additional cartelas failed. The cartelas were released." });
+      }
+      return res.json({ success: true, match: updatedMatch });
     } catch (error) {
       console.error("Play Bingo add cartelas failed:", error);
       return res.status(500).json({ success: false, error: "Unable to add cartelas." });
