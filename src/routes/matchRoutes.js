@@ -150,7 +150,7 @@ router.get("/api/matches/my", requireTelegramAuth, async (req, res) => {
 });
 
 // Play Bingo uses its own catalog so the tournament's 1–100 board system stays unchanged.
-rout// Load player's game room
+// Load player's game room
 
 router.get("/api/player/match", requireTelegramAuth, async (req, res) => {
   try {
