@@ -319,16 +319,8 @@
     if (fields[2]) {
       const remaining = match.status === "countdown" ? Math.max(0, Math.ceil((Number(match.countdownEndsAt) - Date.now()) / 1000)) : 0;
       fields[2].textContent = match.status === "countdown" ? remaining + "s" : match.status === "inprogress" ? "LIVE" : match.status.toUpperCase();
-      if (match.status === "countdown" && remaining === 0 && startRequestedMatchId !== match.matchId) {
-        startRequestedMatchId = match.matchId;
-        api("/api/play-bingo/start", "POST", { matchId: match.matchId })
-          .then(() => refreshMatchState())
-          .catch(error => {
-            startRequestedMatchId = null;
-            console.error("Play Bingo start trigger failed:", error);
-          });
-      }
-      if (match.status === "inprogress" || match.status === "waiting") {
+      if (match.status === "inprogress" || match.status === "waiting" ||
+          match.status === "completed" || match.status === "cancelled") {
         if (startRequestedMatchId === match.matchId) startRequestedMatchId = null;
       }
     }
