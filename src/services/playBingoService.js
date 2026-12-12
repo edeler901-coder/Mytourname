@@ -6,50 +6,54 @@ async function acquire(db,owner){const now=Date.now(),r=await db.ref(LEASE).tran
 async function renew(db,owner){const now=Date.now(),r=await db.ref(LEASE).transaction(x=>{if(!x||x.owner!==owner)return;x.heartbeatAt=now;x.expiresAt=now+LEASE_MS;return x});return r.committed&&r.snapshot.val()?.owner===owner}
 async function release(db,owner){await db.ref(LEASE).transaction(x=>x?.owner===owner?null:undefined)}
 async function processCountdown(db){
-  const l=(await db.ref(LOBBY).once("value")).val();
-  if(!l?.matchId)return;
-  const ref=db.ref(ROOT+"/matches/"+l.matchId),m=(await ref.once("value")).val();
-  if(!m)return;
-  if(m.state.status==="inprogress"){
-   await db.ref(ACTIVE+"/"+m.info.matchId).set(true);
-   await db.ref(LOBBY).transaction(x=>x?.matchId===m.info.matchId?null:undefined);
-   return;
-  }
-  if(m.state.status==="resetting"){
-   for(const [id,p] of Object.entries(m.participants||{}))if(p.debited)await refundPlayer(db,m.info.matchId,id);
-   await db.ref(ROOT+"/history/"+m.info.matchId).set({matchId:m.info.matchId,status:"cancelled",completedAt:Date.now(),playerCount:Object.keys(m.participants||{}).length});
-   await db.ref(LOBBY).transaction(x=>x?.matchId===m.info.matchId?null:undefined);
-   return;
-  }
-  if(m.state.status!=="countdown"||Date.now()<Number(m.state.countdownEndsAt||0))return;
-  const ps=Object.values(m.participants||{});
-  if(ps.length<2){
-   const reset=await ref.transaction(x=>{
-    if(!x||x.state.status!=="countdown"||Date.now()<Number(x.state.countdownEndsAt||0))return;
-    if(Object.keys(x.participants||{}).length>=2)return;
-    x.state.status="waiting";x.state.countdownEndsAt=null;return x;
+  // Do not depend on lobby/current to discover a match. The match record is
+  // authoritative; scan it so a stale or missing lobby pointer cannot strand it.
+  const matches=(await db.ref(ROOT+"/matches").once("value")).val()||{};
+  for(const [id,m] of Object.entries(matches)){
+   if(!m||m.info?.matchId!==id||!m.state)continue;
+   const ref=db.ref(ROOT+"/matches/"+id);
+   if(m.state.status==="inprogress"){
+    await db.ref(ACTIVE+"/"+id).set(true);
+    await db.ref(LOBBY).transaction(x=>x?.matchId===id?null:undefined);
+    continue;
+   }
+   if(m.state.status==="resetting"){
+    for(const [playerId,p] of Object.entries(m.participants||{}))if(p.debited)await refundPlayer(db,id,playerId);
+    await db.ref(ROOT+"/history/"+id).set({matchId:id,status:"cancelled",completedAt:Date.now(),playerCount:Object.keys(m.participants||{}).length});
+    await db.ref(ACTIVE+"/"+id).remove();
+    await db.ref(LOBBY).transaction(x=>x?.matchId===id?null:undefined);
+    continue;
+   }
+   if(m.state.status!=="countdown"||Date.now()<Number(m.state.countdownEndsAt||0))continue;
+   let total=0,notEnough=false;
+   const r=await ref.transaction(x=>{
+    notEnough=false;total=0;
+    if(!x||x.info?.matchId!==id||x.state?.status!=="countdown"||Date.now()<Number(x.state.countdownEndsAt||0))return;
+    const players=Object.values(x.participants||{});
+    if(players.length<2){
+     x.state.status="waiting";x.state.countdownEndsAt=null;notEnough=true;return x;
+    }
+    total=players.reduce((n,p)=>n+(p.boardNumbers||[]).length,0);
+    x.state.status="inprogress";
+    x.state.startedAt=Date.now();
+    x.state.lastCallAt=Date.now();
+    x.state.prizePool=total*PRIZE_PER_CARTELA;
+    x.state.houseAmount=total*HOUSE_PER_CARTELA;
+    x.state.totalCartelas=total;
+    x.calledNumbers=[];
+    return x;
    });
-   if(reset.committed)await db.ref(LOBBY).transaction(x=>x?.matchId===m.info.matchId?{...x,status:"waiting",countdownEndsAt:null}:undefined);
-   return;
-  }
-  let total=0;
-  const r=await ref.transaction(x=>{
-   if(!x||x.state.status!=="countdown"||Date.now()<Number(x.state.countdownEndsAt||0))return;
-   const players=Object.values(x.participants||{});
-   if(players.length<2)return;
-   total=players.reduce((n,p)=>n+(p.boardNumbers||[]).length,0);
-   x.state.status="inprogress";
-   x.state.startedAt=Date.now();
-   x.state.lastCallAt=Date.now();
-   x.state.prizePool=total*PRIZE_PER_CARTELA;
-   x.state.houseAmount=total*HOUSE_PER_CARTELA;
-   x.state.totalCartelas=total;
-   x.calledNumbers=[];
-   return x;
-  });
-  if(r.committed){
-   await db.ref(ACTIVE+"/"+m.info.matchId).set(true);
-   await db.ref(LOBBY).transaction(x=>x?.matchId===m.info.matchId?null:undefined);
+   if(r.committed){
+    const saved=r.snapshot.val();
+    if(saved?.state?.status==="inprogress"){
+     await db.ref(ACTIVE+"/"+id).set(true);
+     console.info("[PB_WORKER_MATCH_TRACE]",JSON.stringify({matchId:id,event:"started",playerCount:Object.keys(saved.participants||{}).length,totalCartelas:total}));
+     await db.ref(LOBBY).transaction(x=>x?.matchId===id?null:undefined);
+    }else if(notEnough){
+     console.info("[PB_WORKER_MATCH_TRACE]",JSON.stringify({matchId:id,event:"returned_to_waiting",playerCount:Object.keys(saved?.participants||{}).length}));
+     await db.ref(LOBBY).transaction(x=>x?.matchId===id?{...x,status:"waiting",countdownEndsAt:null}:undefined);
+    }
+   }
   }
 }
 async function drawNextNumber(db){const active=(await db.ref(ACTIVE).once("value")).val()||{};for(const id of Object.keys(active)){const ref=db.ref(ROOT+"/matches/"+id),r=await ref.transaction(m=>{if(!m||m.state.status!=="inprogress")return;const now=Date.now();if(now-Number(m.state.lastCallAt||0)<DRAW_MS)return;const called=m.calledNumbers||[],left=Array.from({length:75},(_,i)=>i+1).filter(n=>!called.includes(n));if(!left.length){m.state.status="completed";m.state.completedAt=now;m.state.winner=null;return m}const n=left[Math.floor(Math.random()*left.length)];m.calledNumbers=[...called,n];m.state.currentCall=n;m.state.lastCallAt=now;return m});const m=r.snapshot.val();if(r.committed&&m?.state?.status==="completed"){await creditHouse(db,id);await db.ref(ROOT+"/history/"+id).set({matchId:id,status:"completed",winner:null,winningPrize:0,prizePool:Number(m.state.prizePool||0),houseAmount:Number(m.state.houseAmount||0),completedAt:m.state.completedAt,playerCount:Object.keys(m.participants||{}).length});await db.ref(ACTIVE+"/"+id).remove()}}}async function withWorkerLease(db,owner,work){if(!await acquire(db,owner))return;let renewing=false;const heartbeat=setInterval(async()=>{if(renewing)return;renewing=true;try{if(!await renew(db,owner))console.error("Play Bingo worker lease ownership was lost:",owner)}catch(e){console.error("Play Bingo worker lease renewal failed:",e)}finally{renewing=false}},10000);try{await work()}finally{clearInterval(heartbeat);await release(db,owner)}}
