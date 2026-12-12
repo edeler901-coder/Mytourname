@@ -8,8 +8,6 @@ const TOTAL_NUMBERS = 75;
 const COUNTDOWN_MS = 30000;
 const CALL_INTERVAL_MS = 4000;
 const RESULT_DISPLAY_MS = 8000;
-const ENGINE_CHECK_MS = 1000;
-
 let engineTimer = null;
 let tickInFlight = null;
 
@@ -94,9 +92,9 @@ function armEngine(delay) {
   engineTimer = setTimeout(async () => {
     engineTimer = null;
     try {
-      await tickMatch();
+      await advanceMatch();
     } catch (error) {
-      console.error("Play Bingo engine tick failed:", error);
+      console.error("Play Bingo engine step failed:", error);
     }
     try {
       await scheduleFromSavedState();
@@ -106,28 +104,33 @@ function armEngine(delay) {
   }, Math.max(25, Number(delay) || 25));
 }
 
+// The saved timestamps are used only to restore the one-shot timer after a server restart.
+// During normal play, the timer callback itself advances the match.
 async function scheduleFromSavedState() {
   const snapshot = await db.ref(MATCH_PATH).once("value");
   const match = snapshot.val();
-  if (!match) return;
+  if (!match) {
+    if (engineTimer) clearTimeout(engineTimer);
+    engineTimer = null;
+    return;
+  }
 
   const now = Date.now();
-  let nextDeadline = null;
+  let delay = null;
   if (match.status === "countdown") {
-    nextDeadline = Number(match.countdownEndsAt || now);
+    const countdownStartedAt = Number(match.countdownStartedAt || now);
+    delay = countdownStartedAt + COUNTDOWN_MS - now;
   } else if (match.status === "playing") {
-    nextDeadline = Number(match.nextCallAt || now);
+    const lastActionAt = Number(match.lastCalledAt || match.startedAt || now);
+    delay = lastActionAt + CALL_INTERVAL_MS - now;
   } else if (match.status === "completed") {
-    nextDeadline = Number(match.resetAt || now);
+    delay = Number(match.resetAt || now) - now;
   }
 
-  if (nextDeadline !== null) {
-    // Recheck saved state every second so a missed timer cannot strand the match.
-    armEngine(Math.min(ENGINE_CHECK_MS, nextDeadline - now));
-  }
+  if (delay !== null) armEngine(delay);
 }
 
-async function tickMatch() {
+async function advanceMatch() {
   if (tickInFlight) return tickInFlight;
 
   tickInFlight = (async () => {
@@ -136,15 +139,13 @@ async function tickMatch() {
     const match = snapshot.val();
     if (!match) return;
 
-    const now = Date.now();
-
-    if (match.status === "countdown" && Number(match.countdownEndsAt) <= now) {
+    if (match.status === "countdown") {
       const transition = await ref.transaction(current => {
-        if (!current || current.status !== "countdown" ||
-            Number(current.countdownEndsAt) > Date.now()) return;
+        if (!current || current.status !== "countdown") return;
+        const now = Date.now();
         current.status = "playing";
-        current.startedAt = Date.now();
-        current.nextCallAt = current.startedAt + CALL_INTERVAL_MS;
+        current.startedAt = now;
+        current.nextCallAt = now + CALL_INTERVAL_MS;
         return current;
       });
       if (transition.committed) {
@@ -153,10 +154,9 @@ async function tickMatch() {
       return;
     }
 
-    if (match.status === "playing" && Number(match.nextCallAt) <= now) {
+    if (match.status === "playing") {
       const callResult = await ref.transaction(current => {
-        if (!current || current.status !== "playing" ||
-            Number(current.nextCallAt) > Date.now()) return;
+        if (!current || current.status !== "playing") return;
 
         const pool = Array.isArray(current.numberPool) ? current.numberPool : [];
         if (pool.length === 0) {
@@ -192,12 +192,15 @@ async function tickMatch() {
       return;
     }
 
-    if (match.status === "completed" && Number(match.resetAt || 0) <= now) {
-      await ref.transaction(current => {
-        if (!current || current.status !== "completed" ||
-            Number(current.resetAt || 0) > Date.now()) return;
+    if (match.status === "completed") {
+      const resetResult = await ref.transaction(current => {
+        if (!current || current.status !== "completed") return;
+        if (Number(current.resetAt || 0) > Date.now()) return;
         return null;
       });
+      if (resetResult.committed) {
+        console.log("Play Bingo match reset:", match.matchId);
+      }
     }
   })().finally(() => {
     tickInFlight = null;
@@ -207,7 +210,6 @@ async function tickMatch() {
 }
 
 async function resumePlayBingoEngine() {
-  await tickMatch();
   await scheduleFromSavedState();
 }
 
@@ -393,7 +395,6 @@ async function leaveMatch(telegramId) {
 }
 
 async function getMatchState(telegramId) {
-  await tickMatch();
   const snapshot = await db.ref(MATCH_PATH).once("value");
   const match = snapshot.val();
   const playerId = String(telegramId);
