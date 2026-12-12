@@ -2,7 +2,7 @@
   "use strict";
 
   const tg = window.Telegram?.WebApp;
-  const API = window.location.origin + "/api/play-bingo";
+  const API = window.location.origin + "/api/play-bingo-engine";
   const $ = id => document.getElementById(id);
 
   const boardPicker = $("boardPicker");
