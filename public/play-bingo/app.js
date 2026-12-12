@@ -357,39 +357,30 @@
     } catch (error) { console.error("Play Bingo state refresh failed:", error); }
   }
 
-  confirmButton.addEventListener("click", async () => {
+  confirmButton.addEventListener("click", () => {
     if (!previewedBoard || !boards || !boards[String(previewedBoard)]) return;
-    confirmButton.disabled = true;
-    try {
-      selectedBoards.add(Number(previewedBoard));
-      const data = await api("/api/play-bingo/join", "POST", { boardNumbers: Array.from(selectedBoards) });
-      const match = data.match;
-      joinedMatchId = match.matchId;
-      const board = boards[String(previewedBoard)];
-      const firstCardArea = playerCardGrid.closest(".player-card-area");
-      buildPlayerCard(firstCardArea, board, previewedBoard);
-      playerBoardNumber.textContent = String(previewedBoard);
-      updateCartelaScrollMode();
-      const calledFragment = document.createDocumentFragment();
-      for (let number = 1; number <= 75; number += 1) {
-        const cell = document.createElement("span");
-        cell.className = "called-number";
-        cell.textContent = String(number);
-        calledFragment.appendChild(cell);
-      }
-      calledNumbersBoard.replaceChildren(calledFragment);
-      boardPicker.hidden = true;
-      gameRoom.hidden = false;
-      window.scrollTo(0, 0);
-      renderMatch(match);
-      if (stateTimer) clearInterval(stateTimer);
-      stateTimer = setInterval(refreshMatchState, 1000);
-      await loadBalances();
-    } catch (error) {
-      selectedBoards.delete(Number(previewedBoard));
-      alert(error.message);
-      confirmButton.disabled = false;
+
+    const boardNumber = Number(previewedBoard);
+    const board = boards[String(boardNumber)];
+    selectedBoards.add(boardNumber);
+
+    const firstCardArea = playerCardGrid.closest(".player-card-area");
+    buildPlayerCard(firstCardArea, board, boardNumber);
+    playerBoardNumber.textContent = String(boardNumber);
+    updateCartelaScrollMode();
+
+    const calledFragment = document.createDocumentFragment();
+    for (let number = 1; number <= 75; number += 1) {
+      const cell = document.createElement("span");
+      cell.className = "called-number";
+      cell.textContent = String(number);
+      calledFragment.appendChild(cell);
     }
+    calledNumbersBoard.replaceChildren(calledFragment);
+
+    boardPicker.hidden = true;
+    gameRoom.hidden = false;
+    window.scrollTo(0, 0);
   });
 
   addBoardButton.addEventListener("click", () => {
