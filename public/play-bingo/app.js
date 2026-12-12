@@ -510,6 +510,33 @@
   });
 
   refreshButton.addEventListener("click", () => window.location.reload());
+  const leaveGameButton = document.getElementById("leaveGameBtn");
+  if (leaveGameButton) leaveGameButton.addEventListener("click", async () => {
+    if (!confirm("Leave this game? You will not be able to continue this match.")) return;
+    leaveGameButton.disabled = true;
+    try {
+      await api("/api/play-bingo/leave", "POST", {});
+      if (stateTimer) clearInterval(stateTimer);
+      stateTimer = null;
+      joinedMatchId = null;
+      selectedBoards.clear();
+      additionalSelectedBoards.clear();
+      playerCardsContainer.replaceChildren();
+      playerCardGrid.replaceChildren();
+      gameRoom.hidden = true;
+      gameRoomMain.hidden = false;
+      boardPicker.hidden = false;
+      additionalBoardPicker.hidden = true;
+      window.scrollTo(0, 0);
+      loadBalances();
+      alert("You have left the game.");
+    } catch (error) {
+      alert(error.message);
+    } finally {
+      leaveGameButton.disabled = false;
+    }
+  });
+
   const refreshGameButton = document.getElementById("refreshGameBtn");
   if (refreshGameButton) refreshGameButton.addEventListener("click", refreshMatchState);
 
