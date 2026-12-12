@@ -68,6 +68,7 @@ router.get("/boards/:start-:end", async (req, res) => {
 });
 
 router.post("/join", async (req, res) => {
+  console.log("Play Bingo join endpoint reached.");
   try {
     const boardNumbers = Array.isArray(req.body.boardNumbers)
       ? req.body.boardNumbers
