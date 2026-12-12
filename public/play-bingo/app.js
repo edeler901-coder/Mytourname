@@ -324,10 +324,7 @@
         api("/api/play-bingo/start", "POST", { matchId: match.matchId })
           .then(() => refreshMatchState())
           .catch(error => {
-            if (error.status === 409 && /countdown has not reached zero/i.test(error.message)) {
-              startRequestedMatchId = null;
-              return;
-            }
+            startRequestedMatchId = null;
             console.error("Play Bingo start trigger failed:", error);
           });
       }
