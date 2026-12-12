@@ -319,12 +319,7 @@
     }
   }
 
-  function openAdditionalPicker() {
-    if (!state?.joined) return;
-    gameRoomMain.hidden = true;
-    additionalPicker.hidden = false;
-    selectedAdditionalBoard = null;
-    confirmAdditionalButton.disabled = true;
+  function renderAdditionalChoices() {
     renderChoices(
       additionalChoices,
       101,
@@ -335,19 +330,20 @@
       number => {
         selectedAdditionalBoard = number;
         confirmAdditionalButton.disabled = false;
-        renderChoices(
-          additionalChoices, 101, 200, selectedAdditionalBoard,
-          value => getAvailability(value), "additional-board-choice",
-          selected => {
-            selectedAdditionalBoard = selected;
-            confirmAdditionalButton.disabled = false;
-            renderChoices(additionalChoices, 101, 200, selectedAdditionalBoard,
-              value => getAvailability(value), "additional-board-choice", arguments[0]);
-          }
-        );
+        renderAdditionalChoices();
         loadPreview(number, additionalPreview, true);
       }
     );
+  }
+
+  function openAdditionalPicker() {
+    if (!state?.joined) return;
+    gameRoomMain.hidden = true;
+    additionalPicker.hidden = false;
+    selectedAdditionalBoard = null;
+    confirmAdditionalButton.disabled = true;
+    additionalPreview.textContent = "Select a board to preview it";
+    renderAdditionalChoices();
   }
 
   async function confirmAdditionalBoard() {
