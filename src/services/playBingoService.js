@@ -21,19 +21,40 @@ function shuffleNumbers() {
   return values;
 }
 
+let boardCache = null;
+
+function buildBoardCache() {
+  if (boardCache) return boardCache;
+
+  const usedLayouts = new Set();
+  const catalog = {};
+  for (let boardNumber = 1; boardNumber <= TOTAL_BOARDS; boardNumber++) {
+    let attempt = 0;
+    let card;
+    let signature;
+    do {
+      card = generateBoard(boardNumber, attempt);
+      signature = JSON.stringify(card);
+      attempt += 1;
+    } while (usedLayouts.has(signature));
+    usedLayouts.add(signature);
+
+    const letters = ["B", "I", "N", "G", "O"];
+    const rows = Array.from({ length: 5 }, (_, row) =>
+      letters.map(letter => Number(card[letter][row]))
+    );
+    catalog[boardNumber] = { boardNumber, card, rows };
+  }
+  boardCache = catalog;
+  return boardCache;
+}
+
 function getBoard(boardNumber) {
   const number = Number(boardNumber);
   if (!Number.isInteger(number) || number < 1 || number > TOTAL_BOARDS) {
     throw new Error("Invalid cartela number.");
   }
-
-  const card = generateBoard(number);
-  const letters = ["B", "I", "N", "G", "O"];
-  const rows = Array.from({ length: 5 }, (_, row) =>
-    letters.map(letter => Number(card[letter][row]))
-  );
-
-  return { boardNumber: number, card, rows };
+  return buildBoardCache()[number];
 }
 
 function createMatch(now = Date.now()) {
