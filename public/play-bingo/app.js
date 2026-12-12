@@ -421,7 +421,6 @@
   });
 
   addBoardButton.addEventListener("click", () => {
-    if (joinedMatchId) { alert("Cartelas are locked after joining this match. Add them before joining."); return; }
     gameRoomMain.hidden = true;
     additionalBoardPicker.hidden = false;
     additionalBoardPicker.scrollIntoView({ behavior: "smooth", block: "start" });
