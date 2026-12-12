@@ -1,6 +1,6 @@
 const express = require("express");
 const crypto = require("crypto");
-const { ensurePlayBingoCatalog, formatBoards } = require("../services/playBingoBoardCatalog");
+const { ensurePlayBingoCatalog } = require("../services/playBingoBoardCatalog");
 
 const ROOT = "playBingo";
 const MATCH_PATH = ROOT + "/currentMatch";
@@ -333,10 +333,10 @@ function createRoutes({ db, requireTelegramAuth, getPlayerDisplayName }) {
         claim = { valid: true, matchId: match.info.matchId, prize: 0 };
         return match;
       });
+      if (claim && !claim.valid) return res.status(400).json({ success: false, error: "The four corners have not all been called and marked." });
       if (!result.committed || !claim) {
         return res.status(409).json({ success: false, error: "BINGO could not be confirmed. Keep playing." });
       }
-      if (!claim.valid) return res.status(400).json({ success: false, error: "The four corners have not all been called and marked." });
 
       const saved = result.snapshot.val();
       await db.ref(ROOT + "/history/" + claim.matchId).set({
