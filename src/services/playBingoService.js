@@ -399,10 +399,17 @@ async function getMatchState(telegramId) {
       matchId: match.matchId,
       status: match.status,
       playerCount: playerCount(match),
-      players: Object.values(match.players || {}).map(item => ({
-        displayName: item.displayName || "Player",
-        boardNumbers: item.boardNumbers || []
-      })),
+      players: Object.fromEntries(Object.entries(match.players || {}).map(([id, item]) => [
+        id,
+        {
+          displayName: item.displayName || "Player",
+          boardNumbers: item.boardNumbers || [],
+          boards: Object.fromEntries((item.boardNumbers || []).map(number => [
+            String(number),
+            getBoard(number)
+          ]))
+        }
+      ])),
       countdownEndsAt: match.countdownEndsAt || null,
       calledNumbers: match.calledNumbers || [],
       currentCall: match.currentCall || null,
