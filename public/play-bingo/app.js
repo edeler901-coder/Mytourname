@@ -353,8 +353,41 @@
     try {
       const data = await api("/api/play-bingo/state");
       if (!data.joined || !data.match) return;
+      joinedMatchId = data.match.matchId || joinedMatchId;
       renderMatch(data.match);
     } catch (error) { console.error("Play Bingo state refresh failed:", error); }
+  }
+
+  // Game-state updates run independently from room navigation and registration.
+  function startGameStateListener() {
+    if (stateTimer) clearInterval(stateTimer);
+    refreshMatchState();
+    stateTimer = setInterval(refreshMatchState, 1000);
+  }
+
+  // Register the selected cartela in the background. A transient lobby
+  // transition can be retried without preventing the player entering the room.
+  async function registerSelectedBoard(boardNumber) {
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      try {
+        const result = await api("/api/play-bingo/join", "POST", {
+          boardNumbers: [boardNumber]
+        });
+        if (result.match) {
+          joinedMatchId = result.match.matchId || null;
+          renderMatch(result.match);
+        }
+        loadBalances();
+        return;
+      } catch (error) {
+        const message = String(error.message || "");
+        if (!message.includes("previous match is transitioning") || attempt === 9) {
+          console.error("Play Bingo background registration failed:", error);
+          return;
+        }
+        await new Promise(resolve => setTimeout(resolve, 2000));
+      }
+    }
   }
 
   confirmButton.addEventListener("click", () => {
@@ -381,6 +414,10 @@
     boardPicker.hidden = true;
     gameRoom.hidden = false;
     window.scrollTo(0, 0);
+
+    // Enter first. Registration and live state updates happen independently.
+    startGameStateListener();
+    registerSelectedBoard(boardNumber);
   });
 
   addBoardButton.addEventListener("click", () => {
