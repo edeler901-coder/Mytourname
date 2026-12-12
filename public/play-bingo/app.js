@@ -386,51 +386,62 @@
         const result = await api("/api/play-bingo/join", "POST", {
           boardNumbers: [boardNumber]
         });
-        if (result.match) {
-          joinedMatchId = result.match.matchId || null;
-          renderMatch(result.match);
+        if (!result.match || !result.match.matchId) {
+          throw new Error("The server did not confirm your cartela reservation.");
         }
+        joinedMatchId = result.match.matchId;
         loadBalances();
-        return;
+        return result.match;
       } catch (error) {
-        const message = String(error.message || "");
+        const message = String(error.message || "").toLowerCase();
         if (!message.includes("previous match is transitioning") || attempt === 9) {
-          console.error("Play Bingo background registration failed:", error);
-          return;
+          throw error;
         }
         await new Promise(resolve => setTimeout(resolve, 2000));
       }
     }
+    throw new Error("The server could not confirm your cartela reservation.");
   }
 
-  confirmButton.addEventListener("click", () => {
-    if (!previewedBoard || !boards || !boards[String(previewedBoard)]) return;
+  confirmButton.addEventListener("click", async () => {
+    if (!previewedBoard || !boards || !boards[String(previewedBoard)] || confirmButton.disabled) return;
 
     const boardNumber = Number(previewedBoard);
     const board = boards[String(boardNumber)];
-    selectedBoards.add(boardNumber);
+    confirmButton.disabled = true;
+    confirmButton.textContent = "Joining...";
 
-    const firstCardArea = playerCardGrid.closest(".player-card-area");
-    buildPlayerCard(firstCardArea, board, boardNumber);
-    playerBoardNumber.textContent = String(boardNumber);
-    updateCartelaScrollMode();
+    try {
+      // Do not show the game room until the server confirms the exact match
+      // and the participant/cartela reservation in that match record.
+      const match = await registerSelectedBoard(boardNumber);
+      selectedBoards.add(boardNumber);
 
-    const calledFragment = document.createDocumentFragment();
-    for (let number = 1; number <= 75; number += 1) {
-      const cell = document.createElement("span");
-      cell.className = "called-number";
-      cell.textContent = String(number);
-      calledFragment.appendChild(cell);
+      const firstCardArea = playerCardGrid.closest(".player-card-area");
+      buildPlayerCard(firstCardArea, board, boardNumber);
+      playerBoardNumber.textContent = String(boardNumber);
+      updateCartelaScrollMode();
+
+      const calledFragment = document.createDocumentFragment();
+      for (let number = 1; number <= 75; number += 1) {
+        const cell = document.createElement("span");
+        cell.className = "called-number";
+        cell.textContent = String(number);
+        calledFragment.appendChild(cell);
+      }
+      calledNumbersBoard.replaceChildren(calledFragment);
+
+      boardPicker.hidden = true;
+      gameRoom.hidden = false;
+      window.scrollTo(0, 0);
+      renderMatch(match);
+      startGameStateListener();
+    } catch (error) {
+      console.error("Play Bingo confirmed join failed:", error);
+      alert(error.message || "The server could not confirm your cartela reservation.");
+      confirmButton.disabled = false;
+      confirmButton.textContent = "Select";
     }
-    calledNumbersBoard.replaceChildren(calledFragment);
-
-    boardPicker.hidden = true;
-    gameRoom.hidden = false;
-    window.scrollTo(0, 0);
-
-    // Enter first. Registration and live state updates happen independently.
-    startGameStateListener();
-    registerSelectedBoard(boardNumber);
   });
 
   addBoardButton.addEventListener("click", () => {
