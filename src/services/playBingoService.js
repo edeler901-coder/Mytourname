@@ -1,0 +1,412 @@
+const crypto = require("crypto");
+const { db } = require("../config/firebase");
+const { generateBoard } = require("./boardCatalog");
+
+const MATCH_PATH = "playBingo/currentMatch";
+const TOTAL_BOARDS = 200;
+const TOTAL_NUMBERS = 75;
+const COUNTDOWN_MS = 30000;
+const CALL_INTERVAL_MS = 4000;
+const RESULT_DISPLAY_MS = 8000;
+
+let engineTimer = null;
+let tickInFlight = null;
+
+function shuffleNumbers() {
+  const values = Array.from({ length: TOTAL_NUMBERS }, (_, index) => index + 1);
+  for (let i = values.length - 1; i > 0; i--) {
+    const j = crypto.randomInt(i + 1);
+    [values[i], values[j]] = [values[j], values[i]];
+  }
+  return values;
+}
+
+function getBoard(boardNumber) {
+  const number = Number(boardNumber);
+  if (!Number.isInteger(number) || number < 1 || number > TOTAL_BOARDS) {
+    throw new Error("Invalid cartela number.");
+  }
+
+  const card = generateBoard(number);
+  const letters = ["B", "I", "N", "G", "O"];
+  const rows = Array.from({ length: 5 }, (_, row) =>
+    letters.map(letter => Number(card[letter][row]))
+  );
+
+  return { boardNumber: number, card, rows };
+}
+
+function createMatch(now = Date.now()) {
+  return {
+    matchId: "PB-" + now + "-" + crypto.randomBytes(3).toString("hex"),
+    status: "waiting",
+    createdAt: now,
+    countdownEndsAt: null,
+    startedAt: null,
+    nextCallAt: null,
+    players: {},
+    calledNumbers: [],
+    numberPool: shuffleNumbers(),
+    currentCall: null,
+    winner: null,
+    completedAt: null,
+    resetAt: null
+  };
+}
+
+function playerCount(match) {
+  return Object.keys(match?.players || {}).length;
+}
+
+function usedBoardNumbers(match, exceptPlayerId = null) {
+  const used = new Set();
+  for (const [playerId, player] of Object.entries(match?.players || {})) {
+    if (playerId === exceptPlayerId) continue;
+    for (const value of player.boardNumbers || []) used.add(Number(value));
+  }
+  return used;
+}
+
+function armEngine(delay) {
+  if (engineTimer) clearTimeout(engineTimer);
+  engineTimer = setTimeout(async () => {
+    engineTimer = null;
+    try {
+      await tickMatch();
+    } catch (error) {
+      console.error("Play Bingo engine tick failed:", error);
+    }
+    try {
+      await scheduleFromSavedState();
+    } catch (error) {
+      console.error("Play Bingo engine scheduling failed:", error);
+    }
+  }, Math.max(25, Number(delay) || 25));
+}
+
+async function scheduleFromSavedState() {
+  const snapshot = await db.ref(MATCH_PATH).once("value");
+  const match = snapshot.val();
+  if (!match) return;
+
+  const now = Date.now();
+  if (match.status === "countdown") {
+    armEngine(Number(match.countdownEndsAt || now) - now);
+  } else if (match.status === "playing") {
+    armEngine(Number(match.nextCallAt || now) - now);
+  } else if (match.status === "completed") {
+    armEngine(Number(match.resetAt || now) - now);
+  }
+}
+
+async function tickMatch() {
+  if (tickInFlight) return tickInFlight;
+
+  tickInFlight = (async () => {
+    const ref = db.ref(MATCH_PATH);
+    const snapshot = await ref.once("value");
+    const match = snapshot.val();
+    if (!match) return;
+
+    const now = Date.now();
+
+    if (match.status === "countdown" && Number(match.countdownEndsAt) <= now) {
+      await ref.transaction(current => {
+        if (!current || current.status !== "countdown" ||
+            Number(current.countdownEndsAt) > Date.now()) return;
+        current.status = "playing";
+        current.startedAt = Date.now();
+        current.nextCallAt = current.startedAt + CALL_INTERVAL_MS;
+        return current;
+      });
+      return;
+    }
+
+    if (match.status === "playing" && Number(match.nextCallAt) <= now) {
+      await ref.transaction(current => {
+        if (!current || current.status !== "playing" ||
+            Number(current.nextCallAt) > Date.now()) return;
+
+        const pool = Array.isArray(current.numberPool) ? current.numberPool : [];
+        if (pool.length === 0) {
+          current.status = "completed";
+          current.completedAt = Date.now();
+          current.resetAt = current.completedAt + RESULT_DISPLAY_MS;
+          current.nextCallAt = null;
+          return current;
+        }
+
+        const number = Number(pool.pop());
+        current.numberPool = pool;
+        current.calledNumbers = Array.isArray(current.calledNumbers)
+          ? current.calledNumbers
+          : [];
+        current.calledNumbers.push(number);
+        current.currentCall = number;
+        current.lastCalledAt = Date.now();
+        current.nextCallAt = current.lastCalledAt + CALL_INTERVAL_MS;
+
+        if (current.calledNumbers.length >= TOTAL_NUMBERS) {
+          current.status = "completed";
+          current.completedAt = Date.now();
+          current.resetAt = current.completedAt + RESULT_DISPLAY_MS;
+          current.nextCallAt = null;
+        }
+        return current;
+      });
+      return;
+    }
+
+    if (match.status === "completed" && Number(match.resetAt || 0) <= now) {
+      await ref.transaction(current => {
+        if (!current || current.status !== "completed" ||
+            Number(current.resetAt || 0) > Date.now()) return;
+        return null;
+      });
+    }
+  })().finally(() => {
+    tickInFlight = null;
+  });
+
+  return tickInFlight;
+}
+
+async function resumePlayBingoEngine() {
+  await tickMatch();
+  await scheduleFromSavedState();
+}
+
+async function joinMatch(telegramId, displayName, requestedBoards) {
+  const playerId = String(telegramId);
+  const boardNumbers = [...new Set((requestedBoards || []).map(Number))];
+
+  if (!playerId || !boardNumbers.length ||
+      boardNumbers.some(number =>
+        !Number.isInteger(number) || number < 1 || number > TOTAL_BOARDS
+      )) {
+    throw new Error("Select at least one valid cartela.");
+  }
+
+  let rejection = null;
+  const ref = db.ref(MATCH_PATH);
+  const result = await ref.transaction(currentValue => {
+    rejection = null;
+    const now = Date.now();
+    let match = currentValue;
+
+    if (match?.status === "completed" && Number(match.resetAt || 0) <= now) {
+      match = null;
+    }
+    if (!match) match = createMatch(now);
+
+    const existingPlayer = match.players?.[playerId];
+    if (match.status === "completed") {
+      rejection = "The previous match is finishing. Please try again.";
+      return;
+    }
+    if (match.status === "playing" && !existingPlayer) {
+      rejection = "A game is already in progress. Please wait for the next match.";
+      return;
+    }
+
+    const used = usedBoardNumbers(match, playerId);
+    for (const number of boardNumbers) {
+      if (used.has(number)) {
+        rejection = "Cartela " + number + " is already selected by another player.";
+        return;
+      }
+    }
+
+    match.players = match.players || {};
+    const player = existingPlayer || {
+      telegramId: playerId,
+      displayName: String(displayName || "Player").slice(0, 80),
+      boardNumbers: [],
+      joinedAt: now,
+      connected: true
+    };
+
+    player.displayName = String(displayName || player.displayName || "Player").slice(0, 80);
+    player.connected = true;
+    player.boardNumbers = Array.isArray(player.boardNumbers) ? player.boardNumbers : [];
+    for (const number of boardNumbers) {
+      if (!player.boardNumbers.includes(number)) player.boardNumbers.push(number);
+    }
+    match.players[playerId] = player;
+
+    if (match.status === "waiting" && playerCount(match) >= 2) {
+      match.status = "countdown";
+      match.countdownStartedAt = now;
+      match.countdownEndsAt = now + COUNTDOWN_MS;
+    }
+    return match;
+  });
+
+  if (!result.committed || rejection) {
+    throw new Error(rejection || "Could not join the Play Bingo match.");
+  }
+
+  await scheduleFromSavedState();
+  return result.snapshot.val();
+}
+
+async function addBoard(telegramId, boardNumber) {
+  const playerId = String(telegramId);
+  const number = Number(boardNumber);
+  const snapshot = await db.ref(MATCH_PATH).once("value");
+  const match = snapshot.val();
+  if (!match?.players?.[playerId]) {
+    throw new Error("Join a match before adding another cartela.");
+  }
+  return joinMatch(playerId, match.players[playerId].displayName, [number]);
+}
+
+function hasFourCorners(boardNumber, calledNumbers) {
+  const card = getBoard(boardNumber).card;
+  const called = new Set((calledNumbers || []).map(Number));
+  return [card.B[0], card.O[0], card.B[4], card.O[4]]
+    .every(number => called.has(Number(number)));
+}
+
+async function claimBingo(telegramId) {
+  const playerId = String(telegramId);
+  let rejection = null;
+  let winningRecord = null;
+  const ref = db.ref(MATCH_PATH);
+
+  const result = await ref.transaction(match => {
+    rejection = null;
+    winningRecord = null;
+
+    if (!match || match.status !== "playing") {
+      rejection = "The match is not active.";
+      return;
+    }
+    if (match.winner) {
+      rejection = "This match already has a winner.";
+      return;
+    }
+
+    const player = match.players?.[playerId];
+    if (!player) {
+      rejection = "You are not a player in this match.";
+      return;
+    }
+
+    const boardNumber = (player.boardNumbers || [])
+      .find(number => hasFourCorners(number, match.calledNumbers || []));
+    if (!boardNumber) {
+      rejection = "Your cartela has not completed all four corners.";
+      return;
+    }
+
+    const now = Date.now();
+    winningRecord = {
+      telegramId: playerId,
+      displayName: player.displayName || "Player",
+      boardNumber: Number(boardNumber),
+      claimedAt: now
+    };
+    match.winner = winningRecord;
+    match.status = "completed";
+    match.completedAt = now;
+    match.resetAt = now + RESULT_DISPLAY_MS;
+    match.nextCallAt = null;
+    return match;
+  });
+
+  if (!result.committed || !winningRecord) {
+    throw new Error(rejection || "BINGO could not be confirmed.");
+  }
+
+  await scheduleFromSavedState();
+  return winningRecord;
+}
+
+async function leaveMatch(telegramId) {
+  const playerId = String(telegramId);
+  let rejection = null;
+  const ref = db.ref(MATCH_PATH);
+
+  const result = await ref.transaction(match => {
+    rejection = null;
+    if (!match?.players?.[playerId]) return match;
+
+    if (match.status === "playing") {
+      rejection = "Your place stays in the active match until it finishes.";
+      return;
+    }
+
+    delete match.players[playerId];
+    if (match.status === "countdown" && playerCount(match) < 2) {
+      match.status = "waiting";
+      match.countdownStartedAt = null;
+      match.countdownEndsAt = null;
+    }
+    return match;
+  });
+
+  if (!result.committed || rejection) throw new Error(rejection || "Could not leave the match.");
+  return result.snapshot.val();
+}
+
+async function getMatchState(telegramId) {
+  await tickMatch();
+  const snapshot = await db.ref(MATCH_PATH).once("value");
+  const match = snapshot.val();
+  const playerId = String(telegramId);
+  const player = match?.players?.[playerId] || null;
+  const used = usedBoardNumbers(match);
+
+  const availableBoards = Array.from({ length: TOTAL_BOARDS }, (_, index) => {
+    const boardNumber = index + 1;
+    return { boardNumber, available: !used.has(boardNumber) };
+  });
+
+  const playerBoards = (player?.boardNumbers || []).map(boardNumber => getBoard(boardNumber));
+
+  if (match && match.status !== "waiting") {
+    await scheduleFromSavedState();
+  }
+
+  return {
+    joined: Boolean(player),
+    wallet: null,
+    availableBoards,
+    playerBoards,
+    match: match ? {
+      matchId: match.matchId,
+      status: match.status,
+      playerCount: playerCount(match),
+      players: Object.values(match.players || {}).map(item => ({
+        displayName: item.displayName || "Player",
+        boardNumbers: item.boardNumbers || []
+      })),
+      countdownEndsAt: match.countdownEndsAt || null,
+      calledNumbers: match.calledNumbers || [],
+      currentCall: match.currentCall || null,
+      winner: match.winner || null,
+      resetAt: match.resetAt || null
+    } : null
+  };
+}
+
+function getBoardAvailability(match, start, end) {
+  const used = usedBoardNumbers(match);
+  return Array.from({ length: end - start + 1 }, (_, index) => {
+    const boardNumber = start + index;
+    return { boardNumber, available: !used.has(boardNumber) };
+  });
+}
+
+module.exports = {
+  getBoard,
+  getBoardAvailability,
+  getMatchState,
+  joinMatch,
+  addBoard,
+  claimBingo,
+  leaveMatch,
+  resumePlayBingoEngine,
+  hasFourCorners
+};
