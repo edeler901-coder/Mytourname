@@ -61,6 +61,68 @@ function validateMatch(match) {
   return boardCount > 0 ? null : "no_selected_boards";
 }
 
+let playBingoStartSchedulerStarted = false;
+
+async function startCurrentMatchIfDue(db, now = Date.now()) {
+  const ref = db.ref(MATCH_PATH);
+  let event = null;
+
+  const result = await ref.transaction(match => {
+    event = null;
+    if (!match || match.state?.status !== "countdown" ||
+        now < Number(match.state.countdownEndsAt || 0)) return;
+
+    if (Object.keys(match.participants || {}).length < 2) {
+      match.state.status = "waiting";
+      match.state.countdownEndsAt = null;
+      event = "returned_to_waiting";
+      return match;
+    }
+
+    const totalCartelas = Object.values(match.participants || {}).reduce(
+      (total, player) => total + (player.boardNumbers || []).length, 0
+    );
+    match.state.status = "inprogress";
+    match.state.startedAt = now;
+    match.state.lastCallAt = null;
+    match.state.nextDrawAt = now + DRAW_INTERVAL_MS;
+    match.state.totalCartelas = totalCartelas;
+    match.state.currentCall = null;
+    match.state.calledNumbers = [];
+    match.state.winner = null;
+    match.state.winningPrize = 0;
+    match.calledNumbers = [];
+    match.state.markedNumbers = {};
+    event = "started";
+    return match;
+  });
+
+  const saved = result.snapshot.val();
+  if (result.committed && event) {
+    console.info("[PB_START_SCHEDULER]", JSON.stringify({
+      matchId: saved?.info?.matchId || null,
+      event,
+      status: saved?.state?.status || null
+    }));
+  }
+  return { committed: result.committed, outcome: event || "not_due", match: saved || null };
+}
+
+function startPlayBingoStartScheduler(db) {
+  if (playBingoStartSchedulerStarted) return;
+  playBingoStartSchedulerStarted = true;
+
+  const check = () => {
+    startCurrentMatchIfDue(db).catch(error => {
+      console.error("[PB_START_SCHEDULER] check failed:", error.message);
+    });
+  };
+
+  console.info("Play Bingo start scheduler started (1-second checks).");
+  check();
+  setInterval(check, 1000);
+}
+
 async function processCurrentMatch(db, now = Date.now()) {
   const ref = db.ref(MATCH_PATH);
   let event = null;
@@ -214,5 +276,7 @@ module.exports = {
   DRAW_INTERVAL_MS,
   isFourCornersWinner,
   validateMatch,
+  startCurrentMatchIfDue,
+  startPlayBingoStartScheduler,
   processCurrentMatch
 };
