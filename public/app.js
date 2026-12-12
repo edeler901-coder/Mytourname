@@ -1986,129 +1986,112 @@ async function refreshGameRoom() {
   }
 
   try {
-    const response = await fetch(`${API_URL}/api/player/match`, {
-      headers: {
-        "X-Telegram-Init-Data": tg.initData
-      }
+    const response = await fetch(`${API_URL}/api/play-bingo/state`, {
+      headers: { "X-Telegram-Init-Data": tg.initData }
     });
-
     const result = await response.json();
-
-    if (!response.ok || !result.ready) {
-      throw new Error(result.error || "Match unavailable.");
+    if (!response.ok || !result.success) {
+      throw new Error(result.error || "Unable to load Play Bingo state.");
+    }
+    if (!result.joined || !result.match) {
+      throw new Error("You have not joined a Play Bingo match yet.");
     }
 
     const match = result.match;
-    const selection = result.selection;
-    const card = result.card;
+    const playerId = String(tg?.initDataUnsafe?.user?.id || "");
+    const player = match.players?.[playerId];
+    if (!player) throw new Error("Your player record is missing from this match.");
+
     if (localMarkMatchId !== match.matchId) {
       localMarkMatchId = match.matchId;
       locallyMarkedNumbers = new Set();
     }
 
-    const displayMatchNumber = match.matchNumber || match.groupNumber;
-    document.getElementById("gameId").textContent =
-      displayMatchNumber ? "#" + String(displayMatchNumber) : "—";
-    document.getElementById("gamePlayers").textContent = match.playerCount;
-    document.getElementById("callsCount").textContent = (match.drawnNumbers || []).length;
-    document.getElementById("gameWatching").textContent =
-      Number(match.watchingCount ?? match.spectatorCount ?? match.watchersCount ?? 0);
+    const boardNumber = Number((player.boardNumbers || [])[0]);
+    const board = player.boards?.[boardNumber] || player.boards?.[String(boardNumber)];
+    const card = board?.rows ? {
+      B: board.rows.map(row => Number(row[0])),
+      I: board.rows.map(row => Number(row[1])),
+      N: board.rows.map(row => Number(row[2])),
+      G: board.rows.map(row => Number(row[3])),
+      O: board.rows.map(row => Number(row[4]))
+    } : null;
+    const playerCard = card ? { boardNumber, card } : null;
+    const calledNumbers = match.calledNumbers || [];
+    const status = match.status === "inprogress" ? "in_progress" : match.status;
+
+    document.getElementById("gameId").textContent = match.matchId || "—";
+    document.getElementById("gamePlayers").textContent = String(Object.keys(match.players || {}).length);
+    document.getElementById("callsCount").textContent = String(calledNumbers.length);
+    document.getElementById("gameWatching").textContent = "0";
 
     const selectionScreen = document.getElementById("selectionScreen");
     const liveScreen = document.getElementById("liveGameScreen");
+    selectionScreen.hidden = true;
+    liveScreen.hidden = false;
 
-    if (
-      match.status === "board_selection" &&
-      !returningToBoardSelection &&
-      confirmedBoardNumber &&
-      Number(selection && selection.selectedBoardNumber) === confirmedBoardNumber
-    ) {
-      // The player has confirmed a board, so show the game room while the
-      // shared selection countdown continues. The match is not live yet.
-      selectionScreen.hidden = true;
-      liveScreen.hidden = false;
-
-      if (card) renderPlayerCard(card, match.drawnNumbers || [], card.markedNumbers || [], false);
-      renderCalledNumbers(match.drawnNumbers || []);
-      renderRecentCalls(match.drawnNumbers || []);
-
-      document.getElementById("latestCall").textContent = "—";
-      document.getElementById("gameCountdown").textContent = "Waiting";
-      document.getElementById("gameCountdownLabel").textContent =
-        "Starts in " + formatSelectionTime(selection.selectionEndsAt);
-      document.getElementById("bingoBtn").disabled = true;
-      document.getElementById("bingoBtn").textContent = "WAITING TO START";
-
-    } else if (match.status === "board_selection") {
-      selectionScreen.hidden = false;
-      liveScreen.hidden = true;
-
-      renderBoardChoices(selection, match, card);
-      updateSelectionCountdown(selection.selectionEndsAt);
-
-    } else if (
-      match.status === "in_progress" ||
-      match.status === "completed"
-    ) {
-      selectionScreen.hidden = true;
-      liveScreen.hidden = false;
-
-      if (card) {
-        renderPlayerCard(card, match.drawnNumbers || [], card.markedNumbers || [], match.status === "in_progress");
-      }
-
-      renderCalledNumbers(match.drawnNumbers || []);
-      renderRecentCalls(match.drawnNumbers || []);
-
-      const lastCall = match.lastCalledNumber;
-      const lastCallNumber = Number(
-        lastCall && typeof lastCall === "object"
-          ? lastCall.number
-          : lastCall || (match.drawnNumbers || []).slice(-1)[0]
-      );
-      const lastCallLetter = lastCall && typeof lastCall === "object" && lastCall.letter
-        ? lastCall.letter
-        : lastCallNumber >= 1 && lastCallNumber <= 15 ? "B"
-        : lastCallNumber <= 30 && lastCallNumber >= 16 ? "I"
-        : lastCallNumber <= 45 && lastCallNumber >= 31 ? "N"
-        : lastCallNumber <= 60 && lastCallNumber >= 46 ? "G"
-        : lastCallNumber <= 75 && lastCallNumber >= 61 ? "O" : "";
-      document.getElementById("latestCall").textContent =
-        lastCallNumber >= 1 && lastCallNumber <= 75
-          ? `${lastCallLetter}${lastCallNumber}`
-          : "—";
-      document.getElementById("gameCountdown").textContent =
-        match.status === "completed" ? "Finished" : "Started";
-      document.getElementById("gameCountdownLabel").textContent =
-        match.status === "completed" ? "Finished" : "Started";
-
-      if (match.status === "in_progress") {
-        document.getElementById("bingoBtn").disabled = false;
-        document.getElementById("bingoBtn").textContent = "BINGO!";
-      }
-
-      if (match.status === "completed") {
-        document.getElementById("bingoBtn").disabled = true;
-        document.getElementById("bingoBtn").textContent = "MATCH FINISHED";
-        if (match.winner) {
-          showWinnerPopup({
-            name: match.winner.displayName || match.winner.name || "Winner",
-            boardNumber: match.winner.boardNumber,
-            card: match.winner.card
-          }, match.drawnNumbers || [], String(match.winner.telegramId || "") === String(tg?.initDataUnsafe?.user?.id || ""));
-        }
-        clearInterval(gameRoomPoll);
-      }
+    if (playerCard) {
+      renderPlayerCard(playerCard, calledNumbers, [...locallyMarkedNumbers], status === "in_progress");
     }
+    renderCalledNumbers(calledNumbers);
+    renderRecentCalls(calledNumbers);
 
+    const currentCall = Number(match.currentCall || calledNumbers.slice(-1)[0] || 0);
+    const letter = currentCall >= 1 && currentCall <= 15 ? "B"
+      : currentCall <= 30 && currentCall >= 16 ? "I"
+      : currentCall <= 45 && currentCall >= 31 ? "N"
+      : currentCall <= 60 && currentCall >= 46 ? "G"
+      : currentCall <= 75 && currentCall >= 61 ? "O" : "";
+    document.getElementById("latestCall").textContent =
+      currentCall >= 1 && currentCall <= 75 ? letter + currentCall : "—";
+
+    const countdown = document.getElementById("gameCountdown");
+    const countdownLabel = document.getElementById("gameCountdownLabel");
+    const bingoButton = document.getElementById("bingoBtn");
+
+    if (status === "waiting") {
+      countdown.textContent = "Waiting";
+      countdownLabel.textContent = "Waiting for another player";
+      bingoButton.disabled = true;
+      bingoButton.textContent = "WAITING TO START";
+    } else if (status === "countdown") {
+      const remaining = formatSelectionTime(match.countdownEndsAt);
+      countdown.textContent = remaining;
+      countdownLabel.textContent = "Starts in " + remaining;
+      bingoButton.disabled = true;
+      bingoButton.textContent = "WAITING TO START";
+    } else if (status === "in_progress") {
+      countdown.textContent = "Started";
+      countdownLabel.textContent = "Game in progress";
+      bingoButton.disabled = false;
+      bingoButton.textContent = "BINGO!";
+    } else if (status === "completed") {
+      countdown.textContent = "Finished";
+      countdownLabel.textContent = "Match completed";
+      bingoButton.disabled = true;
+      bingoButton.textContent = "MATCH FINISHED";
+      if (match.winner) {
+        showWinnerPopup({
+          name: match.winner.displayName || match.winner.name || "Winner",
+          boardNumber: match.winner.boardNumber,
+          card: match.winner.card
+        }, calledNumbers, String(match.winner.telegramId || "") === playerId);
+      }
+      clearInterval(gameRoomPoll);
+    } else {
+      countdown.textContent = "Waiting";
+      countdownLabel.textContent = "Match status: " + String(status || "unknown");
+      bingoButton.disabled = true;
+    }
   } catch (error) {
-    console.error("Game room refresh error:", error);
+    console.error("Play Bingo refresh error:", error);
     const selectionScreen = document.getElementById("selectionScreen");
     const liveScreen = document.getElementById("liveGameScreen");
     if (selectionScreen && liveScreen) {
       selectionScreen.hidden = false;
       liveScreen.hidden = true;
-      document.getElementById("selectionMessage").textContent = error.message || "Unable to load your match. Please refresh.";
+      document.getElementById("selectionMessage").textContent =
+        error.message || "Unable to load your match. Please refresh.";
       document.getElementById("selectionTimer").textContent = "WAITING";
     }
   }
@@ -2258,32 +2241,27 @@ async function confirmSelectedBoard() {
   if (!selectedNumber) return;
 
   button.disabled = true;
-  button.textContent = "Confirming...";
+  button.textContent = "Joining...";
   try {
-    const response = await fetch(`${API_URL}/api/player/select-board`, {
+    const response = await fetch(`${API_URL}/api/play-bingo/join`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "X-Telegram-Init-Data": tg.initData
       },
-      body: JSON.stringify({ boardNumber: selectedNumber })
+      body: JSON.stringify({ boardNumbers: [selectedNumber] })
     });
     const result = await response.json();
-    if (!response.ok || !result.success) {
-      throw new Error(result.error || "Board confirmation failed.");
+    if (!response.ok || !result.success || !result.match) {
+      throw new Error(result.error || "The server could not join your cartela.");
     }
 
-    const savedNumber = Number(result.selection && result.selection.selectedBoardNumber);
-    if (savedNumber !== selectedNumber) {
-      throw new Error("The server could not confirm your chosen board. Please try again.");
-    }
-
-    confirmedBoardNumber = savedNumber;
-    pendingBoardNumber = savedNumber;
+    confirmedBoardNumber = selectedNumber;
+    pendingBoardNumber = selectedNumber;
     returningToBoardSelection = false;
     button.textContent = "Board Confirmed ✓";
     document.getElementById("selectionMessage").textContent =
-      "Board #" + savedNumber + " confirmed. Entering the game room...";
+      "Board #" + selectedNumber + " confirmed. Entering the game room...";
     await refreshGameRoom();
   } catch (error) {
     document.getElementById("selectionMessage").textContent = error.message;
@@ -2404,41 +2382,47 @@ async function claimBingo() {
     button.textContent = "PREVIEW ONLY";
     return;
   }
-
   if (!tg || !tg.initData || button.disabled) return;
 
   button.disabled = true;
   button.textContent = "VERIFYING BINGO...";
-
   try {
-    const response = await fetch(
-      `${API_URL}/api/player/claim-bingo`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Telegram-Init-Data": tg.initData
-        },
-        body: JSON.stringify({})
-      }
-    );
-
-    const result = await response.json();
-
-    if (!response.ok) {
-      throw new Error(result.error || "Bingo claim could not be verified.");
+    const stateResponse = await fetch(`${API_URL}/api/play-bingo/state`, {
+      headers: { "X-Telegram-Init-Data": tg.initData }
+    });
+    const state = await stateResponse.json();
+    if (!stateResponse.ok || !state.joined || !state.match) {
+      throw new Error(state.error || "Your Play Bingo match could not be loaded.");
     }
+    const playerId = String(tg?.initDataUnsafe?.user?.id || "");
+    const player = state.match.players?.[playerId];
+    if (!player) throw new Error("Your player record is missing.");
+    const markedNumbers = {};
+    (player.boardNumbers || []).forEach(number => {
+      const board = player.boards?.[number] || player.boards?.[String(number)];
+      (board?.rows || []).forEach((row, rowIndex) => {
+        row.forEach((value, colIndex) => {
+          if (locallyMarkedNumbers.has(Number(value))) {
+            markedNumbers[number + ":" + rowIndex + ":" + colIndex] = true;
+          }
+        });
+      });
+    });
 
-    const winnerId = String(result.winner?.telegramId || "");
-    const currentPlayerId = String(tg.initDataUnsafe?.user?.id || "");
-    button.textContent = winnerId && winnerId === currentPlayerId
-      ? "BINGO CONFIRMED ✓"
-      : "MATCH COMPLETED";
-
-    // Load the completed match immediately; refreshGameRoom displays
-    // the winner popup with the server-confirmed name and winning cartela.
+    const response = await fetch(`${API_URL}/api/play-bingo/claim`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Telegram-Init-Data": tg.initData
+      },
+      body: JSON.stringify({ markedNumbers })
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success) {
+      throw new Error(result.error || "BINGO could not be confirmed.");
+    }
+    button.textContent = "BINGO CONFIRMED ✓";
     await refreshGameRoom();
-
   } catch (error) {
     alert(error.message);
     button.disabled = false;
@@ -2446,7 +2430,7 @@ async function claimBingo() {
   }
 }
 
-function leaveGameRoom() {
+async function leaveGameRoom() {
   if (adminGameRoomPreview) {
     adminGameRoomPreview = false;
     const room = document.getElementById("gameRoom");
@@ -2457,10 +2441,32 @@ function leaveGameRoom() {
     return;
   }
 
-  // During board selection, Back returns to the cartela picker
-  // without leaving the match room or stopping its countdown refresh.
-  returningToBoardSelection = true;
-  refreshGameRoom();
+  if (!tg || !tg.initData) return;
+  try {
+    const response = await fetch(`${API_URL}/api/play-bingo/leave`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Telegram-Init-Data": tg.initData
+      },
+      body: JSON.stringify({})
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success) {
+      throw new Error(result.error || "Unable to leave this match.");
+    }
+    clearInterval(gameRoomPoll);
+    gameRoomPoll = null;
+    confirmedBoardNumber = null;
+    pendingBoardNumber = null;
+    locallyMarkedNumbers = new Set();
+    localMarkMatchId = null;
+    document.getElementById("gameRoom").hidden = true;
+    document.querySelector(".app").classList.remove("game-active");
+    showTab("home");
+  } catch (error) {
+    alert(error.message);
+  }
 }
 
 document.getElementById("refreshBoardSelection")
