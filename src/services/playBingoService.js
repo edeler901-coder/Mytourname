@@ -29,9 +29,12 @@ async function processCountdown(db){
    await db.ref(LOBBY).update({status:"resetting"});
    return;
   }
-  const total=ps.reduce((n,p)=>n+(p.boardNumbers||[]).length,0);
+  let total=0;
   const r=await ref.transaction(x=>{
    if(!x||x.state.status!=="countdown"||Date.now()<Number(x.state.countdownEndsAt||0)||Object.values(x.participants||{}).some(p=>p.debited!==true)||Object.values(x.participants||{}).some(p=>Object.keys(p.pendingCartelas||{}).length>0))return;
+   const readyPlayers=Object.values(x.participants||{}).filter(p=>p.debited===true);
+   if(readyPlayers.length<2)return;
+   total=readyPlayers.reduce((n,p)=>n+(p.boardNumbers||[]).length,0);
    x.state.status="inprogress";
    x.state.startedAt=Date.now();
    x.state.lastCallAt=Date.now();
