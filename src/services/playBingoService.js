@@ -1,62 +1,164 @@
-const crypto=require("crypto");
-const {creditHouse,HOUSE_PER_CARTELA,PRIZE_PER_CARTELA}=require("../routes/playBingoRoutes");
-const ROOT="playBingo",LOBBY=ROOT+"/lobby/current",ACTIVE=ROOT+"/activeMatches",LEASE=ROOT+"/worker/lease",LEASE_MS=60000,DRAW_MS=4000;
-async function refundPlayer(db,id,playerId){await db.ref("players/"+playerId).transaction(a=>{if(!a?.playBingoDebits?.[id])return a;a.playBingoRefunds=a.playBingoRefunds||{};if(a.playBingoRefunds[id])return a;const d=a.playBingoDebits[id];a[d.wallet]=Number(a[d.wallet]||0)+Number(d.amount||0);a.playBingoRefunds[id]={amount:Number(d.amount||0),wallet:d.wallet,refundedAt:Date.now()};delete a.playBingoDebits[id];if(a.transactions)delete a.transactions["play-bingo-stake-"+id];return a})}
-async function acquire(db,owner){const now=Date.now(),r=await db.ref(LEASE).transaction(x=>{if(x&&Number(x.expiresAt||0)>now&&x.owner!==owner)return;return{owner,acquiredAt:x?.owner===owner?x.acquiredAt:now,heartbeatAt:now,expiresAt:now+LEASE_MS}});return r.committed&&r.snapshot.val()?.owner===owner}
-async function renew(db,owner){const now=Date.now(),r=await db.ref(LEASE).transaction(x=>{if(!x||x.owner!==owner)return;x.heartbeatAt=now;x.expiresAt=now+LEASE_MS;return x});return r.committed&&r.snapshot.val()?.owner===owner}
-async function release(db,owner){await db.ref(LEASE).transaction(x=>x?.owner===owner?null:undefined)}
-async function processCountdown(db){
-  // Do not depend on lobby/current to discover a match. The match record is
-  // authoritative; scan it so a stale or missing lobby pointer cannot strand it.
-  const matches=(await db.ref(ROOT+"/matches").once("value")).val()||{};
-  for(const [id,m] of Object.entries(matches)){
-   if(!m||m.info?.matchId!==id||!m.state)continue;
-   const ref=db.ref(ROOT+"/matches/"+id);
-   if(m.state.status==="inprogress"){
-    await db.ref(ACTIVE+"/"+id).set(true);
-    await db.ref(LOBBY).transaction(x=>x?.matchId===id?null:undefined);
-    continue;
-   }
-   if(m.state.status==="resetting"){
-    for(const [playerId,p] of Object.entries(m.participants||{}))if(p.debited)await refundPlayer(db,id,playerId);
-    await db.ref(ROOT+"/history/"+id).set({matchId:id,status:"cancelled",completedAt:Date.now(),playerCount:Object.keys(m.participants||{}).length});
-    await db.ref(ACTIVE+"/"+id).remove();
-    await db.ref(LOBBY).transaction(x=>x?.matchId===id?null:undefined);
-    continue;
-   }
-   if(m.state.status!=="countdown"||Date.now()<Number(m.state.countdownEndsAt||0))continue;
-   let total=0,notEnough=false;
-   const r=await ref.transaction(x=>{
-    notEnough=false;total=0;
-    if(!x||x.info?.matchId!==id||x.state?.status!=="countdown"||Date.now()<Number(x.state.countdownEndsAt||0))return;
-    const players=Object.values(x.participants||{});
-    if(players.length<2){
-     x.state.status="waiting";x.state.countdownEndsAt=null;notEnough=true;return x;
+const crypto = require("crypto");
+
+const MATCH_PATH = "playBingo/currentMatch";
+const LEASE_PATH = "playBingo/worker/lease";
+const LEASE_MS = 60000;
+const DRAW_MS = 4000;
+
+async function acquire(db, owner) {
+  const now = Date.now();
+  const result = await db.ref(LEASE_PATH).transaction(current => {
+    if (current && Number(current.expiresAt || 0) > now && current.owner !== owner) return;
+    return {
+      owner,
+      acquiredAt: current?.owner === owner ? current.acquiredAt : now,
+      heartbeatAt: now,
+      expiresAt: now + LEASE_MS
+    };
+  });
+  return result.committed && result.snapshot.val()?.owner === owner;
+}
+
+async function renew(db, owner) {
+  const now = Date.now();
+  const result = await db.ref(LEASE_PATH).transaction(current => {
+    if (!current || current.owner !== owner) return;
+    current.heartbeatAt = now;
+    current.expiresAt = now + LEASE_MS;
+    return current;
+  });
+  return result.committed && result.snapshot.val()?.owner === owner;
+}
+
+async function release(db, owner) {
+  await db.ref(LEASE_PATH).transaction(current => current?.owner === owner ? null : undefined);
+}
+
+async function withLease(db, owner, work) {
+  if (!await acquire(db, owner)) return;
+  let renewing = false;
+  const heartbeat = setInterval(async () => {
+    if (renewing) return;
+    renewing = true;
+    try {
+      if (!await renew(db, owner)) console.error("Play Bingo worker lease ownership was lost.");
+    } catch (error) {
+      console.error("Play Bingo worker lease renewal failed:", error);
+    } finally {
+      renewing = false;
     }
-    total=players.reduce((n,p)=>n+(p.boardNumbers||[]).length,0);
-    x.state.status="inprogress";
-    x.state.startedAt=Date.now();
-    x.state.lastCallAt=Date.now();
-    x.state.prizePool=total*PRIZE_PER_CARTELA;
-    x.state.houseAmount=total*HOUSE_PER_CARTELA;
-    x.state.totalCartelas=total;
-    x.calledNumbers=[];
-    return x;
-   });
-   if(r.committed){
-    const saved=r.snapshot.val();
-    if(saved?.state?.status==="inprogress"){
-     await db.ref(ACTIVE+"/"+id).set(true);
-     console.info("[PB_WORKER_MATCH_TRACE]",JSON.stringify({matchId:id,event:"started",playerCount:Object.keys(saved.participants||{}).length,totalCartelas:total}));
-     await db.ref(LOBBY).transaction(x=>x?.matchId===id?null:undefined);
-    }else if(notEnough){
-     console.info("[PB_WORKER_MATCH_TRACE]",JSON.stringify({matchId:id,event:"returned_to_waiting",playerCount:Object.keys(saved?.participants||{}).length}));
-     await db.ref(LOBBY).transaction(x=>x?.matchId===id?{...x,status:"waiting",countdownEndsAt:null}:undefined);
-    }
-   }
+  }, 10000);
+  try {
+    await work();
+  } finally {
+    clearInterval(heartbeat);
+    await release(db, owner);
   }
 }
-async function drawNextNumber(db){const active=(await db.ref(ACTIVE).once("value")).val()||{};for(const id of Object.keys(active)){const ref=db.ref(ROOT+"/matches/"+id),r=await ref.transaction(m=>{if(!m||m.state.status!=="inprogress")return;const now=Date.now();if(now-Number(m.state.lastCallAt||0)<DRAW_MS)return;const called=m.calledNumbers||[],left=Array.from({length:75},(_,i)=>i+1).filter(n=>!called.includes(n));if(!left.length){m.state.status="completed";m.state.completedAt=now;m.state.winner=null;return m}const n=left[Math.floor(Math.random()*left.length)];m.calledNumbers=[...called,n];m.state.currentCall=n;m.state.lastCallAt=now;return m});const m=r.snapshot.val();if(r.committed&&m?.state?.status==="completed"){await creditHouse(db,id);await db.ref(ROOT+"/history/"+id).set({matchId:id,status:"completed",winner:null,winningPrize:0,prizePool:Number(m.state.prizePool||0),houseAmount:Number(m.state.houseAmount||0),completedAt:m.state.completedAt,playerCount:Object.keys(m.participants||{}).length});await db.ref(ACTIVE+"/"+id).remove()}}}async function withWorkerLease(db,owner,work){if(!await acquire(db,owner))return;let renewing=false;const heartbeat=setInterval(async()=>{if(renewing)return;renewing=true;try{if(!await renew(db,owner))console.error("Play Bingo worker lease ownership was lost:",owner)}catch(e){console.error("Play Bingo worker lease renewal failed:",e)}finally{renewing=false}},10000);try{await work()}finally{clearInterval(heartbeat);await release(db,owner)}}
-async function startPendingMatch(db,owner="pb-"+crypto.randomBytes(12).toString("hex")){await withWorkerLease(db,owner,async()=>{await processCountdown(db);await drawNextNumber(db)})}
-function startPlayBingoWorker(db){let busy=false;const owner="pb-worker-"+crypto.randomBytes(12).toString("hex");setInterval(async()=>{if(busy)return;busy=true;try{await withWorkerLease(db,owner,async()=>{await processCountdown(db);await drawNextNumber(db)})}catch(e){console.error("Play Bingo worker error:",e)}finally{busy=false}},1000);console.log("Play Bingo worker started with renewable lease.")}
-module.exports={startPlayBingoWorker,startPendingMatch,drawNextNumber,refundPlayer};
+
+async function processCurrentMatch(db) {
+  const ref = db.ref(MATCH_PATH);
+  const now = Date.now();
+  let event = null;
+
+  const result = await ref.transaction(match => {
+    event = null;
+    if (!match || !match.state) return;
+
+    if (match.state.status === "countdown" &&
+        now >= Number(match.state.countdownEndsAt || 0)) {
+      const players = Object.keys(match.participants || {}).length;
+      if (players < 2) {
+        match.state.status = "waiting";
+        match.state.countdownEndsAt = null;
+        event = "returned_to_waiting";
+        return match;
+      }
+      const total = Object.values(match.participants || {}).reduce(
+        (sum, player) => sum + (player.boardNumbers || []).length, 0
+      );
+      match.state.status = "inprogress";
+      match.state.startedAt = now;
+      match.state.lastCallAt = now;
+      match.state.totalCartelas = total;
+      match.state.prizePool = 0;
+      match.state.houseAmount = 0;
+      match.state.currentCall = null;
+      match.state.calledNumbers = [];
+      match.calledNumbers = [];
+      event = "started";
+      return match;
+    }
+
+    if (match.state.status !== "inprogress") return;
+
+    if (now - Number(match.state.lastCallAt || 0) < DRAW_MS) return;
+    const called = match.calledNumbers || [];
+    const remaining = Array.from({ length: 75 }, (_, index) => index + 1)
+      .filter(number => !called.includes(number));
+    if (!remaining.length) {
+      match.state.status = "completed";
+      match.state.completedAt = now;
+      match.state.winner = null;
+      match.state.winningPrize = 0;
+      event = "no_numbers_left";
+      return match;
+    }
+
+    const next = remaining[Math.floor(Math.random() * remaining.length)];
+    match.calledNumbers = [...called, next];
+    match.state.calledNumbers = match.calledNumbers;
+    match.state.currentCall = next;
+    match.state.lastCallAt = now;
+    event = "number_called";
+    return match;
+  });
+
+  const saved = result.snapshot.val();
+  if (result.committed && saved?.info?.matchId &&
+      (event === "no_numbers_left" || saved.state?.status === "completed")) {
+    await db.ref("playBingo/history/" + saved.info.matchId).set({
+      matchId: saved.info.matchId,
+      status: "completed",
+      winner: saved.state.winner || null,
+      winningPrize: 0,
+      prizePool: 0,
+      houseAmount: 0,
+      completedAt: saved.state.completedAt,
+      playerCount: Object.keys(saved.participants || {}).length
+    });
+  }
+  if (event) {
+    console.info("[PB_SINGLE_MATCH]", JSON.stringify({
+      matchId: saved?.info?.matchId || null,
+      event,
+      playerCount: Object.keys(saved?.participants || {}).length,
+      calledCount: (saved?.calledNumbers || []).length,
+      status: saved?.state?.status || null
+    }));
+  }
+}
+
+async function startPendingMatch(db) {
+  const owner = "pb-manual-" + crypto.randomBytes(8).toString("hex");
+  await withLease(db, owner, () => processCurrentMatch(db));
+}
+
+function startPlayBingoWorker(db) {
+  let busy = false;
+  const owner = "pb-worker-" + crypto.randomBytes(12).toString("hex");
+  setInterval(async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      await withLease(db, owner, () => processCurrentMatch(db));
+    } catch (error) {
+      console.error("Play Bingo worker error:", error);
+    } finally {
+      busy = false;
+    }
+  }, 1000);
+  console.log("Play Bingo single-match worker started.");
+}
+
+module.exports = { startPlayBingoWorker, startPendingMatch, processCurrentMatch };
