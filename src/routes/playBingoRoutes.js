@@ -136,8 +136,9 @@ function createRoutes({ db, requireTelegramAuth, getPlayerDisplayName }) {
       let reason = null;
       const result = await db.ref(GAME).transaction(current => {
         reason = null;
-        if (!current || !["waiting", "countdown"].includes(current.status)) {
-          reason = "The game is transitioning. Please try again.";
+        if (!current || !["waiting", "countdown"].includes(current.status) ||
+            (current.status === "countdown" && Date.now() >= Number(current.countdownEndsAt || 0))) {
+          reason = "The game is starting. Please join the next game.";
           return;
         }
         current.players = current.players || {};
@@ -186,8 +187,9 @@ function createRoutes({ db, requireTelegramAuth, getPlayerDisplayName }) {
       const result = await db.ref(GAME).transaction(current => {
         reason = null;
         const player = current?.players?.[playerId];
-        if (!player || !["waiting", "countdown"].includes(current.status)) {
-          reason = "Cartelas are locked after the game starts.";
+        if (!player || !["waiting", "countdown"].includes(current.status) ||
+            (current.status === "countdown" && Date.now() >= Number(current.countdownEndsAt || 0))) {
+          reason = "Cartelas are locked because the game is starting.";
           return;
         }
         if (numbers.every(number => (player.boardNumbers || []).includes(number))) return current;
