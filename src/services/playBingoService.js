@@ -15,7 +15,6 @@ async function processCountdown(db){
    await db.ref(LOBBY).transaction(x=>x?.matchId===m.info.matchId?null:undefined);
    return;
   }
-  if(m.state.status==="countdown"&&(Object.values(m.participants||{}).some(p=>p.debited!==true)||Object.values(m.participants||{}).some(p=>Object.keys(p.pendingCartelas||{}).length>0)))return;
   if(m.state.status==="resetting"){
    for(const [id,p] of Object.entries(m.participants||{}))if(p.debited)await refundPlayer(db,m.info.matchId,id);
    await db.ref(ROOT+"/history/"+m.info.matchId).set({matchId:m.info.matchId,status:"cancelled",completedAt:Date.now(),playerCount:Object.keys(m.participants||{}).length});
@@ -23,13 +22,11 @@ async function processCountdown(db){
    return;
   }
   if(m.state.status!=="countdown"||Date.now()<Number(m.state.countdownEndsAt||0))return;
-  const ps=Object.values(m.participants||{}).filter(p=>p.debited===true);
+  const ps=Object.values(m.participants||{});
   if(ps.length<2){
    const reset=await ref.transaction(x=>{
     if(!x||x.state.status!=="countdown"||Date.now()<Number(x.state.countdownEndsAt||0))return;
-    const participants=Object.values(x.participants||{});
-    if(participants.some(p=>p.debited!==true)||participants.some(p=>Object.keys(p.pendingCartelas||{}).length>0))return;
-    if(participants.filter(p=>p.debited===true).length>=2)return;
+    if(Object.keys(x.participants||{}).length>=2)return;
     x.state.status="resetting";x.state.resetAt=Date.now();return x;
    });
    if(reset.committed)await db.ref(LOBBY).transaction(x=>x?.matchId===m.info.matchId?{...x,status:"resetting"}:undefined);
@@ -37,10 +34,10 @@ async function processCountdown(db){
   }
   let total=0;
   const r=await ref.transaction(x=>{
-   if(!x||x.state.status!=="countdown"||Date.now()<Number(x.state.countdownEndsAt||0)||Object.values(x.participants||{}).some(p=>p.debited!==true)||Object.values(x.participants||{}).some(p=>Object.keys(p.pendingCartelas||{}).length>0))return;
-   const readyPlayers=Object.values(x.participants||{}).filter(p=>p.debited===true);
-   if(readyPlayers.length<2)return;
-   total=readyPlayers.reduce((n,p)=>n+(p.boardNumbers||[]).length,0);
+   if(!x||x.state.status!=="countdown"||Date.now()<Number(x.state.countdownEndsAt||0))return;
+   const players=Object.values(x.participants||{});
+   if(players.length<2)return;
+   total=players.reduce((n,p)=>n+(p.boardNumbers||[]).length,0);
    x.state.status="inprogress";
    x.state.startedAt=Date.now();
    x.state.lastCallAt=Date.now();
