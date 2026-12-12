@@ -53,7 +53,7 @@ async function advanceMatch() {
     const transactionNow = Date.now();
     if (transactionNow - lastTransactionDiagnosticAt >= 5000) {
       lastTransactionDiagnosticAt = transactionNow;
-      console.log("Play Bingo transaction callback input:", {
+      console.log("Play Bingo transaction callback input:", JSON.stringify({
         isNull: match == null,
         status: match?.status ?? null,
         countdownEndsAt: match?.countdownEndsAt ?? null,
@@ -61,7 +61,7 @@ async function advanceMatch() {
         resetAt: match?.resetAt ?? null,
         transactionNow,
         keys: match && typeof match === "object" ? Object.keys(match) : []
-      });
+      }));
     }
 
     if (!match) return;
