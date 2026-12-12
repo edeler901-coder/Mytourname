@@ -215,6 +215,6 @@ app.use(createTournamentRoutes(routeDependencies));
 app.use(createStatsRoutes(routeDependencies));
 app.use(createMatchRoutes(routeDependencies));
 app.use(createWebhookRoutes(routeDependencies));
-app.use("/api/play-bingo", playBingoRouter);
+app.use("/api/play-bingo-engine", playBingoRouter);
 
 module.exports = app;
