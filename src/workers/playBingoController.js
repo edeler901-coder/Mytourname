@@ -8,6 +8,7 @@ const POLL_INTERVAL_MS = 250;
 let stopping = false;
 let diagnosticCycle = 0;
 let lastReadDiagnosticAt = 0;
+let lastTransactionDiagnosticAt = 0;
 
 async function advanceMatch() {
   const ref = db.ref(MATCH_PATH);
