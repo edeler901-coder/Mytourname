@@ -1,7 +1,6 @@
 const express = require("express");
 const crypto = require("crypto");
 const { ensurePlayBingoCatalog } = require("../services/playBingoBoardCatalog");
-const { processCurrentMatch } = require("../services/playBingoService");
 
 const ROOT = "playBingo";
 const MATCH_PATH = ROOT + "/currentMatch";
@@ -160,7 +159,6 @@ function createRoutes({ db, requireTelegramAuth, getPlayerDisplayName }) {
   router.get("/api/play-bingo/state", requireTelegramAuth, async (req, res) => {
     try {
       const playerId = String(req.telegramUser.id);
-      await processCurrentMatch(db);
       const match = await getCurrentMatch(db);
       if (!match || !match.players?.[playerId]) {
         return res.json({ success: true, joined: false, match: null });
