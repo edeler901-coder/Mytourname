@@ -10,7 +10,6 @@ const { createRoutes: createTournamentRoutes } = require("./routes/tournamentRou
 const { createRoutes: createStatsRoutes } = require("./routes/statsRoutes");
 const { createRoutes: createMatchRoutes } = require("./routes/matchRoutes");
 const { createRoutes: createWebhookRoutes } = require("./routes/webhookRoutes");
-const { createRoutes: createPlayBingoRoutes } = require("./routes/playBingoRoutes");
 
 const {
   getMatchState,
@@ -215,6 +214,5 @@ app.use(createTournamentRoutes(routeDependencies));
 app.use(createStatsRoutes(routeDependencies));
 app.use(createMatchRoutes(routeDependencies));
 app.use(createWebhookRoutes(routeDependencies));
-app.use(createPlayBingoRoutes({ db, requireTelegramAuth, getPlayerDisplayName }));
 
 module.exports = app;
