@@ -142,10 +142,7 @@ function createRoutes({ db, requireTelegramAuth, getPlayerDisplayName }) {
         }
         current.players = current.players || {};
         current.usedBoards = current.usedBoards || {};
-        if (current.players[playerId]) {
-          reason = "You have already joined this game.";
-          return;
-        }
+        if (current.players[playerId]) return current;
         if (numbers.some(number => current.usedBoards[number])) {
           reason = "One of those cartelas is already in use in this game.";
           return;
@@ -193,6 +190,7 @@ function createRoutes({ db, requireTelegramAuth, getPlayerDisplayName }) {
           reason = "Cartelas are locked after the game starts.";
           return;
         }
+        if (numbers.every(number => (player.boardNumbers || []).includes(number))) return current;
         if (numbers.some(number => current.usedBoards?.[number] || (player.boardNumbers || []).includes(number))) {
           reason = "A selected cartela is already in use.";
           return;
