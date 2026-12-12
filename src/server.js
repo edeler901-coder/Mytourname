@@ -40,8 +40,10 @@ app.listen(PORT, () => {
   // Dedicated Play Bingo worker; Tournament scheduling remains unchanged.
   try {
     const { db } = require("./config/firebase");
+    const { startPlayBingoStartScheduler } = require("./services/playBingoService");
+    startPlayBingoStartScheduler(db);
   } catch (error) {
-    console.error("Play Bingo worker failed to start:", error);
+    console.error("Play Bingo start scheduler failed to start:", error);
   }
 
   // Match scheduling remains independent from simulator setup.
