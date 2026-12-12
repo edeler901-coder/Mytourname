@@ -2,7 +2,7 @@ const crypto = require("crypto");
 const { db } = require("../config/firebase");
 const { generateBoard } = require("./boardCatalog");
 
-const MATCH_PATH = "playBingo/currentMatch";
+const MATCH_PATH = "playBingoEngine/currentMatch";
 const TOTAL_BOARDS = 200;
 const TOTAL_NUMBERS = 75;
 const COUNTDOWN_MS = 30000;
