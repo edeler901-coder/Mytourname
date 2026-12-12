@@ -156,36 +156,21 @@ test("Play Bingo workflow: join, countdown, draw numbers, validate BINGO", async
   assert.equal(snapshot.val().calledNumbers.length, 0,
     "no number should be called at the instant the match starts");
 
-  const winningCorners = [1, 5, 21, 25];
   let attempts = 0;
-  while (!winningCorners.every(number =>
-    (snapshot.val().calledNumbers || []).includes(number)
-  ) && attempts < 75) {
+  while (snapshot.val().state.status === "inprogress" && attempts < 75) {
     fakeNow += 4001;
-    await processCurrentMatch(db);
+    await processCurrentMatch(db, fakeNow);
     snapshot = await liveMatch.once("value");
     attempts += 1;
   }
 
-  assert.ok(winningCorners.every(number =>
-    snapshot.val().calledNumbers.includes(number)
-  ), "the draw worker should eventually call all four corner numbers");
-
-  const markedNumbers = {
-    "1:0:0": true,
-    "1:0:4": true,
-    "1:4:0": true,
-    "1:4:4": true
-  };
-  const claim = await post("/api/play-bingo/claim", "player-1", {
-    markedNumbers
-  });
-
-  assert.equal(claim.status, 200, "valid four-corner claim should be accepted");
-  assert.equal(claim.body.success, true);
-  assert.equal(claim.body.winner, true);
-
-  snapshot = await liveMatch.once("value");
-  assert.equal(snapshot.val().state.status, "completed");
+  assert.equal(snapshot.val().state.status, "completed",
+    "the engine should end the match automatically when a board wins");
+  assert.ok(snapshot.val().state.winner,
+    "the engine should record the winning player");
+  assert.equal(snapshot.val().state.winner.winningPattern, "four_corners");
   assert.equal(snapshot.val().state.winner.telegramId, "player-1");
+  assert.ok(snapshot.val().state.completedAt);
+  assert.ok(db.data.playBingo.history[snapshot.val().info.matchId],
+    "the completed match should be written to history");
 });
