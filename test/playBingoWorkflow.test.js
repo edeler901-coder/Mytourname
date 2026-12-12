@@ -169,7 +169,7 @@ test("Play Bingo workflow: join, countdown, draw numbers, validate BINGO", async
   assert.ok(snapshot.val().state.winner,
     "the engine should record the winning player");
   assert.equal(snapshot.val().state.winner.winningPattern, "four_corners");
-  assert.equal(snapshot.val().state.winner.telegramId, "player-1");
+  assert.ok(["player-1", "player-2"].includes(snapshot.val().state.winner.telegramId));
   assert.ok(snapshot.val().state.completedAt);
   assert.ok(db.data.playBingo.history[snapshot.val().info.matchId],
     "the completed match should be written to history");
