@@ -1,6 +1,7 @@
 const express = require("express");
 const crypto = require("crypto");
 const { ensurePlayBingoCatalog } = require("../services/playBingoBoardCatalog");
+const { processCurrentMatch } = require("../services/playBingoService");
 
 const ROOT = "playBingo";
 const MATCH_PATH = ROOT + "/currentMatch";
@@ -159,6 +160,7 @@ function createRoutes({ db, requireTelegramAuth, getPlayerDisplayName }) {
   router.get("/api/play-bingo/state", requireTelegramAuth, async (req, res) => {
     try {
       const playerId = String(req.telegramUser.id);
+      await processCurrentMatch(db);
       const match = await getCurrentMatch(db);
       if (!match || !match.players?.[playerId]) {
         return res.json({ success: true, joined: false, match: null });
@@ -167,60 +169,6 @@ function createRoutes({ db, requireTelegramAuth, getPlayerDisplayName }) {
     } catch (error) {
       console.error("Play Bingo state failed:", error);
       return res.status(500).json({ success: false, error: "Unable to load the Play Bingo match." });
-    }
-  });
-
-  router.post("/api/play-bingo/start", requireTelegramAuth, async (req, res) => {
-    try {
-      const playerId = String(req.telegramUser.id);
-      const matchId = String(req.body?.matchId || "");
-      if (!matchId) return res.status(400).json({ success: false, error: "Match ID is required." });
-      let reason = null;
-      const result = await db.ref(MATCH_PATH).transaction(match => {
-        reason = null;
-        if (!match || match.info?.matchId !== matchId) {
-          reason = "Match not found.";
-          return;
-        }
-        if (!match.participants?.[playerId]) {
-          reason = "You are not a participant in this match.";
-          return;
-        }
-        if (match.state.status === "inprogress") return match;
-        if (match.state.status !== "countdown") {
-          reason = "This match is not counting down.";
-          return;
-        }
-        if (Date.now() < Number(match.state.countdownEndsAt || 0)) {
-          reason = "The countdown has not reached zero.";
-          return;
-        }
-        if (Object.keys(match.participants || {}).length < 2) {
-          match.state.status = "waiting";
-          match.state.countdownEndsAt = null;
-          reason = "Not enough players remain.";
-          return match;
-        }
-        const total = Object.values(match.participants).reduce((sum, p) => sum + (p.boardNumbers || []).length, 0);
-        match.state.status = "inprogress";
-        match.state.startedAt = Date.now();
-        match.state.lastCallAt = Date.now();
-        match.state.totalCartelas = total;
-        match.state.prizePool = total * PRIZE_PER_CARTELA;
-        match.state.houseAmount = total * HOUSE_PER_CARTELA;
-        match.state.currentCall = null;
-        match.state.calledNumbers = [];
-        match.calledNumbers = [];
-        return match;
-      });
-      const saved = result.snapshot.val();
-      if (saved?.info?.matchId === matchId && saved.state?.status === "inprogress") {
-        return res.json({ success: true, started: true, status: "inprogress", matchId });
-      }
-      return res.status(409).json({ success: false, status: saved?.state?.status || null, error: reason || "Unable to start this match." });
-    } catch (error) {
-      console.error("Play Bingo start failed:", error);
-      return res.status(500).json({ success: false, error: "Unable to start Play Bingo." });
     }
   });
 
