@@ -6,6 +6,7 @@ const CALL_INTERVAL_MS = 4000;
 const RESULT_DISPLAY_MS = 8000;
 const POLL_INTERVAL_MS = 250;
 let stopping = false;
+let diagnosticCycle = 0;
 
 async function advanceMatch() {
   const ref = db.ref(MATCH_PATH);
@@ -54,6 +55,20 @@ async function advanceMatch() {
       if (resetAt && resetAt <= now) return null;
     }
   });
+
+  diagnosticCycle += 1;
+  if (diagnosticCycle % 20 === 0) {
+    const observed = result.snapshot.val();
+    console.log("Play Bingo controller diagnostic:", {
+      committed: result.committed,
+      status: observed && observed.status,
+      countdownEndsAt: observed && observed.countdownEndsAt,
+      serverNow: Date.now(),
+      deadlineRemainingMs: observed && observed.countdownEndsAt
+        ? Number(observed.countdownEndsAt) - Date.now()
+        : null
+    });
+  }
 
   if (!result.committed) return;
   const match = result.snapshot.val();
