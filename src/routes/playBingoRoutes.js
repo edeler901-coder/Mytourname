@@ -28,11 +28,12 @@ function createRoutes({db,requireTelegramAuth,getPlayerDisplayName}){
    if(playerCount>=2&&x.state.status==="waiting"){x.state.status="countdown";x.state.countdownEndsAt=Date.now()+LOBBY_MS}
    return x;
   });
-  const state=paid.snapshot.val();
+  // Re-read the exact persisted match record before acknowledging the join.
+  const state=(await ref.once("value")).val();
   const participants=Object.values(state?.participants||{});
   const playerCount=participants.length;
   console.info("[PB_READY_TRACE]",JSON.stringify({matchId,committed:!!paid.committed,playerCount,status:state?.state?.status||null,countdownEndsAt:state?.state?.countdownEndsAt||null}));
-  if(!state?.participants?.[id]?.debited)return {error:"Payment was recorded but the match could not be finalized. Please retry."};
+  if(!state||state.info?.matchId!==matchId||!state.participants?.[id]?.debited){console.error("[PB_READY_VERIFY]",JSON.stringify({matchId,playerId:id,recordExists:!!state,storedMatchId:state?.info?.matchId||null,participantExists:!!state?.participants?.[id],debited:state?.participants?.[id]?.debited===true}));return {error:"The server could not verify your cartela registration. Please retry."};}
   await db.ref(ROOT+"/playerMatches/"+id).set({matchId});
   await db.ref(LOBBY).transaction(x=>x?.matchId===matchId?{...x,status:state.state.status,countdownEndsAt:state.state.countdownEndsAt||null}:undefined);
   return {match:{...state.info,...state.state,players:state.participants||{},usedBoards:state.usedBoards||{},calledNumbers:state.calledNumbers||[]}};
