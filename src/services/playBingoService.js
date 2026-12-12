@@ -8,6 +8,7 @@ const TOTAL_NUMBERS = 75;
 const COUNTDOWN_MS = 30000;
 const CALL_INTERVAL_MS = 4000;
 const RESULT_DISPLAY_MS = 8000;
+const ENGINE_CHECK_MS = 1000;
 
 let engineTimer = null;
 let tickInFlight = null;
@@ -111,12 +112,18 @@ async function scheduleFromSavedState() {
   if (!match) return;
 
   const now = Date.now();
+  let nextDeadline = null;
   if (match.status === "countdown") {
-    armEngine(Number(match.countdownEndsAt || now) - now);
+    nextDeadline = Number(match.countdownEndsAt || now);
   } else if (match.status === "playing") {
-    armEngine(Number(match.nextCallAt || now) - now);
+    nextDeadline = Number(match.nextCallAt || now);
   } else if (match.status === "completed") {
-    armEngine(Number(match.resetAt || now) - now);
+    nextDeadline = Number(match.resetAt || now);
+  }
+
+  if (nextDeadline !== null) {
+    // Recheck saved state every second so a missed timer cannot strand the match.
+    armEngine(Math.min(ENGINE_CHECK_MS, nextDeadline - now));
   }
 }
 
