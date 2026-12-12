@@ -7,54 +7,87 @@ const RESULT_DISPLAY_MS = 8000;
 const POLL_INTERVAL_MS = 250;
 let stopping = false;
 let diagnosticCycle = 0;
-let lastCountdownDiagnosticAt = 0;
+let lastReadDiagnosticAt = 0;
 
 async function advanceMatch() {
   const ref = db.ref(MATCH_PATH);
+
+  // Read the live match first. An aborted RTDB transaction is not a reliable
+  // way to inspect the current value, so diagnostics use this real snapshot.
+  const liveSnapshot = await ref.once("value");
+  const liveMatch = liveSnapshot.val();
+  const now = Date.now();
+
+  if (now - lastReadDiagnosticAt >= 5000) {
+    lastReadDiagnosticAt = now;
+    console.log("Play Bingo controller live read:", {
+      exists: Boolean(liveMatch),
+      status: liveMatch?.status || null,
+      playerCount: Object.keys(liveMatch?.players || {}).length,
+      countdownEndsAt: liveMatch?.countdownEndsAt || null,
+      serverNow: now
+    });
+  }
+
+  if (!liveMatch) return;
+
+  const countdownDue =
+    liveMatch.status === "countdown" &&
+    Number(liveMatch.countdownEndsAt || 0) > 0 &&
+    Number(liveMatch.countdownEndsAt) <= now;
+
+  const callDue =
+    liveMatch.status === "playing" &&
+    Number(liveMatch.nextCallAt || 0) > 0 &&
+    Number(liveMatch.nextCallAt) <= now;
+
+  const resetDue =
+    liveMatch.status === "completed" &&
+    Number(liveMatch.resetAt || 0) > 0 &&
+    Number(liveMatch.resetAt) <= now;
+
+  if (!countdownDue && !callDue && !resetDue) return;
+
   const result = await ref.transaction(match => {
     if (!match) return;
-    const now = Date.now();
-    if (match.status === "countdown" && now - lastCountdownDiagnosticAt >= 5000) {
-      lastCountdownDiagnosticAt = now;
-      console.log("Play Bingo transaction input:", {
-        status: match.status,
-        countdownEndsAt: match.countdownEndsAt,
-        serverNow: now,
-        deadlineRemainingMs: Number(match.countdownEndsAt || 0) - now
-      });
-    }
+
+    const transactionNow = Date.now();
 
     if (match.status === "countdown") {
       const deadline = Number(match.countdownEndsAt || 0);
-      if (!deadline || deadline > now) return;
+      if (!deadline || deadline > transactionNow) return;
+
       match.status = "playing";
-      match.startedAt = now;
-      match.nextCallAt = now + CALL_INTERVAL_MS;
+      match.startedAt = transactionNow;
+      match.nextCallAt = transactionNow + CALL_INTERVAL_MS;
       return match;
     }
 
     if (match.status === "playing") {
       const nextCallAt = Number(match.nextCallAt || 0);
-      if (!nextCallAt || nextCallAt > now) return;
+      if (!nextCallAt || nextCallAt > transactionNow) return;
+
       const pool = Array.isArray(match.numberPool) ? match.numberPool : [];
       if (pool.length === 0) {
         match.status = "completed";
-        match.completedAt = now;
-        match.resetAt = now + RESULT_DISPLAY_MS;
+        match.completedAt = transactionNow;
+        match.resetAt = transactionNow + RESULT_DISPLAY_MS;
         match.nextCallAt = null;
         return match;
       }
+
       const number = Number(pool.pop());
       match.numberPool = pool;
       match.calledNumbers = Array.isArray(match.calledNumbers) ? match.calledNumbers : [];
       match.calledNumbers.push(number);
       match.currentCall = number;
-      match.lastCalledAt = now;
-      match.nextCallAt = now + CALL_INTERVAL_MS;
+      match.lastCalledAt = transactionNow;
+      match.nextCallAt = transactionNow + CALL_INTERVAL_MS;
+
       if (match.calledNumbers.length >= TOTAL_NUMBERS) {
         match.status = "completed";
-        match.completedAt = now;
-        match.resetAt = now + RESULT_DISPLAY_MS;
+        match.completedAt = transactionNow;
+        match.resetAt = transactionNow + RESULT_DISPLAY_MS;
         match.nextCallAt = null;
       }
       return match;
@@ -62,25 +95,21 @@ async function advanceMatch() {
 
     if (match.status === "completed") {
       const resetAt = Number(match.resetAt || 0);
-      if (resetAt && resetAt <= now) return null;
+      if (resetAt && resetAt <= transactionNow) return null;
     }
   });
 
   diagnosticCycle += 1;
-  if (diagnosticCycle % 20 === 0) {
-    const observed = result.snapshot.val();
-    console.log("Play Bingo controller diagnostic:", {
-      committed: result.committed,
-      status: observed && observed.status,
-      countdownEndsAt: observed && observed.countdownEndsAt,
-      serverNow: Date.now(),
-      deadlineRemainingMs: observed && observed.countdownEndsAt
-        ? Number(observed.countdownEndsAt) - Date.now()
-        : null
+  if (!result.committed) {
+    console.log("Play Bingo controller: due action not committed.", {
+      liveStatus: liveMatch.status,
+      liveCountdownEndsAt: liveMatch.countdownEndsAt || null,
+      liveNextCallAt: liveMatch.nextCallAt || null,
+      liveResetAt: liveMatch.resetAt || null
     });
+    return;
   }
 
-  if (!result.committed) return;
   const match = result.snapshot.val();
   if (!match) {
     console.log("Play Bingo controller: match reset");
