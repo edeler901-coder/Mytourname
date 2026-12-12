@@ -1,15 +1,18 @@
 const MATCH_PATH = "playBingo/currentMatch";
 const DRAW_MS = 4000;
+const WORKER_OPERATION_TIMEOUT_MS = 12000;
+const WORKER_TICK_MS = 1000;
+const WORKER_STATUS_LOG_MS = 10000;
 
 async function processCurrentMatch(db) {
   const ref = db.ref(MATCH_PATH);
-  const now = Date.now();
   let event = null;
 
   const result = await ref.transaction(match => {
     event = null;
     if (!match || !match.state) return;
 
+    const now = Date.now();
     if (match.state.status === "countdown" &&
         now >= Number(match.state.countdownEndsAt || 0)) {
       const players = Object.keys(match.participants || {}).length;
@@ -83,6 +86,33 @@ async function processCurrentMatch(db) {
       calledCount: (saved?.calledNumbers || []).length,
       status: saved?.state?.status || null
     }));
+  } else if (saved?.info?.matchId &&
+      ["countdown", "inprogress"].includes(saved.state?.status)) {
+    console.info("[PB_SINGLE_MATCH_CHECK]", JSON.stringify({
+      matchId: saved.info.matchId,
+      status: saved.state.status,
+      countdownEndsAt: saved.state.countdownEndsAt || null,
+      lastCallAt: saved.state.lastCallAt || null,
+      serverNow: Date.now(),
+      calledCount: (saved.calledNumbers || []).length,
+      committed: result.committed
+    }));
+  }
+}
+
+async function runWithTimeout(operation, timeoutMs) {
+  let timeout;
+  try {
+    return await Promise.race([
+      operation(),
+      new Promise((_, reject) => {
+        timeout = setTimeout(() => {
+          reject(new Error("Play Bingo Firebase operation timed out after " + timeoutMs + "ms"));
+        }, timeoutMs);
+      })
+    ]);
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
@@ -92,17 +122,37 @@ async function startPendingMatch(db) {
 
 function startPlayBingoWorker(db) {
   let busy = false;
-  setInterval(async () => {
+  let lastStatusLogAt = 0;
+
+  const tick = async () => {
     if (busy) return;
     busy = true;
+    const startedAt = Date.now();
     try {
-      await processCurrentMatch(db);
+      await runWithTimeout(
+        () => processCurrentMatch(db),
+        WORKER_OPERATION_TIMEOUT_MS
+      );
     } catch (error) {
-      console.error("Play Bingo worker error:", error);
+      console.error("[PB_SINGLE_MATCH_WORKER_ERROR]", JSON.stringify({
+        message: error.message,
+        durationMs: Date.now() - startedAt,
+        retrying: true
+      }));
     } finally {
       busy = false;
     }
-  }, 1000);
+
+    if (Date.now() - lastStatusLogAt >= WORKER_STATUS_LOG_MS) {
+      lastStatusLogAt = Date.now();
+      console.info("[PB_SINGLE_MATCH_WORKER_HEARTBEAT]", JSON.stringify({
+        busy,
+        tickMs: WORKER_TICK_MS
+      }));
+    }
+  };
+
+  setInterval(tick, WORKER_TICK_MS);
   console.log("Play Bingo single-match worker started.");
 }
 
