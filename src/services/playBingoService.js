@@ -270,6 +270,13 @@ async function joinMatch(telegramId, displayName, requestedBoards) {
     return match;
   });
 
+  const joinedMatch = result.snapshot.val();
+  console.log("Play Bingo join result:", {
+    status: joinedMatch?.status || null,
+    playerCount: playerCount(joinedMatch),
+    countdownEndsAt: joinedMatch?.countdownEndsAt || null
+  });
+
   if (!result.committed || rejection) {
     throw new Error(rejection || "Could not join the Play Bingo match.");
   }
