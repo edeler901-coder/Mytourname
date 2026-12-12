@@ -16,7 +16,7 @@ function assertJavaScriptFilesParse(relativePaths) {
 }
 
 test("browser application JavaScript has valid syntax", () => {
-  assertJavaScriptFilesParse(["public/app.js", "public/play-bingo.js"]);
+  assertJavaScriptFilesParse(["public/app.js", "public/play-bingo/app.js"]);
 });
 
 test("server JavaScript has valid syntax", () => {
