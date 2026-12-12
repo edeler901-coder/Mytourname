@@ -1,92 +1,372 @@
-const express=require("express"),crypto=require("crypto");
-const HOUSE_PER_CARTELA=0,PRIZE_PER_CARTELA=0,TOTAL_PER_CARTELA=0,LOBBY_MS=30000,DRAW_INTERVAL_MS=4000,ROOT="playBingo",LOBBY=ROOT+"/lobby/current";
-const {ensurePlayBingoCatalog}=require("../services/playBingoBoardCatalog");
-const path=id=>ROOT+"/matches/"+id;
-async function createMatchAtPath(db,id,data){const ref=db.ref(path(id));await ref.set(data);const saved=(await ref.once("value")).val();if(!saved||saved.info?.matchId!==id)throw Error("Play Bingo match was not confirmed at "+path(id));return saved}
-async function getCurrentMatch(db,playerId){let id=null;if(playerId){const p=(await db.ref(ROOT+"/playerMatches/"+playerId).once("value")).val();id=p?.matchId||null}if(!id){const l=(await db.ref(LOBBY).once("value")).val();id=l?.matchId||null}if(!id)return null;const m=(await db.ref(path(id)).once("value")).val();return m?{...m.info,...m.state,players:m.participants||{},usedBoards:m.usedBoards||{},calledNumbers:m.calledNumbers||[]}:null}
-async function creditHouse(db,id){const m=(await db.ref(path(id)).once("value")).val();if(!m)throw Error("Play Bingo match not found.");const amount=Number(m.state.houseAmount||0);await db.ref(ROOT+"/house").transaction(h=>{h=h||{};h.settlements=h.settlements||{};if(h.settlements[id])return h;h.balance=Number(h.balance||0)+amount;h.settlements[id]={amount,status:"paid",paidAt:Date.now()};return h})}
-async function settleWinner(db,id,winnerId,prize){const r=db.ref(ROOT+"/settlements/"+id),hold=await r.transaction(x=>x||{winnerId,prize,status:"pending",createdAt:Date.now()}),s=hold.snapshot.val();if(s.status==="paid")return;if(s.winnerId!==winnerId)throw Error("Settlement winner mismatch.");const c=await db.ref("players/"+winnerId).transaction(p=>{if(!p)return;p.playBingoPayouts=p.playBingoPayouts||{};if(p.playBingoPayouts[id])return p;p.balance=Number(p.balance||0)+Number(prize||0);p.playBingoPayouts[id]={amount:Number(prize||0),createdAt:Date.now()};p.transactions=p.transactions||{};p.transactions["play-bingo-"+id]={type:"play_bingo_prize",amount:Number(prize||0),status:"completed",createdAt:Date.now()};return p});if(!c.committed)throw Error("Winner prize credit failed.");await r.update({status:"paid",paidAt:Date.now()})}
-function createRoutes({db,requireTelegramAuth,getPlayerDisplayName}){
- const router=express.Router();
- async function charge(id,matchId,amount,wallet,op){const cost=Number(amount);if(cost===0)return true;if(!Number.isFinite(cost)||cost<0||!["balance","bonusBalance"].includes(wallet))return false;const r=await db.ref("players/"+id).transaction(a=>{if(!a)return;a.playBingoDebits=a.playBingoDebits||{};const d=a.playBingoDebits[matchId]||{amount:0,wallet,operations:{}};d.operations=d.operations||{};if(d.operations[op])return a;if(d.wallet!==wallet||Number(a[wallet]||0)<cost)return;a[wallet]=Number(a[wallet]||0)-cost;d.amount=Number(d.amount||0)+cost;d.operations[op]={amount:cost,createdAt:Date.now()};d.createdAt=Date.now();a.playBingoDebits[matchId]=d;a.transactions=a.transactions||{};a.transactions["play-bingo-stake-"+matchId]={type:"play_bingo_stake",amount:d.amount,status:"completed",createdAt:Date.now()};return a});const ok=!!(r.committed&&r.snapshot.val()?.playBingoDebits?.[matchId]?.operations?.[op]);if(ok)await db.ref(ROOT+"/payments/"+matchId+"/"+id).transaction(p=>{p=p||{matchId,playerId:id,wallet,status:"paid",operations:{}};p.operations=p.operations||{};if(p.operations[op])return p;p.operations[op]={amount:cost,status:"paid",paidAt:Date.now()};p.totalAmount=Number(p.totalAmount||0)+cost;p.status="paid";return p});return ok}
- async function completeJoin(id,matchId){
-  const ref=db.ref(path(matchId)),snap=await ref.once("value"),match=snap.val(),participant=match?.participants?.[id];
-  if(!match||!participant)return null;
-  if(participant.debited!==true){
-   if(!["waiting","countdown"].includes(match.state?.status))return {error:"The match has already started. Please refresh your matches."};
-   const amount=Number(participant.stake||((participant.boardNumbers||[]).length*TOTAL_PER_CARTELA));
-   if(!await charge(id,matchId,amount,participant.wallet,"join")){
-    await ref.transaction(x=>{const p=x?.participants?.[id];if(!p||p.debited===true||!["waiting","countdown"].includes(x.state.status))return;delete x.participants[id];(p.boardNumbers||[]).forEach(n=>{if(x.usedBoards?.[n]===id)delete x.usedBoards[n]});return x});
-    return {error:"Payment could not be completed. No cartelas were reserved."};
-   }
-  }
-  const paid=await ref.transaction(x=>{
-   const p=x?.participants?.[id];if(!p||!["waiting","countdown"].includes(x.state.status))return;
-   if(p.debited!==true)p.debited=true;
-   const participants=Object.values(x.participants||{});
-   const playerCount=participants.length;
-   if(playerCount>=2&&x.state.status==="waiting"){x.state.status="countdown";x.state.countdownEndsAt=Date.now()+LOBBY_MS}
-   return x;
-  });
-  // Re-read the exact persisted match record before acknowledging the join.
-  const state=(await ref.once("value")).val();
-  const participants=Object.values(state?.participants||{});
-  const playerCount=participants.length;
-  console.info("[PB_READY_TRACE]",JSON.stringify({matchId,committed:!!paid.committed,playerCount,status:state?.state?.status||null,countdownEndsAt:state?.state?.countdownEndsAt||null}));
-  if(!state||state.info?.matchId!==matchId||!state.participants?.[id]?.debited){console.error("[PB_READY_VERIFY]",JSON.stringify({matchId,playerId:id,recordExists:!!state,storedMatchId:state?.info?.matchId||null,participantExists:!!state?.participants?.[id],debited:state?.participants?.[id]?.debited===true}));return {error:"The server could not verify your cartela registration. Please retry."};}
-  await db.ref(ROOT+"/playerMatches/"+id).set({matchId});
-  await db.ref(LOBBY).transaction(x=>x?.matchId===matchId?{...x,status:state.state.status,countdownEndsAt:state.state.countdownEndsAt||null}:undefined);
-  return {match:{...state.info,...state.state,players:state.participants||{},usedBoards:state.usedBoards||{},calledNumbers:state.calledNumbers||[]}};
- }
- async function board(n){if(n>100)await ensurePlayBingoCatalog(db);let e=(await db.ref("gameConfig/playBingoBoardCatalog/"+n).once("value")).val();if(!e&&n<=100)e=(await db.ref("gameConfig/boardCatalog/"+n).once("value")).val();const c=e?.card,L=["B","I","N","G","O"];if(!c||!L.every(x=>Array.isArray(c[x])&&c[x].length===5))throw Error("Cartela "+n+" is unavailable.");return{boardNumber:n,rows:Array.from({length:5},(_,r)=>L.map(x=>Number(c[x][r])))}}
- async function replaceTransitioningLobby(expectedMatchId){
-  const now=Date.now(),id="PB-"+now+"-"+crypto.randomBytes(4).toString("hex"),data={info:{matchId:id,createdAt:now},state:{status:"waiting",createdAt:now,calledNumbers:[],currentCall:null,countdownEndsAt:null,startedAt:null,completedAt:null,prizePool:0,houseAmount:0,totalCartelas:0},participants:{},usedBoards:{},calledNumbers:[]};
-  await createMatchAtPath(db,id,data);
-  const swap=await db.ref(LOBBY).transaction(x=>{
-   if(!x||x.matchId===expectedMatchId)return{matchId:id,status:"waiting",createdAt:now};
-   return x;
-  });
-  if(swap.committed&&swap.snapshot.val()?.matchId===id)return{...data.info,...data.state,players:{},usedBoards:{},calledNumbers:[]};
-  const current=swap.snapshot.val();
-  if(current?.matchId){const live=(await db.ref(path(current.matchId)).once("value")).val();if(live&&["waiting","countdown"].includes(live.state?.status))return{...live.info,...live.state,players:live.participants||{},usedBoards:live.usedBoards||{},calledNumbers:live.calledNumbers||[]}}
-  return null;
- }
- async function lobby(){for(let attempt=0;attempt<20;attempt++){const current=(await db.ref(LOBBY).once("value")).val();if(current?.matchId){const m=(await db.ref(path(current.matchId)).once("value")).val();if(m&&["waiting","countdown"].includes(m.state?.status))return{...m.info,...m.state,players:m.participants||{},usedBoards:m.usedBoards||{},calledNumbers:m.calledNumbers||[]};await db.ref(LOBBY).transaction(x=>x?.matchId===current.matchId?null:undefined);continue}const now=Date.now(),id="PB-"+now+"-"+crypto.randomBytes(4).toString("hex"),data={info:{matchId:id,createdAt:now},state:{status:"waiting",createdAt:now,calledNumbers:[],currentCall:null,countdownEndsAt:null,startedAt:null,completedAt:null,prizePool:0,houseAmount:0,totalCartelas:0},participants:{},usedBoards:{},calledNumbers:[]};await createMatchAtPath(db,id,data);const t=await db.ref(LOBBY).transaction(x=>x?.matchId?undefined:{matchId:id,status:"waiting",createdAt:now});if(t.committed&&t.snapshot.val()?.matchId===id)return{...data.info,...data.state,players:{},usedBoards:{},calledNumbers:[]};const winner=t.snapshot.val()?.matchId;if(winner){const w=(await db.ref(path(winner)).once("value")).val();if(w&&["waiting","countdown"].includes(w.state?.status))return{...w.info,...w.state,players:w.participants||{},usedBoards:w.usedBoards||{},calledNumbers:w.calledNumbers||[]}}}throw Error("Unable to open a new Play Bingo lobby.")}
- router.post("/api/play-bingo/join",requireTelegramAuth,async(req,res)=>{const traceId=crypto.randomBytes(4).toString("hex");try{const id=String(req.telegramUser.id),nums=[...new Set((Array.isArray(req.body?.boardNumbers)?req.body.boardNumbers:[]).map(Number))];if(!nums.length||nums.length>100||nums.some(n=>!Number.isInteger(n)||n<1||n>200))return res.status(400).json({success:false,error:"Choose valid cartelas before joining."});const boards={};for(const n of nums)boards[n]=await board(n);const cost=nums.length*TOTAL_PER_CARTELA,a=(await db.ref("players/"+id).once("value")).val()||{},existing=(await db.ref(ROOT+"/playerMatches/"+id).once("value")).val(),existingMatch=existing?.matchId?(await db.ref(path(existing.matchId)).once("value")).val():null;if(existingMatch&&["waiting","countdown","inprogress"].includes(existingMatch.state?.status)&&existingMatch.participants?.[id]){const resumed=await completeJoin(id,existing.matchId);if(resumed?.match)return res.json({success:true,match:resumed.match});if(resumed?.error)return res.status(409).json({success:false,error:resumed.error})}const currentLobby=(await db.ref(LOBBY).once("value")).val();if(currentLobby?.matchId&&currentLobby.matchId!==existing?.matchId){const currentMatch=(await db.ref(path(currentLobby.matchId)).once("value")).val();if(currentMatch&&["waiting","countdown"].includes(currentMatch.state?.status)&&currentMatch.participants?.[id]){const resumed=await completeJoin(id,currentLobby.matchId);if(resumed?.match)return res.json({success:true,match:resumed.match});if(resumed?.error)return res.status(409).json({success:false,error:resumed.error})}}const wallet=cost===0?"free":Number(a.balance||0)>=cost?"balance":Number(a.bonusBalance||0)>=cost?"bonusBalance":null;if(!wallet)return res.status(400).json({success:false,error:"One wallet must cover the full stake of "+cost+" Br. Wallets cannot be combined."});const name=await getPlayerDisplayName({telegramId:id,displayName:a.displayName,username:a.username});let m=null,ref=null,r=null,why=null;for(let attempt=0;attempt<10;attempt++){m=await lobby();if(!m){console.info("[PB_JOIN_TRACE]",JSON.stringify({traceId,attempt:attempt+1,event:"lobby_empty"}));return res.status(409).json({success:false,error:"Unable to open lobby."})}ref=db.ref(path(m.matchId));why=null;let transactionSnapshot=null;r=await ref.transaction(x=>{why=null;transactionSnapshot={exists:!!x,status:x?.state?.status??null,hasState:!!x?.state,infoMatchId:x?.info?.matchId??null,participantsIsObject:!!x?.participants&&typeof x.participants==="object",usedBoardsIsObject:!!x?.usedBoards&&typeof x.usedBoards==="object"};if(!x){x={info:{matchId:m.matchId,createdAt:Number(m.createdAt||Date.now())},state:{status:"waiting",createdAt:Number(m.createdAt||Date.now()),calledNumbers:[],currentCall:null,countdownEndsAt:null,startedAt:null,completedAt:null,prizePool:0,houseAmount:0,totalCartelas:0},participants:{},usedBoards:{},calledNumbers:[]};}if(!["waiting","countdown"].includes(x.state?.status)){why="started";return}x.participants=x.participants||{};x.usedBoards=x.usedBoards||{};if(x.participants[id]){why="You have already joined this match.";return}if(nums.some(n=>x.usedBoards[n])){why="One of those cartelas is already in use in this match.";return}x.participants[id]={telegramId:id,displayName:name,boardNumbers:nums,boards,stake:cost,wallet,joinedAt:Date.now(),debited:cost===0};nums.forEach(n=>x.usedBoards[n]=id);if(Object.keys(x.participants).length>=2&&x.state.status==="waiting"){x.state.status="countdown";x.state.countdownEndsAt=Date.now()+LOBBY_MS}return x});const transactionResult=r.snapshot?.val();console.info("[PB_JOIN_TRACE]",JSON.stringify({traceId,attempt:attempt+1,event:"reservation",matchId:m.matchId,lobbyStatus:m.status||null,transactionSnapshot,committed:!!r.committed,resultStatus:transactionResult?.state?.status??null,resultMatchId:transactionResult?.info?.matchId??null,reason:why||null}));if(r.committed)break;if(why!=="started")break;const replacement=await replaceTransitioningLobby(m.matchId);console.info("[PB_JOIN_TRACE]",JSON.stringify({traceId,attempt:attempt+1,event:"lobby_replacement",oldMatchId:m.matchId,replacementMatchId:replacement?.matchId||null,replacementStatus:replacement?.status||null}));}if(why==="started"){console.info("[PB_JOIN_TRACE]",JSON.stringify({traceId,event:"join_exhausted",attempts:10,matchId:m?.matchId||null,reason:why}));return res.status(409).json({success:false,error:"The previous match is transitioning. Please try again."})}if(why&&why!=="You have already joined this match.")return res.status(409).json({success:false,error:why});if(!r?.committed&&why!=="You have already joined this match.")return res.status(409).json({success:false,error:"Unable to reserve cartelas."});const reserved=r.snapshot?.val();if(!reserved||reserved.info?.matchId!==m.matchId||!reserved.participants?.[id]||nums.some(n=>reserved.usedBoards?.[n]!==id)){console.error("[PB_JOIN_TRACE]",JSON.stringify({traceId,event:"reservation_verification_failed",matchId:m.matchId,committed:!!r.committed,participantExists:!!reserved?.participants?.[id],reservedBoards:reserved?.participants?.[id]?.boardNumbers||[],requestedBoards:nums}));return res.status(409).json({success:false,error:"The server could not confirm your cartela reservation. Please try again."})}const completed=await completeJoin(id,m.matchId);if(completed?.error)return res.status(409).json({success:false,error:completed.error});if(!completed?.match)return res.status(409).json({success:false,error:"Unable to recover the joined match. Please retry."});return res.json({success:true,match:completed.match})}catch(e){console.error("[PB_JOIN_TRACE]",JSON.stringify({traceId,event:"join_exception",message:e.message||"unknown"}));console.error("Play Bingo join failed:",e);return res.status(500).json({success:false,error:e.message||"Unable to join Play Bingo."})}});
- router.post("/api/play-bingo/start",requireTelegramAuth,async(req,res)=>{try{
-  const id=String(req.telegramUser.id),matchId=String(req.body?.matchId||"");
-  if(!matchId)return res.status(400).json({success:false,error:"Match ID is required."});
-  const ref=db.ref(path(matchId));let reason=null,total=0;
-  const started=await ref.transaction(x=>{
-   reason=null;total=0;
-   if(!x||!x.participants?.[id]){reason="You are not a participant in this match.";return}
-   if(x.state?.status==="inprogress")return x;
-   if(x.state?.status!=="countdown"){reason="This match is not counting down.";return}
-   if(Date.now()<Number(x.state.countdownEndsAt||0)){reason="The countdown has not reached zero.";return}
-   const players=Object.values(x.participants||{});
-   if(players.length<2){x.state.status="waiting";x.state.countdownEndsAt=null;reason="Not enough players remain.";return x}
-   total=players.reduce((n,p)=>n+(p.boardNumbers||[]).length,0);
-   x.state.status="inprogress";x.state.startedAt=Date.now();x.state.lastCallAt=Date.now();
-   x.state.prizePool=total*PRIZE_PER_CARTELA;x.state.houseAmount=total*HOUSE_PER_CARTELA;x.state.totalCartelas=total;
-   x.calledNumbers=[];return x;
-  });
-  const match=started.snapshot.val();
-  if(!match)return res.status(404).json({success:false,error:"Match not found."});
-  if(match.state?.status==="inprogress"){
-   await db.ref(ROOT+"/activeMatches/"+matchId).set(true);
-   await db.ref(LOBBY).transaction(x=>x?.matchId===matchId?null:undefined);
-   return res.json({success:true,started:true,status:"inprogress",matchId});
-  }
-  if(match.state?.status==="waiting"){
-   await db.ref(LOBBY).transaction(x=>x?.matchId===matchId?{...x,status:"waiting",countdownEndsAt:null}:undefined);
-   return res.status(409).json({success:false,status:"waiting",error:reason||"Not enough players remain."});
-  }
-  return res.status(409).json({success:false,error:reason||"Unable to start this match."});
- }catch(e){console.error("Play Bingo manual start failed:",e);return res.status(500).json({success:false,error:"Unable to start Play Bingo."})}});
- router.post("/api/play-bingo/add-cartelas",requireTelegramAuth,async(req,res)=>{try{const id=String(req.telegramUser.id),nums=[...new Set((Array.isArray(req.body?.boardNumbers)?req.body.boardNumbers:[]).map(Number))];if(!nums.length||nums.some(n=>!Number.isInteger(n)||n<1||n>200))return res.status(400).json({success:false,error:"Choose valid cartelas."});const boards={};for(const n of nums)boards[n]=await board(n);const m=await getCurrentMatch(db,id);if(!m)return res.status(409).json({success:false,error:"No active match."});const ref=db.ref(path(m.matchId));const op="add-"+nums.slice().sort((a,b)=>a-b).join("-"),prior=m.players?.[id],debit=(await db.ref("players/"+id).once("value")).val()?.playBingoDebits?.[m.matchId];if(prior&&debit?.operations?.[op]){await charge(id,m.matchId,nums.length*TOTAL_PER_CARTELA,prior.wallet,op);await ref.child("participants/"+id+"/pendingCartelas/"+op).remove();return res.json({success:true,match:await getCurrentMatch(db,id)})}let why=null;const r=await ref.transaction(x=>{why=null;const p=x?.participants?.[id];if(!p||!["waiting","countdown"].includes(x.state.status)){why="Cartelas are locked after the game starts.";return}p.pendingCartelas=p.pendingCartelas||{};if(p.pendingCartelas[op])return x;if(nums.some(n=>x.usedBoards?.[n]&&x.usedBoards[n]!==id)){why="A selected cartela is already in use.";return}if(!["balance","bonusBalance","free"].includes(p.wallet)){why="The original wallet is unavailable for this match.";return}if(nums.some(n=>(p.boardNumbers||[]).includes(n))){why="A selected cartela is already in use.";return}p.pendingCartelas[op]=nums;p.boardNumbers=[...(p.boardNumbers||[]),...nums];p.stake=Number(p.stake||0)+nums.length*TOTAL_PER_CARTELA;p.boards=p.boards||{};nums.forEach(n=>{p.boards[n]=boards[n];x.usedBoards[n]=id});return x});if(why)return res.status(409).json({success:false,error:why});if(!r.committed)return res.status(409).json({success:false,error:"Unable to reserve cartelas."});const p=r.snapshot.val().participants[id];if(!await charge(id,m.matchId,nums.length*TOTAL_PER_CARTELA,p.wallet,op)){await ref.transaction(x=>{const q=x?.participants?.[id];if(!q)return;if(q.pendingCartelas)delete q.pendingCartelas[op];q.boardNumbers=q.boardNumbers.filter(n=>!nums.includes(n));nums.forEach(n=>{delete q.boards[n];if(x.usedBoards[n]===id)delete x.usedBoards[n]});q.stake-=nums.length*TOTAL_PER_CARTELA;return x});return res.status(409).json({success:false,error:"Payment for additional cartelas failed. The cartelas were released."})}await ref.child("participants/"+id+"/pendingCartelas/"+op).remove();return res.json({success:true,match:await getCurrentMatch(db)})}catch(e){console.error("Play Bingo add cartelas failed:",e);return res.status(500).json({success:false,error:e.message||"Unable to add cartelas."})}});
- router.post("/api/play-bingo/leave",requireTelegramAuth,async(req,res)=>{try{const id=String(req.telegramUser.id),pm=(await db.ref(ROOT+"/playerMatches/"+id).once("value")).val(),matchId=pm?.matchId;if(!matchId)return res.json({success:true,left:true});const ref=db.ref(path(matchId));let outcome=null;const r=await ref.transaction(x=>{outcome=null;const p=x?.participants?.[id];if(!x||!p){outcome={left:false,status:x?.state?.status||null};return x}const status=x.state?.status;if(!["waiting","countdown","inprogress"].includes(status)){outcome={left:false,status};return}delete x.participants[id];for(const n of p.boardNumbers||[])if(x.usedBoards?.[n]===id)delete x.usedBoards[n];if(status==="countdown"){const ready=Object.keys(x.participants||{}).length;if(ready<2){x.state.status="waiting";x.state.countdownEndsAt=null}}if(status==="inprogress"&&Object.keys(x.participants||{}).length===0){x.state.status="cancelled";x.state.completedAt=Date.now()}outcome={left:true,status:x.state.status,remaining:Object.keys(x.participants||{}).length};return x});if(!r.committed&&outcome?.left!==false)return res.status(409).json({success:false,error:"Unable to leave this match. Please try again."});await db.ref(ROOT+"/playerMatches/"+id).remove();if(outcome?.status==="cancelled"){await db.ref(ROOT+"/activeMatches/"+matchId).remove();await db.ref(ROOT+"/history/"+matchId).set({matchId,status:"cancelled",completedAt:Date.now(),playerCount:0})}const current=(await db.ref(LOBBY).once("value")).val();if(current?.matchId===matchId&&outcome?.remaining===0&&["waiting","countdown"].includes(outcome.status))await db.ref(LOBBY).remove();else if(current?.matchId===matchId&&outcome?.status==="waiting")await db.ref(LOBBY).update({status:"waiting",countdownEndsAt:null});return res.json({success:true,left:!!outcome?.left,status:outcome?.status||null})}catch(e){console.error("Play Bingo leave failed:",e);return res.status(500).json({success:false,error:"Unable to leave Play Bingo."})}});
- router.get("/api/play-bingo/state",requireTelegramAuth,async(req,res)=>{try{const id=String(req.telegramUser.id),m=await getCurrentMatch(db,id);if(!m||!m.players?.[id])return res.json({success:true,joined:false,match:m?.status==="completed"?m:null});return res.json({success:true,joined:true,match:m})}catch(e){console.error("Play Bingo state failed:",e);return res.status(500).json({success:false,error:"Unable to load the Play Bingo match."})}});
- router.post("/api/play-bingo/claim",requireTelegramAuth,async(req,res)=>{try{const id=String(req.telegramUser.id),pm=(await db.ref(ROOT+"/playerMatches/"+id).once("value")).val();if(!pm?.matchId)return res.status(409).json({success:false,error:"No active match."});const ref=db.ref(path(pm.matchId));let claim=null;const r=await ref.transaction(x=>{claim=null;const p=x?.participants?.[id];if(!x||x.state.status!=="inprogress"||!p)return;const patterns=[];for(let i=0;i<5;i++){patterns.push(Array.from({length:5},(_,c)=>[i,c]));patterns.push(Array.from({length:5},(_,r)=>[r,i]))}patterns.push([[0,0],[1,1],[2,2],[3,3],[4,4]],[[0,4],[1,3],[2,2],[3,1],[4,0]],[[0,0],[0,4],[4,0],[4,4]]);const called=new Set(x.calledNumbers||[]),marked=req.body?.markedNumbers||{},won=(p.boardNumbers||[]).some(n=>{const b=p.boards?.[n];return b?.rows&&patterns.some(pattern=>pattern.every(([rr,c])=>rr===2&&c===2||(called.has(Number(b.rows[rr][c]))&&marked[n+":"+rr+":"+c]===true)))});if(!won){claim={valid:false};return}x.state.status="completed";x.state.completedAt=Date.now();x.state.winner={telegramId:id,displayName:p.displayName};x.state.winningPrize=Number(x.state.prizePool||0);claim={valid:true,id:x.info.matchId,prize:x.state.winningPrize};return x});if(!r.committed||!claim)return res.status(409).json({success:false,error:"BINGO could not be confirmed. Keep playing."});if(!claim.valid)return res.status(400).json({success:false,error:"No valid winning pattern yet."});await creditHouse(db,claim.id);await settleWinner(db,claim.id,id,claim.prize);await db.ref(ROOT+"/activeMatches/"+claim.id).remove();const raw=(await db.ref(path(claim.id)).once("value")).val(),m={...raw.info,...raw.state,players:raw.participants||{}};await db.ref(ROOT+"/history/"+claim.id).set({matchId:claim.id,status:"completed",winner:m.winner,winningPrize:claim.prize,prizePool:m.prizePool,houseAmount:m.houseAmount,completedAt:m.completedAt,playerCount:Object.keys(m.players).length});return res.json({success:true,winner:true,prize:claim.prize})}catch(e){console.error("Play Bingo claim failed:",e);return res.status(500).json({success:false,error:"Unable to validate BINGO."})}});
- return router
+const express = require("express");
+const crypto = require("crypto");
+const { ensurePlayBingoCatalog, formatBoards } = require("../services/playBingoBoardCatalog");
+
+const ROOT = "playBingo";
+const MATCH_PATH = ROOT + "/currentMatch";
+const LOBBY_MS = 30000;
+const DRAW_INTERVAL_MS = 4000;
+const HOUSE_PER_CARTELA = 0;
+const PRIZE_PER_CARTELA = 0;
+const TOTAL_PER_CARTELA = 0;
+
+function emptyMatch(id, now) {
+  return {
+    info: { matchId: id, createdAt: now },
+    state: {
+      status: "waiting",
+      createdAt: now,
+      countdownEndsAt: null,
+      startedAt: null,
+      completedAt: null,
+      lastCallAt: null,
+      currentCall: null,
+      calledNumbers: [],
+      prizePool: 0,
+      houseAmount: 0,
+      totalCartelas: 0,
+      winner: null,
+      winningPrize: 0
+    },
+    participants: {},
+    usedBoards: {},
+    calledNumbers: []
+  };
 }
-module.exports={createRoutes,creditHouse,HOUSE_PER_CARTELA,PRIZE_PER_CARTELA,LOBBY_MS,DRAW_INTERVAL_MS,MATCH_PATH:LOBBY,getCurrentMatch};
+
+function presentMatch(raw) {
+  if (!raw) return null;
+  return {
+    ...raw.info,
+    ...raw.state,
+    matchId: raw.info?.matchId || null,
+    players: raw.participants || {},
+    usedBoards: raw.usedBoards || {},
+    calledNumbers: raw.calledNumbers || raw.state?.calledNumbers || []
+  };
+}
+
+async function getCurrentMatch(db) {
+  return presentMatch((await db.ref(MATCH_PATH).once("value")).val());
+}
+
+async function loadBoards(db, numbers) {
+  if (numbers.some(n => n > 100)) await ensurePlayBingoCatalog(db);
+  const catalog = {};
+  for (const n of numbers) {
+    let entry = (await db.ref("gameConfig/playBingoBoardCatalog/" + n).once("value")).val();
+    if (!entry && n <= 100) {
+      entry = (await db.ref("gameConfig/boardCatalog/" + n).once("value")).val();
+    }
+    if (!entry?.card) throw new Error("Cartela " + n + " is unavailable.");
+    catalog[String(n)] = entry;
+  }
+  const result = {};
+  for (const n of numbers) {
+    const entry = catalog[String(n)];
+    const card = entry.card;
+    const letters = ["B", "I", "N", "G", "O"];
+    if (!letters.every(letter => Array.isArray(card[letter]) && card[letter].length === 5)) {
+      throw new Error("Cartela " + n + " is unavailable.");
+    }
+    result[n] = {
+      boardNumber: n,
+      rows: Array.from({ length: 5 }, (_, row) => letters.map(letter => Number(card[letter][row])))
+    };
+  }
+  return result;
+}
+
+function validNumbers(input) {
+  if (!Array.isArray(input)) return [];
+  return [...new Set(input.map(Number))];
+}
+
+function createRoutes({ db, requireTelegramAuth, getPlayerDisplayName }) {
+  const router = express.Router();
+
+  router.post("/api/play-bingo/join", requireTelegramAuth, async (req, res) => {
+    try {
+      const playerId = String(req.telegramUser.id);
+      const numbers = validNumbers(req.body?.boardNumbers);
+      if (!numbers.length || numbers.length > 100 ||
+          numbers.some(n => !Number.isInteger(n) || n < 1 || n > 200)) {
+        return res.status(400).json({ success: false, error: "Choose valid cartelas before joining." });
+      }
+
+      const boards = await loadBoards(db, numbers);
+      const account = (await db.ref("players/" + playerId).once("value")).val() || {};
+      const displayName = await getPlayerDisplayName({
+        telegramId: playerId,
+        displayName: account.displayName,
+        username: account.username
+      });
+      const newId = "PB-" + Date.now() + "-" + crypto.randomBytes(4).toString("hex");
+      const now = Date.now();
+      let reason = null;
+
+      const result = await db.ref(MATCH_PATH).transaction(match => {
+        reason = null;
+        if (!match || ["completed", "cancelled"].includes(match.state?.status)) {
+          match = emptyMatch(newId, now);
+        }
+        if (!["waiting", "countdown"].includes(match.state?.status)) {
+          reason = "A game is already in progress. Please wait until it finishes.";
+          return;
+        }
+
+        match.participants = match.participants || {};
+        match.usedBoards = match.usedBoards || {};
+        if (match.participants[playerId]) {
+          reason = "You have already joined this match.";
+          return match;
+        }
+        if (numbers.some(n => match.usedBoards[String(n)] || match.usedBoards[n])) {
+          reason = "One of those cartelas is already in use in this match.";
+          return;
+        }
+
+        match.participants[playerId] = {
+          telegramId: playerId,
+          displayName: displayName || account.displayName || account.username || "Player",
+          boardNumbers: numbers,
+          boards,
+          joinedAt: Date.now()
+        };
+        numbers.forEach(n => { match.usedBoards[String(n)] = playerId; });
+
+        if (Object.keys(match.participants).length >= 2 && match.state.status === "waiting") {
+          match.state.status = "countdown";
+          match.state.countdownEndsAt = Date.now() + LOBBY_MS;
+        }
+        return match;
+      });
+
+      const saved = result.snapshot.val();
+      if (reason && reason !== "You have already joined this match.") {
+        return res.status(409).json({ success: false, error: reason });
+      }
+      if (!saved?.participants?.[playerId]) {
+        return res.status(409).json({ success: false, error: "The server could not confirm your cartela reservation." });
+      }
+      return res.json({ success: true, match: presentMatch(saved) });
+    } catch (error) {
+      console.error("Play Bingo join failed:", error);
+      return res.status(500).json({ success: false, error: error.message || "Unable to join Play Bingo." });
+    }
+  });
+
+  router.get("/api/play-bingo/state", requireTelegramAuth, async (req, res) => {
+    try {
+      const playerId = String(req.telegramUser.id);
+      const match = await getCurrentMatch(db);
+      if (!match || !match.players?.[playerId]) {
+        return res.json({ success: true, joined: false, match: null });
+      }
+      return res.json({ success: true, joined: true, match });
+    } catch (error) {
+      console.error("Play Bingo state failed:", error);
+      return res.status(500).json({ success: false, error: "Unable to load the Play Bingo match." });
+    }
+  });
+
+  router.post("/api/play-bingo/start", requireTelegramAuth, async (req, res) => {
+    try {
+      const playerId = String(req.telegramUser.id);
+      const matchId = String(req.body?.matchId || "");
+      if (!matchId) return res.status(400).json({ success: false, error: "Match ID is required." });
+      let reason = null;
+      const result = await db.ref(MATCH_PATH).transaction(match => {
+        reason = null;
+        if (!match || match.info?.matchId !== matchId) {
+          reason = "Match not found.";
+          return;
+        }
+        if (!match.participants?.[playerId]) {
+          reason = "You are not a participant in this match.";
+          return;
+        }
+        if (match.state.status === "inprogress") return match;
+        if (match.state.status !== "countdown") {
+          reason = "This match is not counting down.";
+          return;
+        }
+        if (Date.now() < Number(match.state.countdownEndsAt || 0)) {
+          reason = "The countdown has not reached zero.";
+          return;
+        }
+        if (Object.keys(match.participants || {}).length < 2) {
+          match.state.status = "waiting";
+          match.state.countdownEndsAt = null;
+          reason = "Not enough players remain.";
+          return match;
+        }
+        const total = Object.values(match.participants).reduce((sum, p) => sum + (p.boardNumbers || []).length, 0);
+        match.state.status = "inprogress";
+        match.state.startedAt = Date.now();
+        match.state.lastCallAt = Date.now();
+        match.state.totalCartelas = total;
+        match.state.prizePool = total * PRIZE_PER_CARTELA;
+        match.state.houseAmount = total * HOUSE_PER_CARTELA;
+        match.state.currentCall = null;
+        match.state.calledNumbers = [];
+        match.calledNumbers = [];
+        return match;
+      });
+      const saved = result.snapshot.val();
+      if (saved?.info?.matchId === matchId && saved.state?.status === "inprogress") {
+        return res.json({ success: true, started: true, status: "inprogress", matchId });
+      }
+      return res.status(409).json({ success: false, status: saved?.state?.status || null, error: reason || "Unable to start this match." });
+    } catch (error) {
+      console.error("Play Bingo start failed:", error);
+      return res.status(500).json({ success: false, error: "Unable to start Play Bingo." });
+    }
+  });
+
+  router.post("/api/play-bingo/add-cartelas", requireTelegramAuth, async (req, res) => {
+    try {
+      const playerId = String(req.telegramUser.id);
+      const numbers = validNumbers(req.body?.boardNumbers);
+      if (!numbers.length || numbers.some(n => !Number.isInteger(n) || n < 1 || n > 200)) {
+        return res.status(400).json({ success: false, error: "Choose valid cartelas." });
+      }
+      const boards = await loadBoards(db, numbers);
+      let reason = null;
+      const result = await db.ref(MATCH_PATH).transaction(match => {
+        reason = null;
+        const player = match?.participants?.[playerId];
+        if (!match || !player || !["waiting", "countdown"].includes(match.state?.status)) {
+          reason = "Cartelas are locked after the game starts.";
+          return;
+        }
+        match.usedBoards = match.usedBoards || {};
+        if (numbers.some(n => match.usedBoards[String(n)] || (player.boardNumbers || []).includes(n))) {
+          reason = "A selected cartela is already in use.";
+          return;
+        }
+        player.boardNumbers = player.boardNumbers || [];
+        player.boards = player.boards || {};
+        numbers.forEach(n => {
+          player.boardNumbers.push(n);
+          player.boards[n] = boards[n];
+          match.usedBoards[String(n)] = playerId;
+        });
+        match.state.totalCartelas = Object.values(match.participants || {}).reduce((sum, p) => sum + (p.boardNumbers || []).length, 0);
+        return match;
+      });
+      if (reason) return res.status(409).json({ success: false, error: reason });
+      const saved = result.snapshot.val();
+      if (!saved?.participants?.[playerId]) {
+        return res.status(409).json({ success: false, error: "Unable to reserve additional cartelas." });
+      }
+      return res.json({ success: true, match: presentMatch(saved) });
+    } catch (error) {
+      console.error("Play Bingo add cartelas failed:", error);
+      return res.status(500).json({ success: false, error: error.message || "Unable to add cartelas." });
+    }
+  });
+
+  router.post("/api/play-bingo/leave", requireTelegramAuth, async (req, res) => {
+    try {
+      const playerId = String(req.telegramUser.id);
+      let outcome = { left: false };
+      const result = await db.ref(MATCH_PATH).transaction(match => {
+        outcome = { left: false };
+        const player = match?.participants?.[playerId];
+        if (!match || !player || !["waiting", "countdown", "inprogress"].includes(match.state?.status)) return match;
+        const status = match.state.status;
+        delete match.participants[playerId];
+        (player.boardNumbers || []).forEach(n => {
+          if (match.usedBoards?.[String(n)] === playerId) delete match.usedBoards[String(n)];
+        });
+        const remaining = Object.keys(match.participants || {}).length;
+        if (status === "countdown" && remaining < 2) {
+          match.state.status = "waiting";
+          match.state.countdownEndsAt = null;
+        }
+        if (remaining === 0) {
+          match.state.status = "cancelled";
+          match.state.completedAt = Date.now();
+        }
+        outcome = { left: true, status: match.state.status, remaining };
+        return match;
+      });
+      if (!result.committed && !outcome.left) {
+        return res.status(409).json({ success: false, error: "Unable to leave this match." });
+      }
+      return res.json({ success: true, ...outcome });
+    } catch (error) {
+      console.error("Play Bingo leave failed:", error);
+      return res.status(500).json({ success: false, error: "Unable to leave this game." });
+    }
+  });
+
+  router.post("/api/play-bingo/claim", requireTelegramAuth, async (req, res) => {
+    try {
+      const playerId = String(req.telegramUser.id);
+      const marked = req.body?.markedNumbers || {};
+      let claim = null;
+      const result = await db.ref(MATCH_PATH).transaction(match => {
+        claim = null;
+        const player = match?.participants?.[playerId];
+        if (!match || match.state?.status !== "inprogress" || !player) return;
+        const called = new Set(match.calledNumbers || []);
+        const corners = [[0, 0], [0, 4], [4, 0], [4, 4]];
+        const won = (player.boardNumbers || []).some(number => {
+          const board = player.boards?.[number];
+          if (!board?.rows) return false;
+          return corners.every(([row, col]) => {
+            const key = number + ":" + row + ":" + col;
+            const value = Number(board.rows[row]?.[col]);
+            return marked[key] === true && called.has(value);
+          });
+        });
+        if (!won) {
+          claim = { valid: false };
+          return;
+        }
+        match.state.status = "completed";
+        match.state.completedAt = Date.now();
+        match.state.winner = { telegramId: playerId, displayName: player.displayName || "Winner" };
+        match.state.winningPrize = 0;
+        claim = { valid: true, matchId: match.info.matchId, prize: 0 };
+        return match;
+      });
+      if (!result.committed || !claim) {
+        return res.status(409).json({ success: false, error: "BINGO could not be confirmed. Keep playing." });
+      }
+      if (!claim.valid) return res.status(400).json({ success: false, error: "The four corners have not all been called and marked." });
+
+      const saved = result.snapshot.val();
+      await db.ref(ROOT + "/history/" + claim.matchId).set({
+        matchId: claim.matchId,
+        status: "completed",
+        winner: saved.state.winner,
+        winningPrize: 0,
+        prizePool: 0,
+        houseAmount: 0,
+        completedAt: saved.state.completedAt,
+        playerCount: Object.keys(saved.participants || {}).length
+      });
+      return res.json({ success: true, winner: true, prize: 0 });
+    } catch (error) {
+      console.error("Play Bingo claim failed:", error);
+      return res.status(500).json({ success: false, error: "Unable to validate BINGO." });
+    }
+  });
+
+  return router;
+}
+
+module.exports = {
+  createRoutes,
+  getCurrentMatch,
+  presentMatch,
+  MATCH_PATH,
+  LOBBY_MS,
+  DRAW_INTERVAL_MS,
+  HOUSE_PER_CARTELA,
+  PRIZE_PER_CARTELA,
+  TOTAL_PER_CARTELA
+};
