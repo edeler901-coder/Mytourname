@@ -49,9 +49,21 @@ async function advanceMatch() {
   if (!countdownDue && !callDue && !resetDue) return;
 
   const result = await ref.transaction(match => {
-    if (!match) return;
-
     const transactionNow = Date.now();
+    if (transactionNow - lastTransactionDiagnosticAt >= 5000) {
+      lastTransactionDiagnosticAt = transactionNow;
+      console.log("Play Bingo transaction callback input:", {
+        isNull: match == null,
+        status: match?.status ?? null,
+        countdownEndsAt: match?.countdownEndsAt ?? null,
+        nextCallAt: match?.nextCallAt ?? null,
+        resetAt: match?.resetAt ?? null,
+        transactionNow,
+        keys: match && typeof match === "object" ? Object.keys(match) : []
+      });
+    }
+
+    if (!match) return;
 
     if (match.status === "countdown") {
       const deadline = Number(match.countdownEndsAt || 0);
