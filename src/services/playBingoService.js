@@ -132,7 +132,7 @@ async function tickMatch() {
     const now = Date.now();
 
     if (match.status === "countdown" && Number(match.countdownEndsAt) <= now) {
-      await ref.transaction(current => {
+      const transition = await ref.transaction(current => {
         if (!current || current.status !== "countdown" ||
             Number(current.countdownEndsAt) > Date.now()) return;
         current.status = "playing";
@@ -140,11 +140,14 @@ async function tickMatch() {
         current.nextCallAt = current.startedAt + CALL_INTERVAL_MS;
         return current;
       });
+      if (transition.committed) {
+        console.log("Play Bingo countdown completed:", transition.snapshot.val()?.matchId);
+      }
       return;
     }
 
     if (match.status === "playing" && Number(match.nextCallAt) <= now) {
-      await ref.transaction(current => {
+      const callResult = await ref.transaction(current => {
         if (!current || current.status !== "playing" ||
             Number(current.nextCallAt) > Date.now()) return;
 
@@ -175,6 +178,10 @@ async function tickMatch() {
         }
         return current;
       });
+      if (callResult.committed) {
+        const updated = callResult.snapshot.val();
+        console.log("Play Bingo number called:", updated?.currentCall, "match:", updated?.matchId);
+      }
       return;
     }
 
@@ -385,10 +392,6 @@ async function getMatchState(telegramId) {
   });
 
   const playerBoards = (player?.boardNumbers || []).map(boardNumber => getBoard(boardNumber));
-
-  if (match && match.status !== "waiting") {
-    await scheduleFromSavedState();
-  }
 
   return {
     joined: Boolean(player),
