@@ -27,9 +27,9 @@ async function processCountdown(db){
    const reset=await ref.transaction(x=>{
     if(!x||x.state.status!=="countdown"||Date.now()<Number(x.state.countdownEndsAt||0))return;
     if(Object.keys(x.participants||{}).length>=2)return;
-    x.state.status="resetting";x.state.resetAt=Date.now();return x;
+    x.state.status="waiting";x.state.countdownEndsAt=null;return x;
    });
-   if(reset.committed)await db.ref(LOBBY).transaction(x=>x?.matchId===m.info.matchId?{...x,status:"resetting"}:undefined);
+   if(reset.committed)await db.ref(LOBBY).transaction(x=>x?.matchId===m.info.matchId?{...x,status:"waiting",countdownEndsAt:null}:undefined);
    return;
   }
   let total=0;
