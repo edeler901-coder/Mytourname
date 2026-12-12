@@ -2262,7 +2262,7 @@ async function confirmSelectedBoard() {
     button.textContent = "Board Confirmed ✓";
     document.getElementById("selectionMessage").textContent =
       "Board #" + selectedNumber + " confirmed. Entering the game room...";
-    await refreshGameRoom();
+    await openGameRoom();
   } catch (error) {
     document.getElementById("selectionMessage").textContent = error.message;
     button.disabled = false;
