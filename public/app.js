@@ -745,7 +745,7 @@ function updateGroupCountdowns() {
       timer.textContent = "COMPLETED";
       return;
     }
-    if (status === "playing" || status === "board_selection") {
+    if (status === "in_progress" || status === "board_selection") {
       timer.textContent = status === "board_selection" ? "BOARD SELECTION OPEN" : "LIVE NOW";
       return;
     }
@@ -883,7 +883,7 @@ async function showBrackets() {
           const matchLabel = group.matchNumber || group.groupNumber;
           const buttonLabel = myMatchStatus === "board_selection" ? "PLAY — SELECT BOARD" : "PLAY MATCH";
           return `
-            <article class="group-card${status === "playing" ? " match-live-card" : ""}" data-group-card data-match-id="${safe(group.matchId || "")}">
+            <article class="group-card${status === "in_progress" ? " match-live-card" : ""}" data-group-card data-match-id="${safe(group.matchId || "")}">
               <button type="button" class="group-card-toggle" aria-expanded="false">
                 <span class="group-card-top">
                   <strong>Match #${safe(matchLabel)}</strong>${isMyGroup ? '<span style="color:#ffe08a;font-size:11px;font-weight:800;margin-left:8px;">YOUR MATCH</span>' : ""}
@@ -1986,28 +1986,18 @@ async function refreshGameRoom() {
   }
 
   try {
-    const response = await fetch(`${API_URL}/api/play-bingo-engine/state`, {
+    const response = await fetch(`${API_URL}/api/play-bingo/state`, {
       headers: { "X-Telegram-Init-Data": tg.initData }
     });
     const result = await response.json();
     if (!response.ok || !result.success) {
       throw new Error(result.error || "Unable to load Play Bingo state.");
     }
-    const match = result.match;
-    if (!result.joined || !match) {
-      const selectionScreen = document.getElementById("selectionScreen");
-      const liveScreen = document.getElementById("liveGameScreen");
-      selectionScreen.hidden = false;
-      liveScreen.hidden = true;
-      renderBoardChoices({
-        availableBoards: result.availableBoards || [],
-        selectedBoardNumber: null
-      }, match, null);
-      document.getElementById("gameId").textContent = match?.matchId || "—";
-      document.getElementById("gamePlayers").textContent = String(match?.playerCount || 0);
-      document.getElementById("gameCountdown").textContent = "Waiting";
-      return;
+    if (!result.joined || !result.match) {
+      throw new Error("You have not joined a Play Bingo match yet.");
     }
+
+    const match = result.match;
     const playerId = String(tg?.initDataUnsafe?.user?.id || "");
     const player = match.players?.[playerId];
     if (!player) throw new Error("Your player record is missing from this match.");
@@ -2028,7 +2018,7 @@ async function refreshGameRoom() {
     } : null;
     const playerCard = card ? { boardNumber, card } : null;
     const calledNumbers = match.calledNumbers || [];
-    const status = match.status;
+    const status = match.status === "inprogress" ? "in_progress" : match.status;
 
     document.getElementById("gameId").textContent = match.matchId || "—";
     document.getElementById("gamePlayers").textContent = String(Object.keys(match.players || {}).length);
@@ -2203,7 +2193,7 @@ async function loadSelectionBoardPreview(boardNumber) {
   const previewRequest = ++selectionPreviewRequest;
   const request = (async () => {
     try {
-      const response = await fetch(API_URL + "/api/play-bingo-engine/board/" + encodeURIComponent(number), {
+      const response = await fetch(API_URL + "/api/player/board/" + encodeURIComponent(number), {
         headers: tg?.initData ? { "X-Telegram-Init-Data": tg.initData } : {}
       });
       const data = await response.json();
@@ -2253,7 +2243,7 @@ async function confirmSelectedBoard() {
   button.disabled = true;
   button.textContent = "Joining...";
   try {
-    const response = await fetch(`${API_URL}/api/play-bingo-engine/join`, {
+    const response = await fetch(`${API_URL}/api/play-bingo/join`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -2397,7 +2387,7 @@ async function claimBingo() {
   button.disabled = true;
   button.textContent = "VERIFYING BINGO...";
   try {
-    const stateResponse = await fetch(`${API_URL}/api/play-bingo-engine/state`, {
+    const stateResponse = await fetch(`${API_URL}/api/play-bingo/state`, {
       headers: { "X-Telegram-Init-Data": tg.initData }
     });
     const state = await stateResponse.json();
@@ -2419,7 +2409,7 @@ async function claimBingo() {
       });
     });
 
-    const response = await fetch(`${API_URL}/api/play-bingo-engine/claim`, {
+    const response = await fetch(`${API_URL}/api/play-bingo/claim`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -2453,7 +2443,7 @@ async function leaveGameRoom() {
 
   if (!tg || !tg.initData) return;
   try {
-    const response = await fetch(`${API_URL}/api/play-bingo-engine/leave`, {
+    const response = await fetch(`${API_URL}/api/play-bingo/leave`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
