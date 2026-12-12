@@ -112,13 +112,21 @@ function startPlayBingoStartScheduler(db) {
   if (playBingoStartSchedulerStarted) return;
   playBingoStartSchedulerStarted = true;
 
-  const check = () => {
-    startCurrentMatchIfDue(db).catch(error => {
-      console.error("[PB_START_SCHEDULER] check failed:", error.message);
-    });
+  let checkInProgress = false;
+  const check = async () => {
+    if (checkInProgress) return;
+    checkInProgress = true;
+    try {
+      await startCurrentMatchIfDue(db);
+      await processCurrentMatch(db);
+    } catch (error) {
+      console.error("[PB_SERVER_GAME_LOOP] check failed:", error.message);
+    } finally {
+      checkInProgress = false;
+    }
   };
 
-  console.info("Play Bingo start scheduler started (1-second checks).");
+  console.info("Play Bingo server game loop started (1-second checks; 4-second number interval).");
   check();
   setInterval(check, 1000);
 }
@@ -159,7 +167,7 @@ async function processCurrentMatch(db, now = Date.now()) {
     }
 
     if (match.state.status !== "inprogress" ||
-        Number(match.state.nextDrawAt || 0) > now) return match;
+        Number(match.state.nextDrawAt || 0) > now) return;
 
     const invalidState = validateMatch(match);
     if (invalidState) {
