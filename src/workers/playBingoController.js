@@ -7,12 +7,22 @@ const RESULT_DISPLAY_MS = 8000;
 const POLL_INTERVAL_MS = 250;
 let stopping = false;
 let diagnosticCycle = 0;
+let lastCountdownDiagnosticAt = 0;
 
 async function advanceMatch() {
   const ref = db.ref(MATCH_PATH);
   const result = await ref.transaction(match => {
     if (!match) return;
     const now = Date.now();
+    if (match.status === "countdown" && now - lastCountdownDiagnosticAt >= 5000) {
+      lastCountdownDiagnosticAt = now;
+      console.log("Play Bingo transaction input:", {
+        status: match.status,
+        countdownEndsAt: match.countdownEndsAt,
+        serverNow: now,
+        deadlineRemainingMs: Number(match.countdownEndsAt || 0) - now
+      });
+    }
 
     if (match.status === "countdown") {
       const deadline = Number(match.countdownEndsAt || 0);
