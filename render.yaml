@@ -1,0 +1,15 @@
+services:
+  - type: worker
+    name: bingo-champions-play-bingo-controller
+    runtime: node
+    region: frankfurt
+    plan: starter
+    numInstances: 1
+    buildCommand: npm install
+    startCommand: node src/workers/playBingoController.js
+    autoDeploy: true
+    envVars:
+      - key: FIREBASE_SERVICE_ACCOUNT
+        sync: false
+      - key: FIREBASE_DATABASE_URL
+        sync: false
