@@ -8,7 +8,6 @@ const { createSimulators } = require("./workers/simulatorSetup");
 const { startSimulatorScheduler } = require("./workers/simulatorWorker");
 const { startGameScheduler } = require("./workers/matchScheduler");
 const { startTournamentSetup } = require("./workers/tournamentWorker");
-const { resumePlayBingoEngine } = require("./services/playBingoService");
 
 const PORT = Number(process.env.PORT || 3000);
 if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
@@ -17,11 +16,6 @@ if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
 
 app.listen(PORT, () => {
   console.log("Bingo Champions running on port " + PORT);
-
-  // Resume the single active Play Bingo room after a server restart.
-  resumePlayBingoEngine().catch(error => {
-    console.error("Play Bingo engine restore failed:", error);
-  });
 
   // Tournament assignment remains independent from simulator initialization.
   try {
