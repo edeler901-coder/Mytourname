@@ -21,15 +21,17 @@ function createRoutes({db,requireTelegramAuth,getPlayerDisplayName}){
    }
   }
   const paid=await ref.transaction(x=>{
-   const p=x?.participants?.[id];if(!p)return;
-   if(p.debited===true)return x;
-   if(!["waiting","countdown"].includes(x.state.status))return;
-   p.debited=true;
-   const count=Object.values(x.participants||{}).filter(q=>q.debited===true).length;
-   if(count>=2&&x.state.status==="waiting"){x.state.status="countdown";x.state.countdownEndsAt=Date.now()+LOBBY_MS}
+   const p=x?.participants?.[id];if(!p||!["waiting","countdown"].includes(x.state.status))return;
+   if(p.debited!==true)p.debited=true;
+   const participants=Object.values(x.participants||{});
+   const readyCount=participants.filter(q=>q.debited===true).length;
+   if(readyCount>=2&&x.state.status==="waiting"){x.state.status="countdown";x.state.countdownEndsAt=Date.now()+LOBBY_MS}
    return x;
   });
   const state=paid.snapshot.val();
+  const participants=Object.values(state?.participants||{});
+  const readyCount=participants.filter(q=>q.debited===true).length;
+  console.info("[PB_READY_TRACE]",JSON.stringify({matchId,committed:!!paid.committed,participantCount:participants.length,readyCount,status:state?.state?.status||null,countdownEndsAt:state?.state?.countdownEndsAt||null}));
   if(!state?.participants?.[id]?.debited)return {error:"Payment was recorded but the match could not be finalized. Please retry."};
   await db.ref(ROOT+"/playerMatches/"+id).set({matchId});
   await db.ref(LOBBY).transaction(x=>x?.matchId===matchId?{...x,status:state.state.status,countdownEndsAt:state.state.countdownEndsAt||null}:undefined);
