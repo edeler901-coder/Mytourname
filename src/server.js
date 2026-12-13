@@ -17,8 +17,6 @@ if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
 app.listen(PORT, () => {
   console.log("Bingo Champions running on port " + PORT);
 
-  // Start the standalone Play Bingo controller inside this existing service.
-  require("./workers/playBingoController");
 
   // Tournament assignment remains independent from simulator initialization.
   try {
