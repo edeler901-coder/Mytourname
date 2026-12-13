@@ -1986,57 +1986,74 @@ async function refreshGameRoom() {
   }
 
   try {
-    const response = await fetch(`${API_URL}/api/play-bingo/state`, {
+    const response = await fetch(`${API_URL}/api/player/match`, {
       headers: { "X-Telegram-Init-Data": tg.initData }
     });
     const result = await response.json();
     if (!response.ok || !result.success) {
-      throw new Error(result.error || "Unable to load Play Bingo state.");
+      throw new Error(result.error || "Unable to load your tournament match.");
     }
-    if (!result.joined || !result.match) {
-      throw new Error("You have not joined a Play Bingo match yet.");
+    if (!result.ready || !result.match) {
+      throw new Error(result.message || "Your tournament match is being prepared.");
     }
 
     const match = result.match;
+    const selection = result.selection;
     const playerId = String(tg?.initDataUnsafe?.user?.id || "");
-    const player = match.players?.[playerId];
-    if (!player) throw new Error("Your player record is missing from this match.");
+    const playerCard = result.card && result.card.card ? result.card : null;
+    const calledNumbers = Array.isArray(match.drawnNumbers) ? match.drawnNumbers : [];
+    const status = String(match.status || "scheduled").toLowerCase();
 
     if (localMarkMatchId !== match.matchId) {
       localMarkMatchId = match.matchId;
-      locallyMarkedNumbers = new Set();
+      locallyMarkedNumbers = new Set((playerCard?.markedNumbers || []).map(Number));
+    } else if (playerCard?.markedNumbers) {
+      locallyMarkedNumbers = new Set(playerCard.markedNumbers.map(Number));
     }
 
-    const boardNumber = Number((player.boardNumbers || [])[0]);
-    const board = player.boards?.[boardNumber] || player.boards?.[String(boardNumber)];
-    const card = board?.rows ? {
-      B: board.rows.map(row => Number(row[0])),
-      I: board.rows.map(row => Number(row[1])),
-      N: board.rows.map(row => Number(row[2])),
-      G: board.rows.map(row => Number(row[3])),
-      O: board.rows.map(row => Number(row[4]))
-    } : null;
-    const playerCard = card ? { boardNumber, card } : null;
-    const calledNumbers = match.calledNumbers || [];
-    const status = match.status === "inprogress" ? "in_progress" : match.status;
-
-    document.getElementById("gameId").textContent = match.matchId || "—";
-    document.getElementById("gamePlayers").textContent = String(Object.keys(match.players || {}).length);
+    document.getElementById("gameId").textContent =
+      match.matchNumber ? "#" + match.matchNumber : (match.matchId || "—");
+    document.getElementById("gamePlayers").textContent = String(match.playerCount || 0);
     document.getElementById("callsCount").textContent = String(calledNumbers.length);
     document.getElementById("gameWatching").textContent = "0";
 
     const selectionScreen = document.getElementById("selectionScreen");
     const liveScreen = document.getElementById("liveGameScreen");
-    selectionScreen.hidden = true;
-    liveScreen.hidden = false;
+    const hasPlayerCard = Boolean(playerCard);
+    selectionScreen.hidden = hasPlayerCard;
+    liveScreen.hidden = !hasPlayerCard;
 
-    if (playerCard) {
-      renderPlayerCard(playerCard, calledNumbers, [...locallyMarkedNumbers], status === "in_progress");
+    if (!hasPlayerCard) {
+      renderBoardChoices(selection, match, null);
+      const joinButton = document.getElementById("joinSelectedBoard");
+      const selectionMessage = document.getElementById("selectionMessage");
+      if (status !== "board_selection") {
+        joinButton.disabled = true;
+        selectionMessage.textContent = status === "scheduled"
+          ? "Your tournament match is scheduled. Board selection will open when the match is ready."
+          : "Board selection is not open for this match.";
+      }
+      const target = status === "board_selection"
+        ? match.selectionEndsAt
+        : match.scheduledAt;
+      document.getElementById("selectionTimer").textContent =
+        target ? formatSelectionTime(target) : "WAITING";
+    } else {
+      renderPlayerCard(
+        playerCard,
+        calledNumbers,
+        [...locallyMarkedNumbers],
+        status === "in_progress"
+      );
     }
+
     renderCalledNumbers(calledNumbers);
     renderRecentCalls(calledNumbers);
 
-    const currentCall = Number(match.currentCall || calledNumbers.slice(-1)[0] || 0);
+    const lastCall = match.lastCalledNumber && typeof match.lastCalledNumber === "object"
+      ? match.lastCalledNumber.number
+      : match.lastCalledNumber;
+    const currentCall = Number(lastCall || calledNumbers.slice(-1)[0] || 0);
     const letter = currentCall >= 1 && currentCall <= 15 ? "B"
       : currentCall <= 30 && currentCall >= 16 ? "I"
       : currentCall <= 45 && currentCall >= 31 ? "N"
@@ -2049,19 +2066,20 @@ async function refreshGameRoom() {
     const countdownLabel = document.getElementById("gameCountdownLabel");
     const bingoButton = document.getElementById("bingoBtn");
 
-    if (status === "waiting") {
-      countdown.textContent = "Waiting";
-      countdownLabel.textContent = "Waiting for another player";
+    if (status === "scheduled") {
+      const remaining = formatSelectionTime(match.scheduledAt);
+      countdown.textContent = remaining;
+      countdownLabel.textContent = "Match scheduled";
       bingoButton.disabled = true;
       bingoButton.textContent = "WAITING TO START";
-    } else if (status === "countdown") {
-      const remaining = formatSelectionTime(match.countdownEndsAt);
+    } else if (status === "board_selection") {
+      const remaining = formatSelectionTime(match.selectionEndsAt);
       countdown.textContent = remaining;
-      countdownLabel.textContent = "Starts in " + remaining;
+      countdownLabel.textContent = "Boards lock in " + remaining;
       bingoButton.disabled = true;
       bingoButton.textContent = "WAITING TO START";
     } else if (status === "in_progress") {
-      countdown.textContent = "Started";
+      countdown.textContent = "LIVE";
       countdownLabel.textContent = "Game in progress";
       bingoButton.disabled = false;
       bingoButton.textContent = "BINGO!";
@@ -2072,26 +2090,28 @@ async function refreshGameRoom() {
       bingoButton.textContent = "MATCH FINISHED";
       if (match.winner) {
         showWinnerPopup({
-          name: match.winner.displayName || match.winner.name || "Winner",
+          name: match.winner.displayName || "Winner",
           boardNumber: match.winner.boardNumber,
           card: match.winner.card
-        }, calledNumbers, String(match.winner.telegramId || "") === playerId);
+        }, calledNumbers, match.winner.isYou === true ||
+          String(match.winner.telegramId || "") === playerId);
       }
       clearInterval(gameRoomPoll);
     } else {
       countdown.textContent = "Waiting";
-      countdownLabel.textContent = "Match status: " + String(status || "unknown");
+      countdownLabel.textContent = "Match status: " + status;
       bingoButton.disabled = true;
+      bingoButton.textContent = "WAITING TO START";
     }
   } catch (error) {
-    console.error("Play Bingo refresh error:", error);
+    console.error("Tournament game room refresh error:", error);
     const selectionScreen = document.getElementById("selectionScreen");
     const liveScreen = document.getElementById("liveGameScreen");
     if (selectionScreen && liveScreen) {
       selectionScreen.hidden = false;
       liveScreen.hidden = true;
       document.getElementById("selectionMessage").textContent =
-        error.message || "Unable to load your match. Please refresh.";
+        error.message || "Unable to load your tournament match. Please refresh.";
       document.getElementById("selectionTimer").textContent = "WAITING";
     }
   }
@@ -2238,22 +2258,22 @@ function renderSelectionBoardPreview(card, boardNumber = null) {
 async function confirmSelectedBoard() {
   const button = document.getElementById("joinSelectedBoard");
   const selectedNumber = Number(button.dataset.selectedBoard);
-  if (!selectedNumber) return;
+  if (!selectedNumber || !tg || !tg.initData) return;
 
   button.disabled = true;
-  button.textContent = "Joining...";
+  button.textContent = "Selecting...";
   try {
-    const response = await fetch(`${API_URL}/api/play-bingo/join`, {
+    const response = await fetch(`${API_URL}/api/player/select-board`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "X-Telegram-Init-Data": tg.initData
       },
-      body: JSON.stringify({ boardNumbers: [selectedNumber] })
+      body: JSON.stringify({ boardNumber: selectedNumber })
     });
     const result = await response.json();
-    if (!response.ok || !result.success || !result.match) {
-      throw new Error(result.error || "The server could not join your cartela.");
+    if (!response.ok || !result.success) {
+      throw new Error(result.error || "The server could not select this board.");
     }
 
     confirmedBoardNumber = selectedNumber;
@@ -2261,8 +2281,8 @@ async function confirmSelectedBoard() {
     returningToBoardSelection = false;
     button.textContent = "Board Confirmed ✓";
     document.getElementById("selectionMessage").textContent =
-      "Board #" + selectedNumber + " confirmed. Entering the game room...";
-    await openGameRoom();
+      "Board #" + selectedNumber + " confirmed. Opening your tournament room...";
+    await refreshGameRoom();
   } catch (error) {
     document.getElementById("selectionMessage").textContent = error.message;
     button.disabled = false;
@@ -2387,35 +2407,13 @@ async function claimBingo() {
   button.disabled = true;
   button.textContent = "VERIFYING BINGO...";
   try {
-    const stateResponse = await fetch(`${API_URL}/api/play-bingo/state`, {
-      headers: { "X-Telegram-Init-Data": tg.initData }
-    });
-    const state = await stateResponse.json();
-    if (!stateResponse.ok || !state.joined || !state.match) {
-      throw new Error(state.error || "Your Play Bingo match could not be loaded.");
-    }
-    const playerId = String(tg?.initDataUnsafe?.user?.id || "");
-    const player = state.match.players?.[playerId];
-    if (!player) throw new Error("Your player record is missing.");
-    const markedNumbers = {};
-    (player.boardNumbers || []).forEach(number => {
-      const board = player.boards?.[number] || player.boards?.[String(number)];
-      (board?.rows || []).forEach((row, rowIndex) => {
-        row.forEach((value, colIndex) => {
-          if (locallyMarkedNumbers.has(Number(value))) {
-            markedNumbers[number + ":" + rowIndex + ":" + colIndex] = true;
-          }
-        });
-      });
-    });
-
-    const response = await fetch(`${API_URL}/api/play-bingo/claim`, {
+    const response = await fetch(`${API_URL}/api/player/claim-bingo`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "X-Telegram-Init-Data": tg.initData
       },
-      body: JSON.stringify({ markedNumbers })
+      body: JSON.stringify({})
     });
     const result = await response.json();
     if (!response.ok || !result.success) {
@@ -2441,32 +2439,11 @@ async function leaveGameRoom() {
     return;
   }
 
-  if (!tg || !tg.initData) return;
-  try {
-    const response = await fetch(`${API_URL}/api/play-bingo/leave`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Telegram-Init-Data": tg.initData
-      },
-      body: JSON.stringify({})
-    });
-    const result = await response.json();
-    if (!response.ok || !result.success) {
-      throw new Error(result.error || "Unable to leave this match.");
-    }
-    clearInterval(gameRoomPoll);
-    gameRoomPoll = null;
-    confirmedBoardNumber = null;
-    pendingBoardNumber = null;
-    locallyMarkedNumbers = new Set();
-    localMarkMatchId = null;
-    document.getElementById("gameRoom").hidden = true;
-    document.querySelector(".app").classList.remove("game-active");
-    showTab("home");
-  } catch (error) {
-    alert(error.message);
-  }
+  if (gameRoomPoll) clearInterval(gameRoomPoll);
+  gameRoomPoll = null;
+  document.getElementById("gameRoom").hidden = true;
+  document.querySelector(".app").classList.remove("game-active");
+  showTab("brackets");
 }
 
 document.getElementById("refreshBoardSelection")
