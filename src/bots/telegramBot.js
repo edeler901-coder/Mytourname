@@ -6,6 +6,7 @@ const { ENTRY_FEE, PRIZE_SPLIT } = require("../services/tournamentConfig");
 
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const WEBAPP_URL = process.env.WEBAPP_URL;
+const PLAY_BINGO_URL = process.env.PLAY_BINGO_URL;
 const ADMIN_ID = process.env.ADMIN_ID ? String(process.env.ADMIN_ID) : "";
 const SUPPORT_USERNAME = process.env.SUPPORT_USERNAME || "";
 const TELEBIRR_ACCOUNT = process.env.TELEBIRR_ACCOUNT || "";
@@ -34,8 +35,8 @@ function menu() {
     ? { text: "🏆 Play Tournament", web_app: { url: WEBAPP_URL } }
     : { text: "🏆 Play Tournament", callback_data: "m:tournament" };
   const rows = [
-    [tournamentButton, WEBAPP_URL && WEBAPP_URL.startsWith("https://")
-      ? { text: "🎯 Play Bingo", web_app: { url: new URL("play-bingo.html", WEBAPP_URL.endsWith("/") ? WEBAPP_URL : WEBAPP_URL + "/").toString() } }
+    [tournamentButton, PLAY_BINGO_URL && PLAY_BINGO_URL.startsWith("https://")
+      ? { text: "🎯 Play Bingo", web_app: { url: PLAY_BINGO_URL } }
       : { text: "🎯 Play Bingo", callback_data: "m:play_bingo" }],
     [{ text: "💳 Deposit", callback_data: "m:deposit" }, { text: "💸 Withdraw", callback_data: "m:withdraw" }],
     [{ text: "💰 Balance", callback_data: "m:balance" }, { text: "👤 Profile", callback_data: "m:profile" }],
