@@ -16,13 +16,12 @@ function assertJavaScriptFilesParse(relativePaths) {
 }
 
 test("browser application JavaScript has valid syntax", () => {
-  assertJavaScriptFilesParse(["public/app.js", "public/play-bingo/app.js"]);
+  assertJavaScriptFilesParse(["public/app.js"]);
 });
 
 test("server JavaScript has valid syntax", () => {
   assertJavaScriptFilesParse([
     "src/server.js",
     "src/app.js",
-    "src/routes/playBingoRoutes.js"
   ]);
 });

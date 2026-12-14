@@ -193,7 +193,7 @@ if (!TOKEN || !ADMIN_ID) {
 
       if (data === "admin:preview") {
         await bot.answerCallbackQuery(query.id);
-        const previewUrl = "https://mytourname.onrender.com/admin-play-bingo-preview.html";
+        const previewUrl = "https://edel-bingo-web-i27n.onrender.com/admin-play-bingo-preview.html";
         return bot.sendMessage(
           chatId,
           "🎮 PLAY BINGO — DESIGN ONLY\n\nBoard selection and game room layouts copied from Play Bingo. All controls are visual only; no game, wallet, or match actions are connected.",
