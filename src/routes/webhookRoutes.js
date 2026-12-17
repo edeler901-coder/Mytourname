@@ -67,8 +67,13 @@ router.post(["/api/sms/incoming", "/api/sms/incoming/:secret"], async (req, res)
       if (current) return;
       return {
         transactionId: parsed.transactionId,
+        provider: parsed.provider,
         amount: parsed.amount,
         transactionTime,
+        senderName: parsed.senderName || null,
+        senderPhone: parsed.senderPhone || null,
+        receiptPhone: parsed.receiptPhone || null,
+        rawRecordKey: rawRef.key,
         receivedAt: now,
         status: "available"
       };
