@@ -82,9 +82,9 @@ function parsePlayerConfirmationSms(message, expectedProvider) {
   // Player SMS wording varies by sender/app. Verify only the transaction ID,
   // amount and transaction date/time against the independently forwarded SMS.
   const idPatterns = [
-    /(?:txn|transaction)\\s*(?:id|no\\.?|number|reference)\\s*[:#：-]?\\s*([A-Z0-9-]{8,30})/i,
-    /(?:reference|receipt)\\s*(?:id|no\\.?|number)?\\s*[:#：-]?\\s*([A-Z0-9-]{8,30})/i,
-    /(?:ቁጥርዎ|በደረሰኝ\\s*ቁጥር|የግብይት\\s*ቁጥር)\\s*[:：#-]?\\s*([A-Z0-9-]{8,30})/i
+    /(?:txn|transaction)\s*(?:id|no\.?|number|reference)\s*[:#：-]?\s*([A-Z0-9-]{8,30})/i,
+    /(?:reference|receipt)\s*(?:id|no\.?|number)?\s*[:#：-]?\s*([A-Z0-9-]{8,30})/i,
+    /(?:ቁጥርዎ|በደረሰኝ\s*ቁጥር|የግብይት\s*ቁጥር)\s*[:：#-]?\s*([A-Z0-9-]{8,30})/i
   ];
   let transactionId = null;
   for (const pattern of idPatterns) {
@@ -93,7 +93,7 @@ function parsePlayerConfirmationSms(message, expectedProvider) {
   }
   if (!transactionId || transactionId.length < 8 || transactionId.length > 24) return null;
 
-  const amountMatches = [...text.matchAll(/([0-9][0-9,]*(?:\\.[0-9]{1,2})?)\\s*(?:Br\\.?|ETB|Birr|ብር)/gi)];
+  const amountMatches = [...text.matchAll(/([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:Br\.?|ETB|Birr|ብር)/gi)];
   if (!amountMatches.length) return null;
   const amounts = [...new Set(amountMatches.map(match => Number(match[1].replace(/,/g, ""))))];
   if (amounts.length !== 1) return null;
@@ -101,8 +101,8 @@ function parsePlayerConfirmationSms(message, expectedProvider) {
   if (!Number.isFinite(amount) || amount <= 0 || amount > 1000000) return null;
 
   const datePatterns = [
-    /(\\d{1,2})[\\/.-](\\d{1,2})[\\/.-](\\d{2,4})[\\s,،T]+(?:at\\s*)?(\\d{1,2}):(\\d{2})(?::(\\d{2}))?/i,
-    /(\\d{4})[\\/.-](\\d{1,2})[\\/.-](\\d{1,2})[\\s,،T]+(?:at\\s*)?(\\d{1,2}):(\\d{2})(?::(\\d{2}))?/i
+    /(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})[\s,،T]+(?:at\s*)?(\d{1,2}):(\d{2})(?::(\d{2}))?/i,
+    /(\d{4})[\/.-](\d{1,2})[\/.-](\d{1,2})[\s,،T]+(?:at\s*)?(\d{1,2}):(\d{2})(?::(\d{2}))?/i
   ];
   let transactionTime = null;
   for (let i = 0; i < datePatterns.length; i++) {
