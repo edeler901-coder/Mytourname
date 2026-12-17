@@ -79,9 +79,9 @@ function parsePlayerConfirmationSms(message, expectedProvider) {
   if (!text || text.length > 5000 || expectedProvider !== "CBE Birr") return null;
 
   // CBE Birr sender-side confirmation pasted by the player (Amharic format).
-  const amountMatch = text.match(/([0-9][0-9,]*(?:\\.[0-9]{1,2})?)\\s*Br\\.\\s*ለ/);
-  const dateMatch = text.match(/በቀን\\s*(\\d{1,2})[\\/.-](\\d{1,2})[\\/.-](\\d{2,4})\\s+(\\d{1,2}):(\\d{2})(?::(\\d{2}))?/);
-  const idMatch = text.match(/በደረሰኝ\\s*ቁጥር\\s*([A-Z0-9]{8,24})/i);
+  const amountMatch = text.match(/([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*Br\.\s*ለ/);
+  const dateMatch = text.match(/በቀን\s*(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+  const idMatch = text.match(/በደረሰኝ\s*ቁጥር\s*([A-Z0-9]{8,24})/i);
   if (!amountMatch || !dateMatch || !idMatch) return null;
 
   const amount = Number(amountMatch[1].replace(/,/g, ""));
