@@ -3,6 +3,7 @@ const crypto = require("crypto");
 const path = require("path");
 const { db } = require("../config/firebase");
 const { ENTRY_FEE, PRIZE_SPLIT } = require("../services/tournamentConfig");
+const { parseIncomingPaymentSms } = require("../services/depositSmsParser");
 
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const WEBAPP_URL = process.env.WEBAPP_URL;
@@ -708,22 +709,24 @@ bot.on("message", async msg => {
       if (value.length < 12 || value.length > 5000) {
         return bot.sendMessage(msg.chat.id, "Please paste the complete payment confirmation SMS, exactly as you received it.");
       }
-      const candidates = [...new Set(
-        [...value.matchAll(/\b[A-Z0-9]{8,24}\b/gi)]
-          .map(match => match[0].toUpperCase())
-          .filter(token => (/[A-Z]/.test(token) && /\d/.test(token)) || /^\d{10,24}$/.test(token))
-      )].reverse();
-      if (!candidates.length) {
-        return bot.sendMessage(msg.chat.id, "I could not find a transaction reference in that message. Please paste the complete payment SMS again.");
+      const pastedPayment = parseIncomingPaymentSms(value, s.provider);
+      if (!pastedPayment) {
+        return bot.sendMessage(msg.chat.id, "❌ This does not look like a valid incoming " + s.provider + " payment SMS. Please paste the complete confirmation SMS for the provider you selected.");
       }
-      let transactionId = null;
-      let payment = null;
-      for (const candidate of candidates) {
-        const found = (await db.ref("incomingPaymentSms/" + candidate).once("value")).val();
-        if (found) { transactionId = candidate; payment = found; break; }
-      }
+      const transactionId = pastedPayment.transactionId;
+      let payment = (await db.ref("incomingPaymentSms/" + transactionId).once("value")).val();
       if (!payment) {
         return bot.sendMessage(msg.chat.id, "❌ We could not match this SMS with a payment notification received by our system. Please make sure the payment SMS was forwarded to us, then paste the complete SMS again.");
+      }
+      const sameText = (a, b) => String(a || "").trim().replace(/\s+/g, " ").toLowerCase() === String(b || "").trim().replace(/\s+/g, " ").toLowerCase();
+      const timeDifference = Math.abs(Number(payment.transactionTime || 0) - Number(pastedPayment.transactionTime || 0));
+      if (payment.provider !== pastedPayment.provider ||
+          Number(payment.amount) !== Number(pastedPayment.amount) ||
+          timeDifference > 1000 ||
+          !sameText(payment.senderName, pastedPayment.senderName) ||
+          !sameText(payment.senderPhone, pastedPayment.senderPhone) ||
+          !sameText(payment.receiptPhone, pastedPayment.receiptPhone)) {
+        return bot.sendMessage(msg.chat.id, "❌ The SMS details do not match the independently received payment notification. Please paste the original complete SMS.");
       }
       if (payment.status === "credited") {
         await sessionRef(id).remove();
@@ -732,14 +735,16 @@ bot.on("message", async msg => {
           : "❌ This transaction has already been used.", back());
       }
       const paymentTime = Number(payment.transactionTime || payment.receivedAt || 0);
-      if (Number(payment.amount) !== Number(s.amount) || !payment.receivedAt ||
+      if (payment.provider !== s.provider || Number(payment.amount) !== Number(s.amount) || !payment.receivedAt ||
           Date.now() - paymentTime > 72 * 60 * 60 * 1000 ||
           paymentTime > Date.now() + 5 * 60 * 1000) {
         return bot.sendMessage(msg.chat.id, "❌ The SMS does not match your deposit amount, or the payment is outside the 72-hour verification period. Check the amount and paste the correct complete SMS.");
       }
       const paymentRef = db.ref("incomingPaymentSms/" + transactionId);
       const claim = await paymentRef.transaction(current => {
-        if (!current || Number(current.amount) !== Number(s.amount)) return;
+        if (!current || current.provider !== s.provider ||
+            Number(current.amount) !== Number(s.amount) ||
+            Number(current.transactionTime || 0) !== Number(pastedPayment.transactionTime || 0)) return;
         const time = Number(current.transactionTime || current.receivedAt || 0);
         if (!current.receivedAt || Date.now() - time > 72 * 60 * 60 * 1000 || time > Date.now() + 5 * 60 * 1000) return;
         if (current.status === "available") {
