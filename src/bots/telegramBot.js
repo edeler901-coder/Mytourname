@@ -718,14 +718,8 @@ bot.on("message", async msg => {
       if (!payment) {
         return bot.sendMessage(msg.chat.id, "❌ We could not match this SMS with a payment notification received by our system. Please make sure the payment SMS was forwarded to us, then paste the complete SMS again.");
       }
-      const sameText = (a, b) => String(a || "").trim().replace(/\s+/g, " ").toLowerCase() === String(b || "").trim().replace(/\s+/g, " ").toLowerCase();
-      const timeDifference = Math.abs(Number(payment.transactionTime || 0) - Number(pastedPayment.transactionTime || 0));
-      if (payment.provider !== pastedPayment.provider ||
-          Number(payment.amount) !== Number(pastedPayment.amount) ||
-          timeDifference > 1000 ||
-          !sameText(payment.senderName, pastedPayment.senderName) ||
-          !sameText(payment.senderPhone, pastedPayment.senderPhone) ||
-          !sameText(payment.receiptPhone, pastedPayment.receiptPhone)) {
+      if (Number(payment.amount) !== Number(pastedPayment.amount) ||
+          Number(payment.transactionTime || 0) !== Number(pastedPayment.transactionTime || 0)) {
         return bot.sendMessage(msg.chat.id, "❌ The SMS details do not match the independently received payment notification. Please paste the original complete SMS.");
       }
       if (payment.status === "credited") {
