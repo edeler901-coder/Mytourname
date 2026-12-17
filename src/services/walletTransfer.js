@@ -79,18 +79,26 @@ async function moveFundsAtomically(db, transfer) {
     }
     sender.transactions = sender.transactions || {};
     const sent = sender.transactions[transferId];
+    if (sent && !matchesTransaction(sent, "transfer_sent", amount, recipientId)) {
+      reason = "sender_transaction_conflict";
+      return;
+    }
+    if (sent && sent.status === "refunded") {
+      reason = "already_refunded";
+      return;
+    }
     const recipient = players[recipientId];
     if (!recipient || typeof recipient !== "object") {
       // Legacy sequential transfers may already have debited Main. Refund
       // only a matching pending debit, atomically, when its recipient is gone.
-      if (sent && matchesTransaction(sent, "transfer_sent", amount, recipientId) && sent.status === "pending") {
+      if (sent && sent.status === "pending") {
         sender.balance = Number(sender.balance || 0) + amount;
         sent.status = "refunded";
         sent.refundedAt = Date.now();
         reason = "refunded_recipient_missing";
         return players;
       }
-      reason = "recipient_missing";
+      reason = sent && sent.status === "completed" ? "completed_sender_missing_recipient" : "recipient_missing";
       return;
     }
     recipient.transactions = recipient.transactions || {};
@@ -154,6 +162,13 @@ async function moveFundsAtomically(db, transfer) {
       }
       const bonusBalance = Number(recipient.bonusBalance || 0);
       if (!Number.isFinite(bonusBalance)) {
+        if (sent.status === "pending") {
+          sender.balance = Number(sender.balance || 0) + amount;
+          sent.status = "refunded";
+          sent.refundedAt = now;
+          reason = "refunded_invalid_recipient_bonus_balance";
+          return players;
+        }
         reason = "invalid_recipient_bonus_balance";
         return;
       }
@@ -197,6 +212,9 @@ async function processPendingTransfer(db, transferId) {
 
   if (result.committed && reason === "refunded_recipient_missing") {
     return writeFinalState(db, transfer, "refunded", { reason: "recipient_missing" });
+  }
+  if (result.committed && reason === "refunded_invalid_recipient_bonus_balance") {
+    return writeFinalState(db, transfer, "refunded", { reason: "invalid_recipient_bonus_balance" });
   }
 
   if (!result.committed) {
