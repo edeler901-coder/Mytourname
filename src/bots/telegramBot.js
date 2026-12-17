@@ -700,28 +700,44 @@ bot.on("message", async msg => {
         "1. ከላይ ባለው አካውንት " + amount.toFixed(2) + " ብር ያስገቡ።\n\n" +
         "2. የሚልኩት የገንዘብ መጠን እና እዚህ ያስገቡት የብር መጠን ተመሳሳይ መሆኑን ያረጋግጡ።\n\n" +
         "3. ክፍያውን ከፈጸሙ በኋላ የከፈሉበትን መረጃ የያዘ የማረጋገጫ SMS ይደርስዎታል።\n\n" +
-        "4. የደረሰዎትን SMS ሙሉውን ኮፒ በማድረግ ከታች ባለው የቴሌግራም የጽሑፍ ማስገቢያ ላይ paste በማድረግ ይላኩ።\n\n" +
+        "4. የግብይት መለያ ቁጥሩን (Transaction ID) ብቻ ወይም ሙሉውን የክፍያ SMS ኮፒ በማድረግ እዚህ paste ያድርጉ።\n\n" +
         "ማሳሰቢያ፦ ከላይ ወደተሰጠው አካውንት ብቻ ገንዘብ መላክዎን ያረጋግጡ።\n\n" +
-        "👇 የከፈሉበትን ሙሉ SMS እዚህ ይላኩ።";
+        "👇 Transaction ID ወይም ሙሉውን የክፍያ SMS እዚህ ይላኩ።";
       return bot.sendMessage(msg.chat.id, instructions + "\n\nSend /cancel to stop.");
     }
     if (s.type === "deposit" && s.step === "confirmationSms") {
-      if (value.length < 12 || value.length > 5000) {
-        return bot.sendMessage(msg.chat.id, "Please paste the complete payment confirmation SMS, exactly as you received it.");
+      if (value.length < 8 || value.length > 5000) {
+        return bot.sendMessage(msg.chat.id, "Please send the transaction ID or paste the complete payment confirmation SMS.");
       }
-      const pastedPayment = parsePlayerConfirmationSms(value, s.provider);
-      if (!pastedPayment) {
-        return bot.sendMessage(msg.chat.id, "❌ This does not look like a valid incoming " + s.provider + " payment SMS. Please paste the complete confirmation SMS for the provider you selected.");
+      const playerInput = parsePlayerConfirmationSms(value, s.provider);
+      if (!playerInput || !playerInput.transactionIds.length) {
+        return bot.sendMessage(msg.chat.id, "❌ We could not identify a transaction ID. Please send the transaction ID or paste the complete payment SMS.");
       }
-      const transactionId = pastedPayment.transactionId;
-      let payment = (await db.ref("incomingPaymentSms/" + transactionId).once("value")).val();
-      if (!payment) {
-        return bot.sendMessage(msg.chat.id, "❌ We could not match this SMS with a payment notification received by our system. Please make sure the payment SMS was forwarded to us, then paste the complete SMS again.");
+
+      // Resolve player-provided ID candidates against Firebase. The forwarded
+      // incoming-payment record is the only source of amount and payment time.
+      const matches = [];
+      let otherProviderMatch = false;
+      for (const candidateId of playerInput.transactionIds) {
+        const candidatePayment = (await db.ref("incomingPaymentSms/" + candidateId).once("value")).val();
+        if (!candidatePayment) continue;
+        if (candidatePayment.provider !== s.provider) {
+          otherProviderMatch = true;
+          continue;
+        }
+        matches.push({ transactionId: candidateId, payment: candidatePayment });
       }
-      if (Number(payment.amount) !== Number(pastedPayment.amount) ||
-          Number(payment.transactionTime || 0) !== Number(pastedPayment.transactionTime || 0)) {
-        return bot.sendMessage(msg.chat.id, "❌ The SMS details do not match the independently received payment notification. Please paste the original complete SMS.");
+      if (matches.length > 1) {
+        return bot.sendMessage(msg.chat.id, "❌ More than one payment reference was found in that text. Please send only the transaction ID.");
       }
+      if (!matches.length) {
+        return bot.sendMessage(msg.chat.id, otherProviderMatch
+          ? "❌ This transaction belongs to a different payment provider. Please check your selected provider."
+          : "❌ We could not find this transaction ID in the payment notifications received by our system. Please check the ID and make sure the payment SMS was forwarded to us.");
+      }
+
+      const { transactionId } = matches[0];
+      let payment = matches[0].payment;
       if (payment.status === "credited") {
         await sessionRef(id).remove();
         return bot.sendMessage(msg.chat.id, payment.creditedTo === id
@@ -730,9 +746,9 @@ bot.on("message", async msg => {
       }
       const paymentTime = Number(payment.transactionTime || payment.receivedAt || 0);
       if (payment.provider !== s.provider || Number(payment.amount) !== Number(s.amount) || !payment.receivedAt ||
-          Date.now() - paymentTime > 72 * 60 * 60 * 1000 ||
+          !paymentTime || Date.now() - paymentTime > 72 * 60 * 60 * 1000 ||
           paymentTime > Date.now() + 5 * 60 * 1000) {
-        return bot.sendMessage(msg.chat.id, "❌ The SMS does not match your deposit amount, or the payment is outside the 72-hour verification period. Check the amount and paste the correct complete SMS.");
+        return bot.sendMessage(msg.chat.id, "❌ The payment record does not match your requested deposit amount, or it is outside the 72-hour verification period. Please check the transaction ID and deposit amount.");
       }
       const paymentRef = db.ref("incomingPaymentSms/" + transactionId);
       let claimRejectReason = null;
@@ -748,7 +764,6 @@ bot.on("message", async msg => {
       }
           if (current.provider !== s.provider) { claimRejectReason = "provider_mismatch"; return; }
           if (Number(current.amount) !== Number(s.amount)) { claimRejectReason = "requested_amount_mismatch"; return; }
-          if (Number(current.transactionTime || 0) !== Number(pastedPayment.transactionTime || 0)) { claimRejectReason = "transaction_time_mismatch"; return; }
           const time = Number(current.transactionTime || current.receivedAt || 0);
           if (!current.receivedAt) { claimRejectReason = "receivedAt_missing"; return; }
           if (Date.now() - time > 72 * 60 * 60 * 1000) { claimRejectReason = "older_than_72_hours"; return; }
@@ -775,7 +790,6 @@ bot.on("message", async msg => {
           hasReceivedAt: !!(payment && payment.receivedAt),
           hasClaimedBy: !!(payment && payment.claimedBy),
           amountMatches: !!(payment && Number(payment.amount) === Number(s.amount)),
-          timeMatches: !!(payment && Number(payment.transactionTime || 0) === Number(pastedPayment.transactionTime || 0))
         });
         return bot.sendMessage(msg.chat.id, "❌ This payment SMS has already been used or could not be verified. Please contact support if you believe this is an error.", back());
       }
@@ -802,7 +816,7 @@ bot.on("message", async msg => {
         timeZone: "Africa/Addis_Ababa",
         day: "2-digit", month: "2-digit", year: "2-digit",
         hour: "2-digit", minute: "2-digit", hourCycle: "h23"
-      }).format(new Date(pastedPayment.transactionTime));
+      }).format(new Date(Number(payment.transactionTime || payment.receivedAt)));
       const depositReceipt =
         "Deposit successful!\\n" +
         "Provider:          " + pastedPayment.provider + "\\n" +
