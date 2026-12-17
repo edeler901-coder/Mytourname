@@ -781,7 +781,9 @@ bot.on("message", async msg => {
       }
       const creditedBefore = (await playerRef(id).child("depositCredits/" + transactionId).once("value")).exists();
       const credit = await playerRef(id).transaction(player => {
-        if (!player) return;
+        // RTDB may first invoke this callback with a local null; return null
+        // so the SDK can retry against the server value before aborting.
+        if (!player) return null;
         player.depositCredits = player.depositCredits || {};
         if (player.depositCredits[transactionId]) return player;
         player.balance = Number(player.balance || 0) + Number(s.amount);
