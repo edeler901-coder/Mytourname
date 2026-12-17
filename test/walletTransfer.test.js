@@ -74,7 +74,7 @@ test("successful transfer debits sender and credits recipient exactly once", asy
   assert.equal(first.players.sender.transactions.tx1.status, "completed");
   assert.equal(first.players.recipient.transactions.tx1.status, "completed");
   assert.equal(first.transferReferences.tx1.status, "completed");
-  assert.equal(first.pendingWalletTransfers, undefined);
+  assert.deepEqual(first.pendingWalletTransfers, {});
 
   const repeated = await processPendingTransfer(db, "tx1");
   const second = db.dump();
