@@ -793,9 +793,9 @@ bot.on("message", async msg => {
         player.depositCredits = player.depositCredits || {};
         if (player.depositCredits[transactionId]) return player;
         player.balance = Number(player.balance || 0) + Number(s.amount);
-        player.depositCredits[transactionId] = { amount: Number(s.amount), provider: payment.provider, creditedAt: Date.now() };
+        player.depositCredits[transactionId] = { amount: Number(s.amount), ...(payment.provider ? { provider: payment.provider } : {}), creditedAt: Date.now() };
         player.transactions = player.transactions || {};
-        player.transactions[transactionId] = { type: "deposit", amount: Number(s.amount), provider: payment.provider, status: "completed", createdAt: Date.now() };
+        player.transactions[transactionId] = { type: "deposit", amount: Number(s.amount), ...(payment.provider ? { provider: payment.provider } : {}), status: "completed", createdAt: Date.now() };
         return player;
       });
       if (!credit.committed || !credit.snapshot.child("depositCredits/" + transactionId).exists()) {
@@ -811,7 +811,7 @@ bot.on("message", async msg => {
       }).format(new Date(Number(payment.transactionTime || payment.receivedAt)));
       const depositReceipt =
         "Deposit successful!\\n" +
-        "Provider:          " + payment.provider + "\\n" +
+        "Provider:          " + (payment.provider || "Not recorded") + "\\n" +
         "Amount:            " + Number(s.amount).toFixed(2) + " Br\\n" +
         "Transaction ID:    " + transactionId + "\\n" +
         "Date:              " + depositDate + "\\n" +
