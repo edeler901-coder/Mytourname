@@ -186,7 +186,7 @@ async function processPendingTransfer(db, transferId) {
 }
 
 async function createAndProcessTransfer(db, { senderId, recipientId, amount }) {
-  const transferId = crypto.randomBytes(6).toString("base64url");
+  const transferId = crypto.randomBytes(12).toString("base64url");
   const transfer = {
     senderId: String(senderId),
     recipientId: String(recipientId),
