@@ -50,7 +50,18 @@ async function moveFundsAtomically(db, transfer) {
   const { senderId, recipientId, transferId } = transfer;
   const amount = Number(transfer.amount);
 
-  const result = await db.ref("players").transaction(players => {
+  const playersRef = db.ref("players");
+
+  // Prime the RTDB client cache before starting the transaction. Firebase may
+  // first invoke a transaction updater with null when this path is not cached;
+  // returning undefined at that point aborts before the server value is fetched.
+  const playersSnapshot = await playersRef.once("value");
+  const initialPlayers = playersSnapshot.val();
+  if (!initialPlayers || typeof initialPlayers !== "object") {
+    return { result: { committed: false }, reason: "players_unavailable" };
+  }
+
+  const result = await playersRef.transaction(players => {
     reason = null;
     if (!players || typeof players !== "object") {
       reason = "players_unavailable";

@@ -12,6 +12,7 @@ function clone(value) {
 function makeDb(seed = {}, hooks = {}) {
   let data = clone(seed);
   const counts = new Map();
+  const readPaths = new Set();
 
   function get(path) {
     return path.split("/").filter(Boolean).reduce((value, key) => value == null ? undefined : value[key], data);
@@ -35,7 +36,10 @@ function makeDb(seed = {}, hooks = {}) {
   function ref(path = "") {
     return {
       child(childPath) { return ref([path, childPath].filter(Boolean).join("/")); },
-      async once() { return { val: () => clone(get(path)) }; },
+      async once() {
+        readPaths.add(path);
+        return { val: () => clone(get(path)) };
+      },
       async set(value) { set(path, value); },
       async update(values) {
         for (const [key, value] of Object.entries(values)) set(key, value);
@@ -44,7 +48,8 @@ function makeDb(seed = {}, hooks = {}) {
         const count = (counts.get(path) || 0) + 1;
         counts.set(path, count);
         if (hooks.beforeTransaction) hooks.beforeTransaction(path, count, data);
-        const current = clone(get(path));
+        const needsInitialRead = (hooks.initialNullTransactionPaths || []).includes(path) && !readPaths.has(path);
+        const current = needsInitialRead ? null : clone(get(path));
         const next = updater(current);
         if (next === undefined) return { committed: false, snapshot: { val: () => clone(get(path)) } };
         set(path, next);
@@ -55,6 +60,24 @@ function makeDb(seed = {}, hooks = {}) {
 
   return { ref, dump: () => clone(data) };
 }
+
+test("preloads players before transaction when RTDB cache is initially empty", async () => {
+  const db = makeDb({
+    players: {
+      sender: { balance: 100, bonusBalance: 0, transactions: {} },
+      recipient: { balance: 0, bonusBalance: 0, transactions: {} }
+    }
+  }, { initialNullTransactionPaths: ["players"] });
+
+  const result = await createAndProcessTransfer(db, {
+    senderId: "sender", recipientId: "recipient", amount: 10, requestId: "telegram:cache-prime"
+  });
+
+  const state = db.dump();
+  assert.equal(result.status, "completed");
+  assert.equal(state.players.sender.balance, 90);
+  assert.equal(state.players.recipient.bonusBalance, 10);
+});
 
 test("successful transfer atomically debits main and credits bonus exactly once", async () => {
   const db = makeDb({
