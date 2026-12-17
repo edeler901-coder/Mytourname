@@ -916,7 +916,8 @@ bot.on("message", async msg => {
       const transfer = await createAndProcessTransfer(db, {
         senderId: id,
         recipientId: s.recipientId,
-        amount
+        amount,
+        requestId: "telegram:" + msg.chat.id + ":" + msg.message_id
       });
       await sessionRef(id).remove();
 
