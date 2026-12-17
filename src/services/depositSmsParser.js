@@ -73,4 +73,30 @@ function parseIncomingPaymentSms(message, expectedProvider) {
   return parsed;
 }
 
-module.exports = { parseIncomingPaymentSms };
+
+function parsePlayerConfirmationSms(message, expectedProvider) {
+  const text = String(message || "").trim();
+  if (!text || text.length > 5000 || expectedProvider !== "CBE Birr") return null;
+
+  // CBE Birr sender-side confirmation pasted by the player (Amharic format).
+  const amountMatch = text.match(/([0-9][0-9,]*(?:\\.[0-9]{1,2})?)\\s*Br\\.\\s*ለ/);
+  const dateMatch = text.match(/በቀን\\s*(\\d{1,2})[\\/.-](\\d{1,2})[\\/.-](\\d{2,4})\\s+(\\d{1,2}):(\\d{2})(?::(\\d{2}))?/);
+  const idMatch = text.match(/በደረሰኝ\\s*ቁጥር\\s*([A-Z0-9]{8,24})/i);
+  if (!amountMatch || !dateMatch || !idMatch) return null;
+
+  const amount = Number(amountMatch[1].replace(/,/g, ""));
+  const transactionTime = parseDate(
+    dateMatch[1], dateMatch[2], dateMatch[3],
+    dateMatch[4], dateMatch[5], dateMatch[6] || 0
+  );
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 1000000 || !transactionTime) return null;
+
+  return {
+    provider: "CBE Birr",
+    transactionId: idMatch[1].toUpperCase(),
+    amount,
+    transactionTime
+  };
+}
+
+module.exports = { parseIncomingPaymentSms, parsePlayerConfirmationSms };
