@@ -58,13 +58,13 @@ async function moveFundsAtomically(db, transfer) {
   const playersSnapshot = await playersRef.once("value");
   const initialPlayers = playersSnapshot.val();
   if (!initialPlayers || typeof initialPlayers !== "object") {
-    return { result: { committed: false }, reason: "players_unavailable" };
+    return { result: { committed: false }, reason: "players_snapshot_empty" };
   }
 
   const result = await playersRef.transaction(players => {
     reason = null;
     if (!players || typeof players !== "object") {
-      reason = "players_unavailable";
+      reason = "players_transaction_snapshot_empty";
       return;
     }
 
