@@ -76,27 +76,45 @@ function parseIncomingPaymentSms(message, expectedProvider) {
 
 function parsePlayerConfirmationSms(message, expectedProvider) {
   const text = String(message || "").trim();
-  if (!text || text.length > 5000 || expectedProvider !== "CBE Birr") return null;
+  if (!text || text.length > 5000 ||
+      (expectedProvider !== "CBE Birr" && expectedProvider !== "Telebirr")) return null;
 
-  // CBE Birr sender-side confirmation pasted by the player (Amharic format).
-  const amountMatch = text.match(/([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*Br\.\s*ለ/);
-  const dateMatch = text.match(/በቀን\s*(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?/);
-  const idMatch = text.match(/በደረሰኝ\s*ቁጥር\s*([A-Z0-9]{8,24})/i);
-  if (!amountMatch || !dateMatch || !idMatch) return null;
+  // Player SMS wording varies by sender/app. Verify only the transaction ID,
+  // amount and transaction date/time against the independently forwarded SMS.
+  const idPatterns = [
+    /(?:txn|transaction)\\s*(?:id|no\\.?|number|reference)\\s*[:#：-]?\\s*([A-Z0-9-]{8,30})/i,
+    /(?:reference|receipt)\\s*(?:id|no\\.?|number)?\\s*[:#：-]?\\s*([A-Z0-9-]{8,30})/i,
+    /(?:ቁጥርዎ|በደረሰኝ\\s*ቁጥር|የግብይት\\s*ቁጥር)\\s*[:：#-]?\\s*([A-Z0-9-]{8,30})/i
+  ];
+  let transactionId = null;
+  for (const pattern of idPatterns) {
+    const match = text.match(pattern);
+    if (match) { transactionId = match[1].replace(/-/g, "").toUpperCase(); break; }
+  }
+  if (!transactionId || transactionId.length < 8 || transactionId.length > 24) return null;
 
-  const amount = Number(amountMatch[1].replace(/,/g, ""));
-  const transactionTime = parseDate(
-    dateMatch[1], dateMatch[2], dateMatch[3],
-    dateMatch[4], dateMatch[5], dateMatch[6] || 0
-  );
-  if (!Number.isFinite(amount) || amount <= 0 || amount > 1000000 || !transactionTime) return null;
+  const amountMatches = [...text.matchAll(/([0-9][0-9,]*(?:\\.[0-9]{1,2})?)\\s*(?:Br\\.?|ETB|Birr|ብር)/gi)];
+  if (!amountMatches.length) return null;
+  const amounts = [...new Set(amountMatches.map(match => Number(match[1].replace(/,/g, ""))))];
+  if (amounts.length !== 1) return null;
+  const amount = amounts[0];
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 1000000) return null;
 
-  return {
-    provider: "CBE Birr",
-    transactionId: idMatch[1].toUpperCase(),
-    amount,
-    transactionTime
-  };
+  const datePatterns = [
+    /(\\d{1,2})[\\/.-](\\d{1,2})[\\/.-](\\d{2,4})[\\s,،T]+(?:at\\s*)?(\\d{1,2}):(\\d{2})(?::(\\d{2}))?/i,
+    /(\\d{4})[\\/.-](\\d{1,2})[\\/.-](\\d{1,2})[\\s,،T]+(?:at\\s*)?(\\d{1,2}):(\\d{2})(?::(\\d{2}))?/i
+  ];
+  let transactionTime = null;
+  for (let i = 0; i < datePatterns.length; i++) {
+    const match = text.match(datePatterns[i]);
+    if (!match) continue;
+    transactionTime = i === 0
+      ? parseDate(match[1], match[2], match[3], match[4], match[5], match[6] || 0)
+      : parseDate(match[3], match[2], match[1], match[4], match[5], match[6] || 0);
+    if (transactionTime) break;
+  }
+  if (!transactionTime) return null;
+
+  return { provider: expectedProvider, transactionId, amount, transactionTime };
 }
-
 module.exports = { parseIncomingPaymentSms, parsePlayerConfirmationSms };
