@@ -3,7 +3,7 @@ const crypto = require("crypto");
 const path = require("path");
 const { db } = require("../config/firebase");
 const { ENTRY_FEE, PRIZE_SPLIT } = require("../services/tournamentConfig");
-const { parseIncomingPaymentSms } = require("../services/depositSmsParser");
+const { parseIncomingPaymentSms, parsePlayerConfirmationSms } = require("../services/depositSmsParser");
 
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const WEBAPP_URL = process.env.WEBAPP_URL;
@@ -709,7 +709,7 @@ bot.on("message", async msg => {
       if (value.length < 12 || value.length > 5000) {
         return bot.sendMessage(msg.chat.id, "Please paste the complete payment confirmation SMS, exactly as you received it.");
       }
-      const pastedPayment = parseIncomingPaymentSms(value, s.provider);
+      const pastedPayment = parsePlayerConfirmationSms(value, s.provider);
       if (!pastedPayment) {
         return bot.sendMessage(msg.chat.id, "❌ This does not look like a valid incoming " + s.provider + " payment SMS. Please paste the complete confirmation SMS for the provider you selected.");
       }
