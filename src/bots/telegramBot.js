@@ -740,7 +740,12 @@ bot.on("message", async msg => {
       try {
         claim = await paymentRef.transaction(current => {
           claimRejectReason = null;
-          if (!current) { claimRejectReason = "record_missing"; return; }
+          if (!current) {
+        // RTDB can invoke a transaction callback with an initial local null.
+        // Return null (not undefined) so the SDK retries with the server value.
+        claimRejectReason = "record_missing";
+        return null;
+      }
           if (current.provider !== s.provider) { claimRejectReason = "provider_mismatch"; return; }
           if (Number(current.amount) !== Number(s.amount)) { claimRejectReason = "requested_amount_mismatch"; return; }
           if (Number(current.transactionTime || 0) !== Number(pastedPayment.transactionTime || 0)) { claimRejectReason = "transaction_time_mismatch"; return; }
