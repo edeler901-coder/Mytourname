@@ -347,8 +347,7 @@ async function runPlayerMenuCommand(msg, action) {
       });
     }
     if (action === "support") {
-      const contact = SUPPORT_USERNAME ? "\n\nSupport: @" + SUPPORT_USERNAME.replace(/^@/, "") : "\n\nPlease use the official support channel.";
-      return bot.sendMessage(chatId, "🆘 SUPPORT\n\nFor account, payment, or tournament help." + contact, back());
+      const contact = SUPPORT_USERNAME ? "\n\nSupport: @" + SUPPORT_USERNAME.replace(/^@/, "") : "\n\nPlease use the official support channel.";      return bot.sendMessage(chatId, "🆘 SUPPORT\n\nFor account, payment, or tournament help." + contact, back());
     }
   } catch (error) {
     console.error("Player menu command failed:", action, error);
@@ -697,8 +696,7 @@ bot.on("message", async msg => {
       const instructions =
         "💳 " + s.provider.toUpperCase() + " DEPOSIT\n\n" +
         providerLabel + " አካውንት: " + account + "\n\n" +
-        "1. ከላይ ባለው አካውንት " + amount.toFixed(2) + " ብር ያስገቡ።\n\n" +
-        "2. የሚልኩት የገንዘብ መጠን እና እዚህ ያስገቡት የብር መጠን ተመሳሳይ መሆኑን ያረጋግጡ።\n\n" +
+        "1. ከላይ ባለው አካውንት " + amount.toFixed(2) + " ብር ያስገቡ።\n\n" +        "2. የሚልኩት የገንዘብ መጠን እና እዚህ ያስገቡት የብር መጠን ተመሳሳይ መሆኑን ያረጋግጡ።\n\n" +
         "3. ክፍያውን ከፈጸሙ በኋላ የከፈሉበትን መረጃ የያዘ የማረጋገጫ SMS ይደርስዎታል።\n\n" +
         "4. የግብይት መለያ ቁጥሩን (Transaction ID) ብቻ ወይም ሙሉውን የክፍያ SMS ኮፒ በማድረግ እዚህ paste ያድርጉ።\n\n" +
         "ማሳሰቢያ፦ ከላይ ወደተሰጠው አካውንት ብቻ ገንዘብ መላክዎን ያረጋግጡ።\n\n" +
@@ -717,23 +715,16 @@ bot.on("message", async msg => {
       // Resolve player-provided ID candidates against Firebase. The forwarded
       // incoming-payment record is the only source of amount and payment time.
       const matches = [];
-      let otherProviderMatch = false;
       for (const candidateId of playerInput.transactionIds) {
         const candidatePayment = (await db.ref("incomingPaymentSms/" + candidateId).once("value")).val();
         if (!candidatePayment) continue;
-        if (candidatePayment.provider !== s.provider) {
-          otherProviderMatch = true;
-          continue;
-        }
         matches.push({ transactionId: candidateId, payment: candidatePayment });
       }
       if (matches.length > 1) {
         return bot.sendMessage(msg.chat.id, "❌ More than one payment reference was found in that text. Please send only the transaction ID.");
       }
       if (!matches.length) {
-        return bot.sendMessage(msg.chat.id, otherProviderMatch
-          ? "❌ This transaction belongs to a different payment provider. Please check your selected provider."
-          : "❌ We could not find this transaction ID in the payment notifications received by our system. Please check the ID and make sure the payment SMS was forwarded to us.");
+        return bot.sendMessage(msg.chat.id, "❌ We could not find this transaction ID in the payment notifications received by our system. Please check the ID and make sure the payment SMS was forwarded to us.");
       }
 
       const { transactionId } = matches[0];
@@ -745,7 +736,7 @@ bot.on("message", async msg => {
           : "❌ This transaction has already been used.", back());
       }
       const paymentTime = Number(payment.transactionTime || payment.receivedAt || 0);
-      if (payment.provider !== s.provider || Number(payment.amount) !== Number(s.amount) || !payment.receivedAt ||
+      if (Number(payment.amount) !== Number(s.amount) || !payment.receivedAt ||
           !paymentTime || Date.now() - paymentTime > 72 * 60 * 60 * 1000 ||
           paymentTime > Date.now() + 5 * 60 * 1000) {
         return bot.sendMessage(msg.chat.id, "❌ The payment record does not match your requested deposit amount, or it is outside the 72-hour verification period. Please check the transaction ID and deposit amount.");
@@ -762,7 +753,6 @@ bot.on("message", async msg => {
         claimRejectReason = "record_missing";
         return null;
       }
-          if (current.provider !== s.provider) { claimRejectReason = "provider_mismatch"; return; }
           if (Number(current.amount) !== Number(s.amount)) { claimRejectReason = "requested_amount_mismatch"; return; }
           const time = Number(current.transactionTime || current.receivedAt || 0);
           if (!current.receivedAt) { claimRejectReason = "receivedAt_missing"; return; }
@@ -801,9 +791,9 @@ bot.on("message", async msg => {
         player.depositCredits = player.depositCredits || {};
         if (player.depositCredits[transactionId]) return player;
         player.balance = Number(player.balance || 0) + Number(s.amount);
-        player.depositCredits[transactionId] = { amount: Number(s.amount), provider: s.provider, creditedAt: Date.now() };
+        player.depositCredits[transactionId] = { amount: Number(s.amount), provider: payment.provider, creditedAt: Date.now() };
         player.transactions = player.transactions || {};
-        player.transactions[transactionId] = { type: "deposit", amount: Number(s.amount), provider: s.provider, status: "completed", createdAt: Date.now() };
+        player.transactions[transactionId] = { type: "deposit", amount: Number(s.amount), provider: payment.provider, status: "completed", createdAt: Date.now() };
         return player;
       });
       if (!credit.committed || !credit.snapshot.child("depositCredits/" + transactionId).exists()) {
