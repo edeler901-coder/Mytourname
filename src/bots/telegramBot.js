@@ -735,21 +735,43 @@ bot.on("message", async msg => {
         return bot.sendMessage(msg.chat.id, "❌ The SMS does not match your deposit amount, or the payment is outside the 72-hour verification period. Check the amount and paste the correct complete SMS.");
       }
       const paymentRef = db.ref("incomingPaymentSms/" + transactionId);
-      const claim = await paymentRef.transaction(current => {
-        if (!current || current.provider !== s.provider ||
-            Number(current.amount) !== Number(s.amount) ||
-            Number(current.transactionTime || 0) !== Number(pastedPayment.transactionTime || 0)) return;
-        const time = Number(current.transactionTime || current.receivedAt || 0);
-        if (!current.receivedAt || Date.now() - time > 72 * 60 * 60 * 1000 || time > Date.now() + 5 * 60 * 1000) return;
-        if (current.status === "available") {
-          current.status = "claimed"; current.claimedBy = id; current.claimedAt = Date.now();
-          return current;
-        }
-        if (current.status === "claimed" && current.claimedBy === id) return current;
-        return;
-      });
+      let claimRejectReason = null;
+      let claim;
+      try {
+        claim = await paymentRef.transaction(current => {
+          claimRejectReason = null;
+          if (!current) { claimRejectReason = "record_missing"; return; }
+          if (current.provider !== s.provider) { claimRejectReason = "provider_mismatch"; return; }
+          if (Number(current.amount) !== Number(s.amount)) { claimRejectReason = "requested_amount_mismatch"; return; }
+          if (Number(current.transactionTime || 0) !== Number(pastedPayment.transactionTime || 0)) { claimRejectReason = "transaction_time_mismatch"; return; }
+          const time = Number(current.transactionTime || current.receivedAt || 0);
+          if (!current.receivedAt) { claimRejectReason = "receivedAt_missing"; return; }
+          if (Date.now() - time > 72 * 60 * 60 * 1000) { claimRejectReason = "older_than_72_hours"; return; }
+          if (time > Date.now() + 5 * 60 * 1000) { claimRejectReason = "timestamp_in_future"; return; }
+          if (current.status === "available") {
+            current.status = "claimed"; current.claimedBy = id; current.claimedAt = Date.now();
+            return current;
+          }
+          if (current.status === "claimed" && current.claimedBy === id) return current;
+          claimRejectReason = "status_not_available_or_owned";
+          return;
+        });
+      } catch (error) {
+        console.error("[DEPOSIT_CLAIM] Firebase transaction error", {
+          transactionId, provider: s.provider, code: error.code || null, message: error.message
+        });
+        throw error;
+      }
       payment = claim.snapshot.val();
       if (!claim.committed || !payment || payment.claimedBy !== id || Number(payment.amount) !== Number(s.amount)) {
+        console.warn("[DEPOSIT_CLAIM] Rejected", {
+          transactionId, provider: s.provider, reason: claimRejectReason || "transaction_not_committed",
+          committed: claim.committed, status: payment && payment.status || null,
+          hasReceivedAt: !!(payment && payment.receivedAt),
+          hasClaimedBy: !!(payment && payment.claimedBy),
+          amountMatches: !!(payment && Number(payment.amount) === Number(s.amount)),
+          timeMatches: !!(payment && Number(payment.transactionTime || 0) === Number(pastedPayment.transactionTime || 0))
+        });
         return bot.sendMessage(msg.chat.id, "❌ This payment SMS has already been used or could not be verified. Please contact support if you believe this is an error.", back());
       }
       const creditedBefore = (await playerRef(id).child("depositCredits/" + transactionId).once("value")).exists();
