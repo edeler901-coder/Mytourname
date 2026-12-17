@@ -73,19 +73,27 @@ async function moveFundsAtomically(db, transfer) {
     }
 
     const sender = players[senderId];
-    const recipient = players[recipientId];
     if (!sender || typeof sender !== "object") {
       reason = "sender_missing";
       return;
     }
+    sender.transactions = sender.transactions || {};
+    const sent = sender.transactions[transferId];
+    const recipient = players[recipientId];
     if (!recipient || typeof recipient !== "object") {
+      // Legacy sequential transfers may already have debited Main. Refund
+      // only a matching pending debit, atomically, when its recipient is gone.
+      if (sent && matchesTransaction(sent, "transfer_sent", amount, recipientId) && sent.status === "pending") {
+        sender.balance = Number(sender.balance || 0) + amount;
+        sent.status = "refunded";
+        sent.refundedAt = Date.now();
+        reason = "refunded_recipient_missing";
+        return players;
+      }
       reason = "recipient_missing";
       return;
     }
-
-    sender.transactions = sender.transactions || {};
     recipient.transactions = recipient.transactions || {};
-    const sent = sender.transactions[transferId];
     const received = recipient.transactions[transferId];
 
     if (sent && !matchesTransaction(sent, "transfer_sent", amount, recipientId)) {
@@ -186,6 +194,10 @@ async function processPendingTransfer(db, transferId) {
   const { result, reason } = await moveFundsAtomically(db, {
     ...transfer, senderId, recipientId, amount, transferId
   });
+
+  if (result.committed && reason === "refunded_recipient_missing") {
+    return writeFinalState(db, transfer, "refunded", { reason: "recipient_missing" });
+  }
 
   if (!result.committed) {
     if (["insufficient_funds", "sender_missing", "recipient_missing", "invalid_transfer_record"].includes(reason)) {
