@@ -32,7 +32,7 @@ async function writeFinalState(db, transfer, status, extra = {}) {
 
 async function refundSender(db, transfer) {
   const result = await playerRef(db, transfer.senderId).transaction(player => {
-    if (!player) return null;
+    if (!player) return;
     player.transactions = player.transactions || {};
     const tx = player.transactions[transfer.transferId];
     if (!tx) return player;
@@ -98,7 +98,7 @@ async function processPendingTransfer(db, transferId) {
     debitReason = null;
     if (!player) {
       debitReason = "sender_missing";
-      return null;
+      return;
     }
     player.transactions = player.transactions || {};
     const existing = player.transactions[transferId];
@@ -136,7 +136,7 @@ async function processPendingTransfer(db, transferId) {
     creditReason = null;
     if (!player) {
       creditReason = "recipient_missing";
-      return null;
+      return;
     }
     player.transactions = player.transactions || {};
     const existing = player.transactions[transferId];
@@ -168,7 +168,7 @@ async function processPendingTransfer(db, transferId) {
   }
 
   const senderFinal = await playerRef(db, senderId).transaction(player => {
-    if (!player || !player.transactions || !player.transactions[transferId]) return null;
+    if (!player || !player.transactions || !player.transactions[transferId]) return;
     const tx = player.transactions[transferId];
     if (!matchesTransaction(tx, "transfer_sent", amount, recipientId)) return;
     if (tx.status === "refunded") return;
