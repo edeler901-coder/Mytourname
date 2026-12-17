@@ -95,9 +95,8 @@ function parsePlayerConfirmationSms(message, expectedProvider) {
 
   const amountMatches = [...text.matchAll(/([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:Br\.?|ETB|Birr|ብር)/gi)];
   if (!amountMatches.length) return null;
-  const amounts = [...new Set(amountMatches.map(match => Number(match[1].replace(/,/g, ""))))];
-  if (amounts.length !== 1) return null;
-  const amount = amounts[0];
+  // The transaction amount normally appears before any remaining-balance amount.
+  const amount = Number(amountMatches[0][1].replace(/,/g, ""));
   if (!Number.isFinite(amount) || amount <= 0 || amount > 1000000) return null;
 
   const datePatterns = [
