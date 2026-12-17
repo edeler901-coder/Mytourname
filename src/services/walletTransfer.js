@@ -84,6 +84,15 @@ async function processPendingTransfer(db, transferId) {
     return { ...transfer, status: "completed" };
   }
 
+  const senderBeforeDebit = (await playerRef(db, senderId).child("transactions/" + transferId).once("value")).val();
+  if (senderBeforeDebit && matchesTransaction(senderBeforeDebit, "transfer_sent", amount, recipientId) && senderBeforeDebit.status === "refunded") {
+    const recipientAlreadyCredited = (await playerRef(db, recipientId).child("transactions/" + transferId).once("value")).val();
+    if (recipientAlreadyCredited && matchesTransaction(recipientAlreadyCredited, "transfer_received", amount, senderId)) {
+      throw new Error("Transfer has conflicting refund and recipient-credit records; manual reconciliation required.");
+    }
+    return writeFinalState(db, transfer, "refunded", { reason: "sender_already_refunded" });
+  }
+
   let debitReason = null;
   const debit = await playerRef(db, senderId).transaction(player => {
     debitReason = null;
