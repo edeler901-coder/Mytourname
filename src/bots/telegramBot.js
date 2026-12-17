@@ -819,7 +819,7 @@ bot.on("message", async msg => {
       }).format(new Date(Number(payment.transactionTime || payment.receivedAt)));
       const depositReceipt =
         "Deposit successful!\\n" +
-        "Provider:          " + pastedPayment.provider + "\\n" +
+        "Provider:          " + payment.provider + "\\n" +
         "Amount:            " + Number(s.amount).toFixed(2) + " Br\\n" +
         "Transaction ID:    " + transactionId + "\\n" +
         "Date:              " + depositDate + "\\n" +
