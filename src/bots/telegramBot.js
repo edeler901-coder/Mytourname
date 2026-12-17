@@ -277,6 +277,9 @@ bot.onText(/^\/(menu|help)$/, async msg => {
 bot.onText(/^\/cancel$/, async msg => {
   try {
     const s = await session(msg.from.id);
+    if (s && s.type === "transfer" && s.step === "transferProcessing") {
+      return bot.sendMessage(msg.chat.id, "Your transfer is already processing. It cannot be cancelled. Please wait for its result.", back());
+    }
     if (s && s.type === "withdraw" && s.step === "method" && s.flowVersion !== 2) {
       // Refund only an unfinished legacy session that had already deducted the amount.
       await playerRef(msg.from.id).transaction(p => {
@@ -913,13 +916,47 @@ bot.on("message", async msg => {
     if (s.type === "transfer" && s.step === "transferAmount") {
       const amount = validAmount(value);
       if (!amount) return bot.sendMessage(msg.chat.id, "Enter a whole-number transfer amount of at least 10 Br.");
-      const transfer = await createAndProcessTransfer(db, {
-        senderId: id,
-        recipientId: s.recipientId,
-        amount,
-        requestId: "telegram:" + msg.chat.id + ":" + msg.message_id
+
+      const requestId = "telegram:" + msg.chat.id + ":" + msg.message_id;
+      // Atomically claim the amount step so two messages cannot start two transfers.
+      await sessionRef(id).once("value");
+      const claim = await sessionRef(id).transaction(current => {
+        if (!current || current.type !== "transfer" || current.step !== "transferAmount") return;
+        return {
+          ...current,
+          step: "transferProcessing",
+          transferRequestId: requestId,
+          processingAt: Date.now()
+        };
       });
-      await sessionRef(id).remove();
+      if (!claim.committed) {
+        return bot.sendMessage(msg.chat.id, "A transfer is already processing or this session has expired. Please wait for the result.", back());
+      }
+
+      const claimedSession = claim.snapshot && claim.snapshot.val();
+      let transfer;
+      try {
+        transfer = await createAndProcessTransfer(db, {
+          senderId: id,
+          recipientId: claimedSession.recipientId,
+          amount,
+          requestId
+        });
+      } catch (error) {
+        await sessionRef(id).transaction(current => {
+          if (current && current.step === "transferProcessing" && current.transferRequestId === requestId) {
+            return { ...current, step: "transferAmount", transferRequestId: null, processingAt: null };
+          }
+          return current;
+        });
+        throw error;
+      }
+      if (transfer.status !== "pending") {
+        await sessionRef(id).transaction(current => {
+          if (current && current.step === "transferProcessing" && current.transferRequestId === requestId) return null;
+          return current;
+        });
+      }
 
       if (transfer.status === "failed") {
         const message = transfer.reason === "insufficient_funds"
