@@ -810,13 +810,13 @@ bot.on("message", async msg => {
         hour: "2-digit", minute: "2-digit", hourCycle: "h23"
       }).format(new Date(Number(payment.transactionTime || payment.receivedAt)));
       const depositReceipt =
-        "Deposit successful!\\n" +
-        "Provider:          " + (payment.provider || "Not recorded") + "\\n" +
-        "Amount:            " + Number(s.amount).toFixed(2) + " Br\\n" +
-        "Transaction ID:    " + transactionId + "\\n" +
-        "Date:              " + depositDate + "\\n" +
-        "Status:            Completed";
-      return bot.sendMessage(msg.chat.id, depositReceipt, back());
+        "Deposit successful!\n```\n" +
+        (payment.provider ? "Provider:         " + payment.provider + "\n" : "") +
+        "Amount:           " + Number(s.amount).toFixed(2) + " Br\n" +
+        "reference:        " + transactionId + "\n" +
+        "Date:             " + depositDate + "\n" +
+        "Status:           Completed\n```";
+      return bot.sendMessage(msg.chat.id, depositReceipt, { ...back(), parse_mode: "Markdown" });
     }
     if (s.type === "withdraw" && s.step === "amount") {
       const amount = Number(String(value).replace(/,/g, "").trim());
