@@ -2,6 +2,7 @@ const TelegramBot = require("node-telegram-bot-api");
 const crypto = require("crypto");
 const path = require("path");
 const { db } = require("../config/firebase");
+const { createAndProcessTransfer } = require("../services/walletTransfer");
 const { ENTRY_FEE, PRIZE_SPLIT } = require("../services/tournamentConfig");
 const { parseIncomingPaymentSms, parsePlayerConfirmationSms } = require("../services/depositSmsParser");
 
@@ -912,58 +913,33 @@ bot.on("message", async msg => {
     if (s.type === "transfer" && s.step === "transferAmount") {
       const amount = validAmount(value);
       if (!amount) return bot.sendMessage(msg.chat.id, "Enter a whole-number transfer amount of at least 10 Br.");
-      let transferId = null;
-      for (let attempt = 0; attempt < 5; attempt++) {
-        const candidate = crypto.randomBytes(6).toString("base64url");
-        const reservation = await db.ref("transferReferences/" + candidate).transaction(current => {
-          if (current) return;
-          return { senderId: id, recipientId: s.recipientId, createdAt: Date.now() };
-        });
-        if (reservation.committed) {
-          transferId = candidate;
-          break;
-        }
-      }
-      if (!transferId) {
-        return bot.sendMessage(msg.chat.id, "Could not generate a transfer reference. Please try again.");
-      }
-      const sender = playerRef(id);
-      const debit = await sender.transaction(p => {
-        if (!p) return null;
-        p.transactions = p.transactions || {};
-        if (p.transactions[transferId]) return p;
-        const currentBalance = Number(p.balance);
-        if (!Number.isFinite(currentBalance) || currentBalance < amount) return;
-        p.balance = currentBalance - amount;
-        p.transactions[transferId] = { type: "transfer_sent", amount, to: s.recipientId, status: "completed", createdAt: Date.now() };
-        return p;
+      const transfer = await createAndProcessTransfer(db, {
+        senderId: id,
+        recipientId: s.recipientId,
+        amount
       });
-      if (!debit.committed) return bot.sendMessage(msg.chat.id, "Transfer failed. Check your balance.");
-      const credit = await playerRef(s.recipientId).transaction(p => {
-        if (!p) return null;
-        p.transactions = p.transactions || {};
-        if (p.transactions[transferId]) return p;
-        p.bonusBalance = Number(p.bonusBalance || 0) + amount;
-        p.transactions[transferId] = { type: "transfer_received", amount, from: id, status: "completed", createdAt: Date.now() };
-        return p;
-      });
-      if (!credit.committed) {
-        await sender.transaction(p => {
-          if (!p) return p;
-          p.balance = Number(p.balance || 0) + amount;
-          if (p.transactions && p.transactions[transferId]) p.transactions[transferId].status = "refunded";
-          return p;
-        });
-        await sessionRef(id).remove();
-        return bot.sendMessage(msg.chat.id, "Transfer failed. The amount has been returned.");
-      }
       await sessionRef(id).remove();
+
+      if (transfer.status === "failed") {
+        const message = transfer.reason === "insufficient_funds"
+          ? "Transfer failed. Check your main balance."
+          : "Transfer could not be completed. No money was sent.";
+        return bot.sendMessage(msg.chat.id, message, back());
+      }
+      if (transfer.status === "refunded") {
+        return bot.sendMessage(msg.chat.id, "Transfer failed. The amount has been returned to your main balance. Reference: " + transfer.transferId, back());
+      }
+      if (transfer.status !== "completed") {
+        return bot.sendMessage(msg.chat.id, "Your transfer is still processing. Do not submit it again. Reference: " + transfer.transferId + "\n\nPlease check your balance and transaction history shortly.", back());
+      }
+
+      const transferId = transfer.transferId;
       const senderProfile = (await playerRef(id).once("value")).val() || {};
       const recipient = (await playerRef(s.recipientId).once("value")).val() || {};
       await bot.sendMessage(msg.chat.id,
-        "Transfer successful!\n```\nReceiver phone:   " + recipient.phoneNumber +
-        "\nAmount:           " + amount + "ETB" +
-        "\nreference:        " + transferId + "\n```",
+        "Transfer successful!\\n```\\nReceiver phone:   " + recipient.phoneNumber +
+        "\\nAmount:           " + amount + "ETB" +
+        "\\nreference:        " + transferId + "\\n```",
         { ...back(), parse_mode: "Markdown" }
       );
       await bot.sendMessage(s.recipientId,
