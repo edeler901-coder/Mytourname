@@ -347,7 +347,8 @@ async function runPlayerMenuCommand(msg, action) {
       });
     }
     if (action === "support") {
-      const contact = SUPPORT_USERNAME ? "\n\nSupport: @" + SUPPORT_USERNAME.replace(/^@/, "") : "\n\nPlease use the official support channel.";      return bot.sendMessage(chatId, "🆘 SUPPORT\n\nFor account, payment, or tournament help." + contact, back());
+      const contact = SUPPORT_USERNAME ? "\n\nSupport: @" + SUPPORT_USERNAME.replace(/^@/, "") : "\n\nPlease use the official support channel.";
+      return bot.sendMessage(chatId, "🆘 SUPPORT\n\nFor account, payment, or tournament help." + contact, back());
     }
   } catch (error) {
     console.error("Player menu command failed:", action, error);
@@ -696,7 +697,8 @@ bot.on("message", async msg => {
       const instructions =
         "💳 " + s.provider.toUpperCase() + " DEPOSIT\n\n" +
         providerLabel + " አካውንት: " + account + "\n\n" +
-        "1. ከላይ ባለው አካውንት " + amount.toFixed(2) + " ብር ያስገቡ።\n\n" +        "2. የሚልኩት የገንዘብ መጠን እና እዚህ ያስገቡት የብር መጠን ተመሳሳይ መሆኑን ያረጋግጡ።\n\n" +
+        "1. ከላይ ባለው አካውንት " + amount.toFixed(2) + " ብር ያስገቡ።\n\n" +
+        "2. የሚልኩት የገንዘብ መጠን እና እዚህ ያስገቡት የብር መጠን ተመሳሳይ መሆኑን ያረጋግጡ።\n\n" +
         "3. ክፍያውን ከፈጸሙ በኋላ የከፈሉበትን መረጃ የያዘ የማረጋገጫ SMS ይደርስዎታል።\n\n" +
         "4. የግብይት መለያ ቁጥሩን (Transaction ID) ብቻ ወይም ሙሉውን የክፍያ SMS ኮፒ በማድረግ እዚህ paste ያድርጉ።\n\n" +
         "ማሳሰቢያ፦ ከላይ ወደተሰጠው አካውንት ብቻ ገንዘብ መላክዎን ያረጋግጡ።\n\n" +
