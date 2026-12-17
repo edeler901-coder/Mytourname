@@ -798,7 +798,19 @@ bot.on("message", async msg => {
       await paymentRef.update({ status: "credited", creditedTo: id, creditedAt: Date.now() });
       await sessionRef(id).remove();
       if (creditedBefore) return bot.sendMessage(msg.chat.id, "This transaction has already been credited to your account.", back());
-      return bot.sendMessage(msg.chat.id, "✅ Deposit verified! " + Number(s.amount).toFixed(2) + " Br has been added to your balance.", back());
+      const depositDate = new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Africa/Addis_Ababa",
+        day: "2-digit", month: "2-digit", year: "2-digit",
+        hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+      }).format(new Date(pastedPayment.transactionTime));
+      const depositReceipt =
+        "Deposit successful!\\n" +
+        "Provider:          " + pastedPayment.provider + "\\n" +
+        "Amount:            " + Number(s.amount).toFixed(2) + " Br\\n" +
+        "Transaction ID:    " + transactionId + "\\n" +
+        "Date:              " + depositDate + "\\n" +
+        "Status:            Completed";
+      return bot.sendMessage(msg.chat.id, depositReceipt, back());
     }
     if (s.type === "withdraw" && s.step === "amount") {
       const amount = Number(String(value).replace(/,/g, "").trim());
