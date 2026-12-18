@@ -921,11 +921,16 @@ bot.on("message", async msg => {
       // Atomically claim the amount step so two messages cannot start two transfers.
       await sessionRef(id).once("value");
       const claim = await sessionRef(id).transaction(current => {
-        if (!current || current.type !== "transfer" || current.step !== "transferAmount") return;
+        // RTDB may first invoke this callback with a local null even when the
+        // session exists on the server. Return null so it retries with the
+        // server value; undefined here would abort the claim prematurely.
+        if (!current) return null;
+        if (current.type !== "transfer" || current.step !== "transferAmount") return;
         return {
           ...current,
           step: "transferProcessing",
           transferRequestId: requestId,
+          transferAmount: amount,
           processingAt: Date.now()
         };
       });
