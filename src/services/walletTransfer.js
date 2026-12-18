@@ -3,6 +3,10 @@ const crypto = require("crypto");
 const PENDING_PATH = "pendingWalletTransfers";
 const REFERENCES_PATH = "transferReferences";
 
+function playerRef(db, id) {
+  return db.ref("players/" + String(id));
+}
+
 function matchesTransaction(transaction, type, amount, otherId) {
   return !!(
     transaction &&
@@ -46,149 +50,38 @@ async function writeFinalState(db, transfer, status, extra = {}) {
   return finalRecord;
 }
 
-/*
- * Sender and recipient records share /players as their nearest common RTDB
- * ancestor. A transaction at /players is required to move both balances as
- * one indivisible operation. This prioritizes wallet correctness over write
- * throughput because any concurrent player update can retry this transaction.
- */
-async function moveFundsAtomically(db, transfer) {
-  let reason = null;
-  const { senderId, recipientId, transferId } = transfer;
-  const amount = Number(transfer.amount);
-  const playersRef = db.ref("players");
-
-  // Prime the RTDB cache; an initial null transaction callback must not abort
-  // before the server has supplied the current players subtree.
-  const initial = (await playersRef.once("value")).val();
-  if (!initial || typeof initial !== "object") {
-    return { result: { committed: false }, reason: "players_snapshot_empty" };
-  }
-
-  const result = await playersRef.transaction(players => {
-    reason = null;
-    if (!players || typeof players !== "object") {
-      reason = "players_transaction_snapshot_empty";
-      return;
-    }
-
-    const sender = players[senderId];
-    if (!sender || typeof sender !== "object") {
-      reason = "sender_missing";
-      return;
-    }
-    sender.transactions = sender.transactions || {};
-    const sent = sender.transactions[transferId];
-    if (sent && !matchesTransaction(sent, "transfer_sent", amount, recipientId)) {
-      reason = "sender_transaction_conflict";
-      return;
-    }
-    if (sent && sent.status === "refunded") {
-      reason = "already_refunded";
-      return;
-    }
-    const recipient = players[recipientId];
-    if (!recipient || typeof recipient !== "object") {
-      // Legacy sequential transfers may already have debited Main. Refund
-      // only a matching pending debit, atomically, when its recipient is gone.
-      if (sent && sent.status === "pending") {
-        sender.balance = Number(sender.balance || 0) + amount;
-        sent.status = "refunded";
-        sent.refundedAt = Date.now();
-        reason = "refunded_recipient_missing";
-        return players;
-      }
-      reason = sent && sent.status === "completed" ? "completed_sender_missing_recipient" : "recipient_missing";
-      return;
-    }
-    recipient.transactions = recipient.transactions || {};
-    const received = recipient.transactions[transferId];
-
-    if (sent && !matchesTransaction(sent, "transfer_sent", amount, recipientId)) {
-      reason = "sender_transaction_conflict";
-      return;
-    }
-    if (received && !matchesTransaction(received, "transfer_received", amount, senderId)) {
-      reason = "recipient_transaction_conflict";
-      return;
-    }
-    if (sent && sent.status === "refunded") {
-      reason = received ? "conflicting_refund_and_credit" : "already_refunded";
-      return;
-    }
-    if (!sent && received) {
-      reason = "recipient_credit_without_sender_debit";
-      return;
-    }
-    if (sent && sent.status !== "pending" && sent.status !== "completed") {
-      reason = "invalid_sender_transaction_state";
-      return;
-    }
-
-    const now = Date.now();
-    const createdAt = Number(transfer.createdAt) || now;
-    if (!sent) {
-      const balance = Number(sender.balance);
-      if (!Number.isFinite(balance) || balance < amount) {
-        reason = "insufficient_funds";
-        return;
-      }
-      const bonusBalance = Number(recipient.bonusBalance || 0);
-      if (!Number.isFinite(bonusBalance)) {
-        reason = "invalid_recipient_bonus_balance";
-        return;
-      }
-
-      sender.balance = balance - amount;
-      recipient.bonusBalance = bonusBalance + amount;
-      sender.transactions[transferId] = {
-        type: "transfer_sent", amount, to: recipientId,
-        status: "completed", createdAt, completedAt: now
-      };
-      recipient.transactions[transferId] = {
-        type: "transfer_received", amount, from: senderId,
-        status: "completed", createdAt, completedAt: now
-      };
-      return players;
-    }
-
-    // Recover old transfers that debited Main before this atomic version.
-    // A pending sender record is evidence of that debit; credit only if the
-    // matching recipient transaction does not already exist.
-    if (!received) {
-      if (sent.status === "completed") {
-        reason = "completed_sender_missing_recipient_credit";
-        return;
-      }
-      const bonusBalance = Number(recipient.bonusBalance || 0);
-      if (!Number.isFinite(bonusBalance)) {
-        if (sent.status === "pending") {
-          sender.balance = Number(sender.balance || 0) + amount;
-          sent.status = "refunded";
-          sent.refundedAt = now;
-          reason = "refunded_invalid_recipient_bonus_balance";
-          return players;
-        }
-        reason = "invalid_recipient_bonus_balance";
-        return;
-      }
-      recipient.bonusBalance = bonusBalance + amount;
-      recipient.transactions[transferId] = {
-        type: "transfer_received", amount, from: senderId,
-        status: "completed", createdAt, completedAt: now
-      };
-    }
-
-    if (sent.status === "pending") {
-      sent.status = "completed";
-      sent.completedAt = sent.completedAt || now;
-    }
-    return players;
+async function refundSender(db, transfer) {
+  const result = await playerRef(db, transfer.senderId).transaction(player => {
+    if (!player) return;
+    player.transactions = player.transactions || {};
+    const tx = player.transactions[transfer.transferId];
+    if (!tx) return player;
+    if (!matchesTransaction(tx, "transfer_sent", transfer.amount, transfer.recipientId)) return;
+    if (tx.status === "refunded") return player;
+    if (tx.status !== "pending") return player;
+    player.balance = Number(player.balance || 0) + Number(transfer.amount);
+    tx.status = "refunded";
+    tx.refundedAt = Date.now();
+    return player;
   });
 
-  return { result, reason };
+  const player = result.snapshot && result.snapshot.val();
+  const tx = player && player.transactions && player.transactions[transfer.transferId];
+  if (tx && tx.status === "refunded") return true;
+  if (tx && tx.status === "pending") throw new Error("Transfer refund did not commit.");
+  return false;
 }
 
+/*
+ * Keep transactions scoped to each player's record. The bot has already
+ * loaded these individual records during recipient verification; reading
+ * them here also primes each RTDB transaction independently. Never transact
+ * the entire /players branch: that subtree can be large and its transaction
+ * callback may receive an empty initial snapshot, aborting every transfer.
+ *
+ * The pending transfer record plus per-player transaction markers make each
+ * debit, credit, and refund independently retryable without applying it twice.
+ */
 async function processPendingTransfer(db, transferId) {
   const pendingRef = db.ref(PENDING_PATH + "/" + transferId);
   const snapshot = await pendingRef.once("value");
@@ -202,29 +95,143 @@ async function processPendingTransfer(db, transferId) {
   const senderId = String(transfer.senderId || "");
   const recipientId = String(transfer.recipientId || "");
   const amount = Number(transfer.amount);
-  if (!senderId || !recipientId || senderId === recipientId || !Number.isSafeInteger(amount) || amount < 10) {
+  if (!senderId || !recipientId || senderId === recipientId ||
+      !Number.isSafeInteger(amount) || amount < 10) {
     return writeFinalState(db, transfer, "failed", { reason: "invalid_transfer_record" });
   }
 
-  const { result, reason } = await moveFundsAtomically(db, {
-    ...transfer, senderId, recipientId, amount, transferId
+  const senderRef = playerRef(db, senderId);
+  const recipientRef = playerRef(db, recipientId);
+
+  // Prime and verify both individual player records before either transaction.
+  const [senderSnapshot, recipientSnapshot] = await Promise.all([
+    senderRef.once("value"),
+    recipientRef.once("value")
+  ]);
+  const senderBeforeDebit = senderSnapshot.val();
+  const recipientBeforeCredit = recipientSnapshot.val();
+
+  if (!senderBeforeDebit) {
+    return writeFinalState(db, transfer, "failed", { reason: "sender_missing" });
+  }
+
+  const existingSent = senderBeforeDebit.transactions &&
+    senderBeforeDebit.transactions[transferId];
+  const existingReceived = recipientBeforeCredit && recipientBeforeCredit.transactions &&
+    recipientBeforeCredit.transactions[transferId];
+
+  if (existingSent && !matchesTransaction(existingSent, "transfer_sent", amount, recipientId)) {
+    throw new Error("Sender transaction reference conflict; manual reconciliation required.");
+  }
+  if (existingReceived && !matchesTransaction(existingReceived, "transfer_received", amount, senderId)) {
+    throw new Error("Recipient transaction reference conflict; manual reconciliation required.");
+  }
+  if (existingSent && existingSent.status === "refunded") {
+    if (existingReceived) {
+      throw new Error("Transfer has conflicting refund and recipient-credit records; manual reconciliation required.");
+    }
+    return writeFinalState(db, transfer, "refunded", { reason: "sender_already_refunded" });
+  }
+  if (!existingSent && existingReceived) {
+    throw new Error("Recipient credit exists without a sender debit; manual reconciliation required.");
+  }
+
+  let debitReason = null;
+  const debit = await senderRef.transaction(player => {
+    debitReason = null;
+    if (!player) {
+      debitReason = "sender_missing";
+      return;
+    }
+    player.transactions = player.transactions || {};
+    const existing = player.transactions[transferId];
+    if (existing) {
+      if (matchesTransaction(existing, "transfer_sent", amount, recipientId) &&
+          (existing.status === "pending" || existing.status === "completed")) return player;
+      debitReason = "sender_transaction_conflict";
+      return;
+    }
+    const balance = Number(player.balance);
+    if (!Number.isFinite(balance) || balance < amount) {
+      debitReason = "insufficient_funds";
+      return;
+    }
+    player.balance = balance - amount;
+    player.transactions[transferId] = {
+      type: "transfer_sent",
+      amount,
+      to: recipientId,
+      status: "pending",
+      createdAt: Number(transfer.createdAt) || Date.now()
+    };
+    return player;
   });
 
-  if (result.committed && reason === "refunded_recipient_missing") {
-    return writeFinalState(db, transfer, "refunded", { reason: "recipient_missing" });
-  }
-  if (result.committed && reason === "refunded_invalid_recipient_bonus_balance") {
-    return writeFinalState(db, transfer, "refunded", { reason: "invalid_recipient_bonus_balance" });
+  if (!debit.committed) {
+    if (debitReason === "insufficient_funds" || debitReason === "sender_missing") {
+      return writeFinalState(db, transfer, "failed", { reason: debitReason });
+    }
+    throw new Error("Sender debit was not confirmed: " + (debitReason || "transaction_not_committed"));
   }
 
-  if (!result.committed) {
-    if (["insufficient_funds", "sender_missing", "recipient_missing", "invalid_transfer_record"].includes(reason)) {
-      return writeFinalState(db, transfer, "failed", { reason });
+  if (!recipientBeforeCredit) {
+    const refunded = await refundSender(db, transfer);
+    if (!refunded) throw new Error("Recipient is missing and sender refund needs manual review.");
+    return writeFinalState(db, transfer, "refunded", { reason: "recipient_missing" });
+  }
+
+  let creditReason = null;
+  const credit = await recipientRef.transaction(player => {
+    creditReason = null;
+    if (!player) {
+      creditReason = "recipient_missing";
+      return;
     }
-    if (reason === "already_refunded") {
-      return writeFinalState(db, transfer, "refunded", { reason });
+    player.transactions = player.transactions || {};
+    const existing = player.transactions[transferId];
+    if (existing) {
+      if (matchesTransaction(existing, "transfer_received", amount, senderId)) return player;
+      creditReason = "recipient_transaction_conflict";
+      return;
     }
-    throw new Error("Transfer requires reconciliation: " + (reason || "transaction_not_committed"));
+    const bonusBalance = Number(player.bonusBalance || 0);
+    if (!Number.isFinite(bonusBalance)) {
+      creditReason = "invalid_recipient_bonus_balance";
+      return;
+    }
+    player.bonusBalance = bonusBalance + amount;
+    player.transactions[transferId] = {
+      type: "transfer_received",
+      amount,
+      from: senderId,
+      status: "completed",
+      createdAt: Number(transfer.createdAt) || Date.now()
+    };
+    return player;
+  });
+
+  if (!credit.committed) {
+    if (!creditReason) {
+      throw new Error("Recipient credit was not confirmed; transfer left pending for recovery.");
+    }
+    const refunded = await refundSender(db, transfer);
+    if (!refunded) throw new Error("Recipient credit failed and sender refund needs manual review.");
+    return writeFinalState(db, transfer, "refunded", { reason: creditReason });
+  }
+
+  const senderFinal = await senderRef.transaction(player => {
+    if (!player || !player.transactions || !player.transactions[transferId]) return;
+    const tx = player.transactions[transferId];
+    if (!matchesTransaction(tx, "transfer_sent", amount, recipientId)) return;
+    if (tx.status === "refunded") return;
+    tx.status = "completed";
+    tx.completedAt = tx.completedAt || Date.now();
+    return player;
+  });
+  const finalSender = senderFinal.snapshot && senderFinal.snapshot.val();
+  const finalTx = finalSender && finalSender.transactions && finalSender.transactions[transferId];
+  if (!finalTx || finalTx.status !== "completed") {
+    throw new Error("Recipient was credited but sender transfer finalization needs recovery.");
   }
 
   return writeFinalState(db, transfer, "completed");
@@ -239,25 +246,23 @@ async function createAndProcessTransfer(db, { senderId, recipientId, amount, req
     return { status: "failed", reason: "invalid_transfer_request" };
   }
 
-  // Telegram message IDs make retries of the same update resolve to the same
-  // durable transfer. Calls without a request ID retain a random unique ID.
   const transferId = requestId
     ? crypto.createHash("sha256").update(senderId + ":" + String(requestId)).digest("base64url").slice(0, 32)
     : crypto.randomBytes(18).toString("base64url");
   const transfer = {
-    senderId, recipientId, amount, status: "pending", createdAt: Date.now(), transferId,
+    senderId, recipientId, amount, status: "pending",
+    createdAt: Date.now(), transferId,
     requestId: requestId ? String(requestId) : null
   };
 
-  let archived;
   try {
-    archived = (await db.ref(REFERENCES_PATH + "/" + transferId).once("value")).val();
+    const archived = (await db.ref(REFERENCES_PATH + "/" + transferId).once("value")).val();
     if (archived) {
       if (!sameTransfer(archived, transfer)) {
         return { transferId, status: "failed", reason: "idempotency_key_conflict" };
       }
       if (archived.status !== "pending") {
-        await clearProcessingSession(db, { ...archived, transferId, requestId: String(requestId || "") });
+        await clearProcessingSession(db, { ...archived, transferId, requestId: transfer.requestId });
         return archived;
       }
     }
@@ -273,12 +278,15 @@ async function createAndProcessTransfer(db, { senderId, recipientId, amount, req
         return { transferId, status: "failed", reason: "transfer_reference_conflict" };
       }
     }
-  } catch (error) {
-    throw error;
-  }
 
-  try {
-    await db.ref(REFERENCES_PATH + "/" + transferId).transaction(current => current || transfer);
+    const reference = await db.ref(REFERENCES_PATH + "/" + transferId).transaction(current => {
+      if (current) return sameTransfer(current, transfer) ? current : undefined;
+      return transfer;
+    });
+    if (!reference.committed) {
+      return { transferId, status: "failed", reason: "transfer_reference_conflict" };
+    }
+
     return await processPendingTransfer(db, transferId);
   } catch (error) {
     console.error("Wallet transfer remains pending for recovery:", transferId, error.message);
