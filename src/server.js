@@ -5,7 +5,7 @@ require("./bots/telegramBot");
 require("./bots/adminBot");
 
 const { db } = require("./config/firebase");
-const { recoverPendingTransfers } = require("./services/walletTransfer");
+const { recoverPendingTransfers } = require("./services/p2pTransferProcessor");
 
 const { createSimulators } = require("./workers/simulatorSetup");
 const { startSimulatorScheduler } = require("./workers/simulatorWorker");
