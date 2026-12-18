@@ -860,7 +860,6 @@ bot.on("message", async msg => {
       );
       return bot.sendMessage(msg.chat.id, "✅ የማውጣት ጥያቄዎ ተልኳል። " + s.amount + " ብር ተይዟል።", back());
     }
-    }
   } catch (e) {
     console.error("Bot message handler error:", e);
     await bot.sendMessage(msg.chat.id, "Something went wrong. Please try again or contact support.");
