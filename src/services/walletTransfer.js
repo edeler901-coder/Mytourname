@@ -135,6 +135,17 @@ async function processPendingTransfer(db, transferId) {
   if (!existingSent && existingReceived) {
     throw new Error("Recipient credit exists without a sender debit; manual reconciliation required.");
   }
+  if (!recipientBeforeCredit) {
+    if (existingSent && existingSent.status === "pending") {
+      const refunded = await refundSender(db, transfer);
+      if (!refunded) throw new Error("Recipient is missing and sender refund needs manual review.");
+      return writeFinalState(db, transfer, "refunded", { reason: "recipient_missing" });
+    }
+    if (existingSent && existingSent.status === "completed") {
+      throw new Error("Sender debit is completed but recipient is missing; manual reconciliation required.");
+    }
+    return writeFinalState(db, transfer, "failed", { reason: "recipient_missing" });
+  }
 
   let debitReason = null;
   const debit = await senderRef.transaction(player => {
@@ -172,12 +183,6 @@ async function processPendingTransfer(db, transferId) {
       return writeFinalState(db, transfer, "failed", { reason: debitReason });
     }
     throw new Error("Sender debit was not confirmed: " + (debitReason || "transaction_not_committed"));
-  }
-
-  if (!recipientBeforeCredit) {
-    const refunded = await refundSender(db, transfer);
-    if (!refunded) throw new Error("Recipient is missing and sender refund needs manual review.");
-    return writeFinalState(db, transfer, "refunded", { reason: "recipient_missing" });
   }
 
   let creditReason = null;
