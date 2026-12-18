@@ -13,7 +13,8 @@ async function processPlayerTransfer(db, transferId, senderId) {
   let debitProblem = null;
   const debit = await playerRef(db, senderId).transaction(player => {
     debitProblem = null;
-    if (!player || player.phoneVerified !== true) { debitProblem = "sender_unavailable"; return; }
+    if (!player) { debitProblem = "sender_missing"; return; }
+    if (player.phoneVerified !== true) { debitProblem = "sender_phone_unverified"; return; }
     player.transferDebits = player.transferDebits || {};
     player.transactions = player.transactions || {};
     const prior = player.transferDebits[transferId];
@@ -29,7 +30,10 @@ async function processPlayerTransfer(db, transferId, senderId) {
   });
   if (!debit.committed || !debit.snapshot.child("transferDebits/" + transferId).exists()) {
     if (debitProblem === "insufficient_funds") throw new Error("Your Main Balance is insufficient.");
-    throw new Error("Sender account is unavailable or transfer debit could not be verified.");
+    if (debitProblem === "sender_missing") throw new Error("Sender account record is missing.");
+    if (debitProblem === "sender_phone_unverified") throw new Error("Sender phone number is not verified.");
+    if (debitProblem === "debit_reference_conflict") throw new Error("Transfer debit reference conflict.");
+    throw new Error("Sender debit could not be verified: " + String(debitProblem || "unknown"));
   }
 
   await ref.update({ status: "credit_pending", debitCompleted: true, updatedAt: Date.now() });
