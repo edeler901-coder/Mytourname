@@ -553,13 +553,29 @@ bot.on("callback_query", async q => {
       const ref = db.ref("walletTransfers/" + transferId);
       const snap = await ref.once("value"); const transfer = snap.val();
       if (!transfer || String(transfer.senderId) !== id || !["awaiting_confirmation", "processing", "credit_pending"].includes(transfer.status)) return bot.sendMessage(chatId, "This transfer is no longer available.", back());
-      if (transfer.status === "awaiting_confirmation") {
-        const claim = await ref.transaction(current => {
-          if (!current || String(current.senderId) !== id || current.status !== "awaiting_confirmation") return;
-          current.status = "processing"; current.confirmedAt = Date.now(); return current;
-        });
-        const latest = claim.snapshot.val();
-        if (!claim.committed && (!latest || !["processing", "credit_pending"].includes(latest.status))) return bot.sendMessage(chatId, "This transfer was already cancelled or processed.", back());
+      const claim = await ref.transaction(current => {
+        if (!current || String(current.senderId) !== id) return;
+        if (current.status === "awaiting_confirmation") {
+          current.status = "processing";
+          current.confirmedAt = Date.now();
+          return current;
+        }
+        if (["processing", "credit_pending"].includes(current.status)) return current;
+        return;
+      });
+      const latest = (await ref.once("value")).val();
+      if (!latest || String(latest.senderId) !== id) {
+        return bot.sendMessage(chatId, "Transfer record not found. No new transfer was made.", back());
+      }
+      if (latest.status === "cancelled") {
+        return bot.sendMessage(chatId, "This transfer was cancelled. No money was moved.", back());
+      }
+      if (latest.status === "completed") {
+        await sessionRef(id).remove();
+        return bot.sendMessage(chatId, "This transfer has already been completed.", back());
+      }
+      if (!["processing", "credit_pending"].includes(latest.status)) {
+        return bot.sendMessage(chatId, "Transfer could not be confirmed. Status: " + String(latest.status || "unknown") + ". Please contact support before trying again.", back());
       }
       await processPlayerTransfer(transferId, id);
       await sessionRef(id).remove();
