@@ -13,7 +13,7 @@ async function processPlayerTransfer(db, transferId, senderId) {
   let debitProblem = null;
   const debit = await playerRef(db, senderId).transaction(player => {
     debitProblem = null;
-    if (!player) { debitProblem = "sender_missing"; return; }
+    if (!player) { debitProblem = "sender_missing"; return null; }
     if (player.phoneVerified !== true) { debitProblem = "sender_phone_unverified"; return; }
     player.transferDebits = player.transferDebits || {};
     player.transactions = player.transactions || {};
