@@ -515,7 +515,10 @@ bot.on("callback_query", async q => {
       const transferId = data.slice("x:confirm:".length);
       const ref = db.ref("walletTransfers/" + transferId);
       const claim = await ref.transaction(current => {
-        if (!current || String(current.senderId) !== id) return;
+        // Returning undefined aborts an RTDB transaction. Return null for an
+        // initial local null so the SDK can retry with the server value.
+        if (!current) return null;
+        if (String(current.senderId) !== id) return;
         if (current.status === "awaiting_confirmation") {
           current.status = "processing";
           current.confirmedAt = Date.now();
@@ -524,7 +527,7 @@ bot.on("callback_query", async q => {
         if (["processing", "credit_pending"].includes(current.status)) return current;
         return;
       });
-      const latest = (await ref.once("value")).val();
+      const latest = claim.snapshot.val();
       if (!latest || String(latest.senderId) !== id) return bot.sendMessage(chatId, "Transfer record not found. No money was moved by this attempt.", back());
       if (latest.status === "cancelled") return bot.sendMessage(chatId, "This transfer was cancelled. No money was moved.", back());
       if (latest.status === "completed") {
