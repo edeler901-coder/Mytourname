@@ -5,7 +5,6 @@ require("./bots/telegramBot");
 require("./bots/adminBot");
 
 const { db } = require("./config/firebase");
-const { recoverPendingTransfers } = require("./services/p2pTransferProcessor");
 
 const { createSimulators } = require("./workers/simulatorSetup");
 const { startSimulatorScheduler } = require("./workers/simulatorWorker");
@@ -19,16 +18,6 @@ if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
 
 app.listen(PORT, () => {
   console.log("Bingo Champions running on port " + PORT);
-
-  const recoverWalletTransfers = () => {
-    recoverPendingTransfers(db).catch(error => {
-      console.error("Wallet transfer recovery cycle failed:", error.message);
-    });
-  };
-  recoverWalletTransfers();
-  const walletTransferRecoveryTimer = setInterval(recoverWalletTransfers, 60 * 1000);
-  walletTransferRecoveryTimer.unref();
-
 
   // Tournament assignment remains independent from simulator initialization.
   try {
