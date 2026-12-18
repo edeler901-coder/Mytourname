@@ -550,10 +550,14 @@ bot.on("callback_query", async q => {
       } catch (error) {
         console.error("P2P transfer processing failed:", { transferId, senderId: id, message: error.message });
         const state = (await ref.once("value")).val() || {};
-        if (state.debitCompleted) {
-          return bot.sendMessage(chatId, "⚠️ Transfer is not yet confirmed complete. Your debit is recorded; do not send again. Contact support with reference: " + transferId, back());
+        const debitRecord = (await playerRef(id).child("transferDebits/" + transferId).once("value")).val();
+        if (state.status === "completed") {
+          return bot.sendMessage(chatId, "✅ Transfer " + transferId + " is completed. A notification could not be delivered; check your transaction history.", back());
         }
-        return bot.sendMessage(chatId, "❌ Transfer was not completed. No recipient credit was confirmed. Please check your Main Balance before trying again. Reference: " + transferId, back());
+        if (state.debitCompleted || debitRecord) {
+          return bot.sendMessage(chatId, "⚠️ Your Main debit is recorded, but the transfer is not yet confirmed complete. Do not send again. Contact support with reference: " + transferId, back());
+        }
+        return bot.sendMessage(chatId, "❌ Transfer was not completed and no sender debit is recorded. Reference: " + transferId, back());
       }
     }
 
