@@ -4,6 +4,7 @@ const path = require("path");
 const { db } = require("../config/firebase");
 const { ENTRY_FEE, PRIZE_SPLIT } = require("../services/tournamentConfig");
 const { parseIncomingPaymentSms, parsePlayerConfirmationSms } = require("../services/depositSmsParser");
+const { processPlayerTransfer, cancelPlayerTransfer } = require("../services/walletTransfer");
 
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const WEBAPP_URL = process.env.WEBAPP_URL;
@@ -225,42 +226,6 @@ async function session(id) {
 async function begin(chatId, id, type, prompt) {
   await sessionRef(id).set({ type, step: "amount", updatedAt: Date.now() });
   await bot.sendMessage(chatId, prompt);
-}
-async function processPlayerTransfer(transferId, senderId) {
-  const transferRef = db.ref("walletTransfers/" + transferId);
-  const transfer = (await transferRef.once("value")).val();
-  if (!transfer || String(transfer.senderId) !== String(senderId)) throw new Error("Transfer record not found.");
-  if (transfer.status === "completed") return transfer;
-  const debit = await playerRef(senderId).transaction(p => {
-    if (!p || p.phoneVerified !== true) return;
-    p.transferDebits = p.transferDebits || {}; p.transactions = p.transactions || {};
-    if (p.transferDebits[transferId]) return p;
-    if (Number(p.balance || 0) < Number(transfer.amount)) return;
-    p.balance = Number(p.balance || 0) - Number(transfer.amount);
-    p.transferDebits[transferId] = { amount: Number(transfer.amount), recipientId: String(transfer.recipientId), debitedAt: Date.now() };
-    p.transactions[transferId] = { type: "player_transfer_sent", amount: Number(transfer.amount), recipientId: String(transfer.recipientId), status: "completed", createdAt: Number(transfer.createdAt || Date.now()) };
-    return p;
-  });
-  if (!debit.committed || !debit.snapshot.child("transferDebits/" + transferId).exists()) throw new Error("Your Main Balance is insufficient or unavailable.");
-  const credit = await playerRef(transfer.recipientId).transaction(p => {
-    if (!p || p.phoneVerified !== true) return;
-    p.transferCredits = p.transferCredits || {}; p.transactions = p.transactions || {};
-    if (p.transferCredits[transferId]) return p;
-    p.bonusBalance = Number(p.bonusBalance || 0) + Number(transfer.amount);
-    p.transferCredits[transferId] = { amount: Number(transfer.amount), senderId: String(senderId), creditedAt: Date.now() };
-    p.transactions[transferId] = { type: "player_transfer_received", amount: Number(transfer.amount), senderId: String(senderId), wallet: "bonusBalance", status: "completed", createdAt: Number(transfer.createdAt || Date.now()) };
-    return p;
-  });
-  if (!credit.committed || !credit.snapshot.child("transferCredits/" + transferId).exists()) {
-    await transferRef.update({ status: "credit_pending", debitCompleted: true, updatedAt: Date.now() });
-    throw new Error("Receiver credit is pending. Retry confirmation using reference " + transferId);
-  }
-  await transferRef.update({ status: "completed", debitCompleted: true, creditCompleted: true, completedAt: Date.now(), updatedAt: Date.now() });
-  const sender = (await playerRef(senderId).once("value")).val() || {};
-  const receiver = (await playerRef(transfer.recipientId).once("value")).val() || {};
-  await bot.sendMessage(String(senderId), "✅ TRANSFER SENT\nAmount: " + Number(transfer.amount).toFixed(2) + " Br\nTo: " + (receiver.displayName || receiver.firstName || "Player") + "\nFee: 0 Br\nReference: " + transferId + "\nMain balance: " + Number(sender.balance || 0).toFixed(2) + " Br");
-  await bot.sendMessage(String(transfer.recipientId), "🎁 BONUS RECEIVED\nYou received " + Number(transfer.amount).toFixed(2) + " Br from " + (sender.displayName || sender.firstName || "A player") + ".\nIt was added to your Bonus Balance and cannot be withdrawn directly.");
-  return transfer;
 }
 async function notifyAdmin(message, requestId, withdraw) {
   if (!ADMIN_ID) {
@@ -541,18 +506,14 @@ bot.on("callback_query", async q => {
 
     if (data.startsWith("x:cancel:")) {
       const transferId = data.slice("x:cancel:".length);
-      const ref = db.ref("walletTransfers/" + transferId);
-      const snap = await ref.once("value"); const transfer = snap.val();
-      if (!transfer || String(transfer.senderId) !== id || transfer.status !== "awaiting_confirmation") return bot.sendMessage(chatId, "This transfer can no longer be cancelled.", back());
-      await ref.update({ status: "cancelled", cancelledAt: Date.now() });
+      const cancelled = await cancelPlayerTransfer(db, transferId, id);
+      if (!cancelled) return bot.sendMessage(chatId, "This transfer can no longer be cancelled. If confirmation was started, check its status before retrying.", back());
       await sessionRef(id).remove();
       return bot.sendMessage(chatId, "Transfer cancelled. No money was moved.", back());
     }
     if (data.startsWith("x:confirm:")) {
       const transferId = data.slice("x:confirm:".length);
       const ref = db.ref("walletTransfers/" + transferId);
-      const snap = await ref.once("value"); const transfer = snap.val();
-      if (!transfer || String(transfer.senderId) !== id || !["awaiting_confirmation", "processing", "credit_pending"].includes(transfer.status)) return bot.sendMessage(chatId, "This transfer is no longer available.", back());
       const claim = await ref.transaction(current => {
         if (!current || String(current.senderId) !== id) return;
         if (current.status === "awaiting_confirmation") {
@@ -564,22 +525,36 @@ bot.on("callback_query", async q => {
         return;
       });
       const latest = (await ref.once("value")).val();
-      if (!latest || String(latest.senderId) !== id) {
-        return bot.sendMessage(chatId, "Transfer record not found. No new transfer was made.", back());
-      }
-      if (latest.status === "cancelled") {
-        return bot.sendMessage(chatId, "This transfer was cancelled. No money was moved.", back());
-      }
+      if (!latest || String(latest.senderId) !== id) return bot.sendMessage(chatId, "Transfer record not found. No money was moved by this attempt.", back());
+      if (latest.status === "cancelled") return bot.sendMessage(chatId, "This transfer was cancelled. No money was moved.", back());
       if (latest.status === "completed") {
         await sessionRef(id).remove();
         return bot.sendMessage(chatId, "This transfer has already been completed.", back());
       }
-      if (!["processing", "credit_pending"].includes(latest.status)) {
-        return bot.sendMessage(chatId, "Transfer could not be confirmed. Status: " + String(latest.status || "unknown") + ". Please contact support before trying again.", back());
+      if (!["processing", "credit_pending"].includes(latest.status)) return bot.sendMessage(chatId, "This transfer cannot be processed. Current status: " + String(latest.status || "unknown") + ".", back());
+      try {
+        const result = await processPlayerTransfer(db, transferId, id);
+        if (result.status !== "completed") {
+          return bot.sendMessage(chatId, "⚠️ Your Main Balance was debited, but the recipient’s Bonus credit is still pending. Do not send the money again. Use Confirm Transfer again later or contact support with reference: " + transferId, back());
+        }
+        await sessionRef(id).remove();
+        const sender = (await playerRef(id).once("value")).val() || {};
+        const receiver = (await playerRef(latest.recipientId).once("value")).val() || {};
+        await bot.sendMessage(chatId, "✅ TRANSFER SENT\nAmount: " + Number(latest.amount).toFixed(2) + " Br\nTo: " + (receiver.displayName || receiver.firstName || "Player") + "\nFee: 0 Br\nReference: " + transferId + "\nMain balance: " + Number(sender.balance || 0).toFixed(2) + " Br", back());
+        try {
+          await bot.sendMessage(String(latest.recipientId), "🎁 BONUS RECEIVED\nYou received " + Number(latest.amount).toFixed(2) + " Br from " + (sender.displayName || sender.firstName || "A player") + ".\nIt was added to your Bonus Balance and cannot be withdrawn directly.");
+        } catch (notifyError) {
+          console.error("P2P recipient notification failed:", notifyError.message);
+        }
+        return;
+      } catch (error) {
+        console.error("P2P transfer processing failed:", { transferId, senderId: id, message: error.message });
+        const state = (await ref.once("value")).val() || {};
+        if (state.debitCompleted) {
+          return bot.sendMessage(chatId, "⚠️ Transfer is not yet confirmed complete. Your debit is recorded; do not send again. Contact support with reference: " + transferId, back());
+        }
+        return bot.sendMessage(chatId, "❌ Transfer was not completed. No recipient credit was confirmed. Please check your Main Balance before trying again. Reference: " + transferId, back());
       }
-      await processPlayerTransfer(transferId, id);
-      await sessionRef(id).remove();
-      return;
     }
 
     if (data === "d:telebirr" || data === "d:cbe") {
