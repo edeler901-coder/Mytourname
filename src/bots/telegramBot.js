@@ -2,7 +2,6 @@ const TelegramBot = require("node-telegram-bot-api");
 const crypto = require("crypto");
 const path = require("path");
 const { db } = require("../config/firebase");
-const { createAndProcessTransfer } = require("../services/p2pTransferProcessor");
 const { ENTRY_FEE, PRIZE_SPLIT } = require("../services/tournamentConfig");
 const { parseIncomingPaymentSms, parsePlayerConfirmationSms } = require("../services/depositSmsParser");
 
@@ -42,7 +41,6 @@ function menu() {
       : { text: "🎯 Play Bingo", callback_data: "m:play_bingo" }],
     [{ text: "💳 Deposit", callback_data: "m:deposit" }, { text: "💸 Withdraw", callback_data: "m:withdraw" }],
     [{ text: "💰 Balance", callback_data: "m:balance" }, { text: "👤 Profile", callback_data: "m:profile" }],
-    [{ text: "🔁 Transfer Money", callback_data: "m:transfer" }, { text: "🎁 Bonus & Referrals", callback_data: "m:referrals" }]
   ];
   return { reply_markup: { inline_keyboard: rows } };
 }
@@ -95,7 +93,7 @@ async function requestContact(chatId, id, firstName, referrerId) {
   });
   try {
     await bot.sendPhoto(chatId, WELCOME_IMAGE, {
-      caption: "📱 WELCOME TO BINGO CHAMPIONS\n\nBefore using the bot, please verify your phone number. Tap the button below to share your own Telegram contact. We use it to identify your account and make player-to-player transfers safer.",
+      caption: "📱 WELCOME TO BINGO CHAMPIONS\n\nBefore using the bot, please verify your phone number. Tap the button below to share your own Telegram contact.",
       reply_markup: {
         keyboard: [[{ text: "📱 Share My Contact", request_contact: true }]],
         resize_keyboard: true,
@@ -104,7 +102,7 @@ async function requestContact(chatId, id, firstName, referrerId) {
     });
   } catch (error) {
     console.error("Welcome photo message failed:", error.message);
-    await bot.sendMessage(chatId, "📱 WELCOME TO BINGO CHAMPIONS\n\nBefore using the bot, please verify your phone number. Tap the button below to share your own Telegram contact. We use it to identify your account and make player-to-player transfers safer.", {
+    await bot.sendMessage(chatId, "📱 WELCOME TO BINGO CHAMPIONS\n\nBefore using the bot, please verify your phone number. Tap the button below to share your own Telegram contact.", {
       reply_markup: {
         keyboard: [[{ text: "📱 Share My Contact", request_contact: true }]],
         resize_keyboard: true,
@@ -277,9 +275,6 @@ bot.onText(/^\/(menu|help)$/, async msg => {
 bot.onText(/^\/cancel$/, async msg => {
   try {
     const s = await session(msg.from.id);
-    if (s && s.type === "transfer" && s.step === "transferProcessing") {
-      return bot.sendMessage(msg.chat.id, "Your transfer is already processing. It cannot be cancelled. Please wait for its result.", back());
-    }
     if (s && s.type === "withdraw" && s.step === "method" && s.flowVersion !== 2) {
       // Refund only an unfinished legacy session that had already deducted the amount.
       await playerRef(msg.from.id).transaction(p => {
@@ -380,21 +375,6 @@ bot.on("callback_query", async q => {
       }
     }
 
-    if (data === "t:confirm" || data === "t:cancel") {
-      const current = await session(id);
-      if (!current || current.type !== "transfer" || current.step !== "confirmRecipient") {
-        return bot.sendMessage(chatId, "This transfer session has expired. Please start again.", back());
-      }
-      if (data === "t:cancel") {
-        await sessionRef(id).remove();
-        return bot.sendMessage(chatId, "Transfer cancelled.", back());
-      }
-      await sessionRef(id).update({ step: "transferAmount" });
-      const recipient = (await playerRef(current.recipientId).once("value")).val() || {};
-      const displayName = recipient.username ? "@" + recipient.username : (recipient.firstName || "Player");
-      return bot.sendMessage(chatId, "ለ " + displayName + " ለመላክ የሚፈልጉትን የብር መጠን ያስገቡ።");
-    }
-
     if (data === "p:change") {
       const account = (await playerRef(id).once("value")).val() || {};
       if (account.phoneVerified !== true || !account.phoneNumber) {
@@ -427,10 +407,6 @@ bot.on("callback_query", async q => {
         });
       }
       if (action === "withdraw") return begin(chatId, id, "withdraw", "💸 የሚያወጡትን የገንዘብ መጠን በብር ያስገቡ።");
-      if (action === "transfer") {
-        await sessionRef(id).set({ type: "transfer", step: "recipientPhone", updatedAt: Date.now() });
-        return bot.sendMessage(chatId, "🔁 የተቀባዩን የስልክ ቁጥር ያስገቡ\n(ለምሳሌ፦ 0912345678)");
-      }
       if (action === "profile") {
         const p = await ensureWalletFields(id);
         const currentName = p.displayName || "Not set";
@@ -884,77 +860,6 @@ bot.on("message", async msg => {
       );
       return bot.sendMessage(msg.chat.id, "✅ የማውጣት ጥያቄዎ ተልኳል። " + s.amount + " ብር ተይዟል።", back());
     }
-    if (s.type === "transfer" && s.step === "recipientPhone") {
-      const phoneNumber = normalizeEthiopianPhone(value);
-      if (!phoneNumber) return bot.sendMessage(msg.chat.id, "Enter a valid registered Ethiopian mobile number, such as 0912345678.");
-      const ownPhone = (await playerRef(id).child("phoneNumber").once("value")).val();
-      if (phoneNumber === ownPhone) {
-        return bot.sendMessage(msg.chat.id, "You cannot transfer money to your own account. Enter another player's phone number.");
-      }
-      const indexed = (await db.ref("phoneNumberIndex/" + phoneNumber).once("value")).val();
-      if (!indexed) return bot.sendMessage(msg.chat.id, "በዚህ ስልክ ቁጥር የተመዘገበ ተጫዋች የለም። እባክዎ ቁጥሩን ደግመው ያረጋግጡ።");
-      const recipientId = String(indexed);
-      const recipient = (await playerRef(recipientId).once("value")).val();
-      if (!recipient || recipient.phoneVerified !== true || recipient.phoneNumber !== phoneNumber) {
-        return bot.sendMessage(msg.chat.id, "በዚህ ስልክ ቁጥር የተመዘገበ ተጫዋች አልተገኘም። ቁጥሩን አረጋግጠው እንደገና ይሞክሩ።");
-      }
-      const recipientName = recipient.username ? "@" + recipient.username : (recipient.firstName || "Player");
-      await sessionRef(id).set({
-        type: "transfer",
-        step: "confirmRecipient",
-        recipientId,
-        recipientPhone: phoneNumber,
-        updatedAt: Date.now()
-      });
-      return bot.sendMessage(msg.chat.id, "ከመቀጠልዎ በፊት የገንዘብ ተቀባዩን ያረጋግጡ።\n\nተጫዋች፦ " + recipientName + " ስልክ፦ " + phoneNumber, {
-        reply_markup: { inline_keyboard: [[
-          { text: "✅ Confirm Recipient", callback_data: "t:confirm" },
-          { text: "❌ Cancel", callback_data: "t:cancel" }
-        ]] }
-      });
-    }
-    if (s.type === "transfer" && s.step === "transferAmount") {
-      const amount = validAmount(value);
-      if (!amount) return bot.sendMessage(msg.chat.id, "Enter a whole-number transfer amount of at least 10 Br.");
-
-      const requestId = "telegram:" + msg.chat.id + ":" + msg.message_id;
-      const transfer = await createAndProcessTransfer(db, {
-        senderId: id,
-        recipientId: s.recipientId,
-        amount,
-        requestId
-      });
-      await sessionRef(id).remove();
-
-      if (transfer.status === "failed") {
-        const message = transfer.reason === "insufficient_funds"
-          ? "Transfer failed. Check your main balance."
-          : "Transfer could not be completed. No money was sent.";
-        return bot.sendMessage(msg.chat.id, message, back());
-      }
-      if (transfer.status === "refunded") {
-        return bot.sendMessage(msg.chat.id, "Transfer failed. The amount has been returned to your main balance. Reference: " + transfer.transferId, back());
-      }
-      if (transfer.status !== "completed") {
-        return bot.sendMessage(msg.chat.id, "Your transfer is still processing. Do not submit it again. Reference: " + transfer.transferId + "\n\nPlease check your balance and transaction history shortly.", back());
-      }
-
-      const transferId = transfer.transferId;
-      const senderProfile = (await playerRef(id).once("value")).val() || {};
-      const recipient = (await playerRef(s.recipientId).once("value")).val() || {};
-      await bot.sendMessage(msg.chat.id,
-        "Transfer successful!\n```\nReceiver phone:   " + recipient.phoneNumber +
-        "\nAmount:           " + amount + "ETB" +
-        "\nreference:        " + transferId + "\n```",
-        { ...back(), parse_mode: "Markdown" }
-      );
-      await bot.sendMessage(s.recipientId,
-        "Money Received\n```\nSender phone:     " + senderProfile.phoneNumber +
-        "\nReceiver phone:   " + recipient.phoneNumber +
-        "\nAmount:           " + amount + "ETB" +
-        "\nreference:        " + transferId + "\n```",
-        { parse_mode: "Markdown" }
-      );
     }
   } catch (e) {
     console.error("Bot message handler error:", e);
