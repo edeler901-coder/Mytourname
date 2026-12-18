@@ -40,7 +40,8 @@ async function processPlayerTransfer(db, transferId, senderId) {
   let creditProblem = null;
   const credit = await playerRef(db, transfer.recipientId).transaction(player => {
     creditProblem = null;
-    if (!player || player.phoneVerified !== true) { creditProblem = "recipient_unavailable"; return; }
+    if (!player) { creditProblem = "recipient_missing"; return null; }
+    if (player.phoneVerified !== true) { creditProblem = "recipient_phone_unverified"; return; }
     player.transferCredits = player.transferCredits || {};
     player.transactions = player.transactions || {};
     const prior = player.transferCredits[transferId];
