@@ -24,6 +24,7 @@ bot.setMyCommands([
   { command: "start", description: "Start Bot" },
   { command: "instructions", description: "How to play" },
   { command: "history", description: "Transaction history" },
+  { command: "transfer", description: "Send money to another player" },
   { command: "notifications", description: "Manage match notifications" },
   { command: "support", description: "Get support" }
 ]).catch(error => console.error("Bot commands setup failed:", error.message));
@@ -41,6 +42,7 @@ function menu() {
       : { text: "🎯 Play Bingo", callback_data: "m:play_bingo" }],
     [{ text: "💳 Deposit", callback_data: "m:deposit" }, { text: "💸 Withdraw", callback_data: "m:withdraw" }],
     [{ text: "💰 Balance", callback_data: "m:balance" }, { text: "👤 Profile", callback_data: "m:profile" }],
+    [{ text: "🔁 Transfer", callback_data: "m:transfer" }],
   ];
   return { reply_markup: { inline_keyboard: rows } };
 }
@@ -224,6 +226,42 @@ async function begin(chatId, id, type, prompt) {
   await sessionRef(id).set({ type, step: "amount", updatedAt: Date.now() });
   await bot.sendMessage(chatId, prompt);
 }
+async function processPlayerTransfer(transferId, senderId) {
+  const transferRef = db.ref("walletTransfers/" + transferId);
+  const transfer = (await transferRef.once("value")).val();
+  if (!transfer || String(transfer.senderId) !== String(senderId)) throw new Error("Transfer record not found.");
+  if (transfer.status === "completed") return transfer;
+  const debit = await playerRef(senderId).transaction(p => {
+    if (!p || p.phoneVerified !== true) return;
+    p.transferDebits = p.transferDebits || {}; p.transactions = p.transactions || {};
+    if (p.transferDebits[transferId]) return p;
+    if (Number(p.balance || 0) < Number(transfer.amount)) return;
+    p.balance = Number(p.balance || 0) - Number(transfer.amount);
+    p.transferDebits[transferId] = { amount: Number(transfer.amount), recipientId: String(transfer.recipientId), debitedAt: Date.now() };
+    p.transactions[transferId] = { type: "player_transfer_sent", amount: Number(transfer.amount), recipientId: String(transfer.recipientId), status: "completed", createdAt: Number(transfer.createdAt || Date.now()) };
+    return p;
+  });
+  if (!debit.committed || !debit.snapshot.child("transferDebits/" + transferId).exists()) throw new Error("Your Main Balance is insufficient or unavailable.");
+  const credit = await playerRef(transfer.recipientId).transaction(p => {
+    if (!p || p.phoneVerified !== true) return;
+    p.transferCredits = p.transferCredits || {}; p.transactions = p.transactions || {};
+    if (p.transferCredits[transferId]) return p;
+    p.bonusBalance = Number(p.bonusBalance || 0) + Number(transfer.amount);
+    p.transferCredits[transferId] = { amount: Number(transfer.amount), senderId: String(senderId), creditedAt: Date.now() };
+    p.transactions[transferId] = { type: "player_transfer_received", amount: Number(transfer.amount), senderId: String(senderId), wallet: "bonusBalance", status: "completed", createdAt: Number(transfer.createdAt || Date.now()) };
+    return p;
+  });
+  if (!credit.committed || !credit.snapshot.child("transferCredits/" + transferId).exists()) {
+    await transferRef.update({ status: "credit_pending", debitCompleted: true, updatedAt: Date.now() });
+    throw new Error("Receiver credit is pending. Retry confirmation using reference " + transferId);
+  }
+  await transferRef.update({ status: "completed", debitCompleted: true, creditCompleted: true, completedAt: Date.now(), updatedAt: Date.now() });
+  const sender = (await playerRef(senderId).once("value")).val() || {};
+  const receiver = (await playerRef(transfer.recipientId).once("value")).val() || {};
+  await bot.sendMessage(String(senderId), "✅ TRANSFER SENT\nAmount: " + Number(transfer.amount).toFixed(2) + " Br\nTo: " + (receiver.displayName || receiver.firstName || "Player") + "\nFee: 0 Br\nReference: " + transferId + "\nMain balance: " + Number(sender.balance || 0).toFixed(2) + " Br");
+  await bot.sendMessage(String(transfer.recipientId), "🎁 BONUS RECEIVED\nYou received " + Number(transfer.amount).toFixed(2) + " Br from " + (sender.displayName || sender.firstName || "A player") + ".\nIt was added to your Bonus Balance and cannot be withdrawn directly.");
+  return transfer;
+}
 async function notifyAdmin(message, requestId, withdraw) {
   if (!ADMIN_ID) {
     console.warn("ADMIN_ID is not configured; money request saved without admin notification.");
@@ -283,9 +321,21 @@ bot.onText(/^\/cancel$/, async msg => {
         return p;
       });
     }
+    if (s && s.type === "player_transfer" && s.transferId) {
+      await db.ref("walletTransfers/" + s.transferId).transaction(current => {
+        if (current && current.status === "awaiting_confirmation") { current.status = "cancelled"; current.cancelledAt = Date.now(); }
+        return current;
+      });
+    }
     await sessionRef(msg.from.id).remove();
     await bot.sendMessage(msg.chat.id, "Operation cancelled.", back());
   } catch (e) { console.error("Cancel error:", e); }
+});
+bot.onText(/^\/transfer$/, async msg => {
+  const id = String(msg.from.id);
+  if (!(await isPhoneVerified(id))) return requestContact(msg.chat.id, id, msg.from.first_name, null);
+  await sessionRef(id).set({ type: "player_transfer", step: "phone", updatedAt: Date.now() });
+  return bot.sendMessage(msg.chat.id, "Enter the recipient’s verified Ethiopian phone number (09xxxxxxxx or 07xxxxxxxx). Minimum 10 Br; fee 0 Br. Send /cancel to stop.");
 });
 bot.onText(/^\/balance$/, async msg => {
   if (!(await isPhoneVerified(msg.from.id))) {
@@ -407,6 +457,10 @@ bot.on("callback_query", async q => {
         });
       }
       if (action === "withdraw") return begin(chatId, id, "withdraw", "💸 የሚያወጡትን የገንዘብ መጠን በብር ያስገቡ።");
+      if (action === "transfer") {
+        await sessionRef(id).set({ type: "player_transfer", step: "phone", updatedAt: Date.now() });
+        return bot.sendMessage(chatId, "Enter the recipient’s verified Ethiopian phone number (09xxxxxxxx or 07xxxxxxxx). Minimum 10 Br; fee 0 Br. Send /cancel to stop.");
+      }
       if (action === "profile") {
         const p = await ensureWalletFields(id);
         const currentName = p.displayName || "Not set";
@@ -483,6 +537,33 @@ bot.on("callback_query", async q => {
         }
         return bot.sendMessage(chatId, wins.length ? "🏅 YOUR RECENT WINS\n\n" + wins.join("\n") : "No wins have been recorded for your account yet.", back());
       }
+    }
+
+    if (data.startsWith("x:cancel:")) {
+      const transferId = data.slice("x:cancel:".length);
+      const ref = db.ref("walletTransfers/" + transferId);
+      const snap = await ref.once("value"); const transfer = snap.val();
+      if (!transfer || String(transfer.senderId) !== id || transfer.status !== "awaiting_confirmation") return bot.sendMessage(chatId, "This transfer can no longer be cancelled.", back());
+      await ref.update({ status: "cancelled", cancelledAt: Date.now() });
+      await sessionRef(id).remove();
+      return bot.sendMessage(chatId, "Transfer cancelled. No money was moved.", back());
+    }
+    if (data.startsWith("x:confirm:")) {
+      const transferId = data.slice("x:confirm:".length);
+      const ref = db.ref("walletTransfers/" + transferId);
+      const snap = await ref.once("value"); const transfer = snap.val();
+      if (!transfer || String(transfer.senderId) !== id || !["awaiting_confirmation", "processing", "credit_pending"].includes(transfer.status)) return bot.sendMessage(chatId, "This transfer is no longer available.", back());
+      if (transfer.status === "awaiting_confirmation") {
+        const claim = await ref.transaction(current => {
+          if (!current || String(current.senderId) !== id || current.status !== "awaiting_confirmation") return;
+          current.status = "processing"; current.confirmedAt = Date.now(); return current;
+        });
+        const latest = claim.snapshot.val();
+        if (!claim.committed && (!latest || !["processing", "credit_pending"].includes(latest.status))) return bot.sendMessage(chatId, "This transfer was already cancelled or processed.", back());
+      }
+      await processPlayerTransfer(transferId, id);
+      await sessionRef(id).remove();
+      return;
     }
 
     if (data === "d:telebirr" || data === "d:cbe") {
@@ -660,6 +741,33 @@ bot.on("message", async msg => {
       } catch (error) {
         return bot.sendMessage(msg.chat.id, error.message || "Unable to change your display name. Please try again.", back());
       }
+    }
+
+    if (s.type === "player_transfer" && s.step === "phone") {
+      const phoneNumber = normalizeEthiopianPhone(value);
+      if (!phoneNumber) return bot.sendMessage(msg.chat.id, "Enter a valid Ethiopian mobile number: 09xxxxxxxx or 07xxxxxxxx.");
+      const recipientIdValue = (await db.ref("phoneNumberIndex/" + phoneNumber).once("value")).val();
+      if (!recipientIdValue) return bot.sendMessage(msg.chat.id, "No registered player was found with that verified phone number. Try again or send /cancel.");
+      const recipientId = String(recipientIdValue);
+      if (recipientId === id) return bot.sendMessage(msg.chat.id, "You cannot transfer to your own account. Enter another player’s phone number.");
+      const recipient = (await playerRef(recipientId).once("value")).val();
+      if (!recipient || recipient.phoneVerified !== true || normalizeEthiopianPhone(recipient.phoneNumber) !== phoneNumber) return bot.sendMessage(msg.chat.id, "That number is not linked to an active verified player account. Try again.");
+      await sessionRef(id).update({ step: "amount", recipientId, recipientPhone: phoneNumber, recipientName: recipient.displayName || recipient.firstName || "Player" });
+      return bot.sendMessage(msg.chat.id, "Recipient: " + (recipient.displayName || recipient.firstName || "Player") + "\nPhone: " + phoneNumber + "\n\nEnter the amount in whole Birr. Minimum: 10 Br. Fee: 0 Br.");
+    }
+    if (s.type === "player_transfer" && s.step === "amount") {
+      const amount = validAmount(value);
+      if (!amount || amount > 1000000) return bot.sendMessage(msg.chat.id, "Enter a whole Birr amount from 10 to 1,000,000 Br.");
+      const sender = (await playerRef(id).once("value")).val();
+      if (!sender || Number(sender.balance || 0) < amount) return bot.sendMessage(msg.chat.id, "Your Main Balance is not enough. Transfers are deducted from Main Balance only.");
+      const recipient = (await playerRef(s.recipientId).once("value")).val();
+      if (!recipient || recipient.phoneVerified !== true || normalizeEthiopianPhone(recipient.phoneNumber) !== s.recipientPhone) { await sessionRef(id).remove(); return bot.sendMessage(msg.chat.id, "Recipient verification failed. Please start again.", back()); }
+      const transferId = crypto.randomUUID();
+      const transfer = { transferId, senderId: id, recipientId: String(s.recipientId), senderPhone: normalizeEthiopianPhone(sender.phoneNumber), recipientPhone: s.recipientPhone, amount, fee: 0, status: "awaiting_confirmation", createdAt: Date.now() };
+      const created = await db.ref("walletTransfers/" + transferId).transaction(current => current || transfer);
+      if (!created.committed || !created.snapshot.val() || String(created.snapshot.val().senderId) !== id) throw new Error("Unable to create transfer confirmation record.");
+      await sessionRef(id).set({ type: "player_transfer", step: "confirm", transferId, updatedAt: Date.now() });
+      return bot.sendMessage(msg.chat.id, "🔁 CONFIRM TRANSFER\n\nTo: " + (recipient.displayName || recipient.firstName || "Player") + "\nPhone: " + s.recipientPhone + "\nAmount: " + amount + " Br\nFee: 0 Br\nTotal: " + amount + " Br\n\nThis will be deducted from your Main Balance and added to the receiver’s Bonus Balance. Bonus transfers cannot be withdrawn directly.\n\nConfirm?", { reply_markup: { inline_keyboard: [[{ text: "✅ Confirm Transfer", callback_data: "x:confirm:" + transferId }], [{ text: "❌ Cancel", callback_data: "x:cancel:" + transferId }]] } });
     }
 
     if (s.type === "deposit" && s.step === "amount") {
