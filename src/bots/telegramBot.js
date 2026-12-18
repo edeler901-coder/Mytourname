@@ -2,7 +2,7 @@ const TelegramBot = require("node-telegram-bot-api");
 const crypto = require("crypto");
 const path = require("path");
 const { db } = require("../config/firebase");
-const { createAndProcessTransfer } = require("../services/walletTransfer");
+const { createAndProcessTransfer } = require("../services/p2pTransferProcessor");
 const { ENTRY_FEE, PRIZE_SPLIT } = require("../services/tournamentConfig");
 const { parseIncomingPaymentSms, parsePlayerConfirmationSms } = require("../services/depositSmsParser");
 
