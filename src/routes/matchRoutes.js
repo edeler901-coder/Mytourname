@@ -159,10 +159,7 @@ router.get("/api/player/match", requireTelegramAuth, async (req, res) => {
     const { tournamentDate, group } =
       await getPlayerMatch(telegramId);
 
-    const state = await getMatchState(
-      tournamentDate,
-      group.matchId
-    );
+    const state = await getMatchState(tournamentDate, group.matchId, { cache: true });
 
     if (!state) {
       return res.json({
@@ -172,20 +169,12 @@ router.get("/api/player/match", requireTelegramAuth, async (req, res) => {
       });
     }
 
-    const selection = await getBoardSelectionState(
-      tournamentDate,
-      group.matchId,
-      telegramId
-    );
+    const selection = await getBoardSelectionState(tournamentDate, group.matchId, telegramId, { cache: true });
 
     let card = null;
 
     if (selection.selectedBoardNumber) {
-      card = await getPlayerCard(
-        tournamentDate,
-        group.matchId,
-        telegramId
-      );
+      card = await getPlayerCard(tournamentDate, group.matchId, telegramId, { cache: true });
     }
 
     return res.json({
