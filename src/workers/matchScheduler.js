@@ -32,6 +32,8 @@ const sentNotificationFlags = new Set();
 const completedStatsSynced = new Set();
 const progressionRecoveryDates = new Set();
 const statsSyncRetryAt = new Map();
+let scheduleCache = { date: null, at: 0, value: null };
+const completedSkip = new Set();
 
 async function syncCompletedMatchStats(tournamentDate, matchId) {
   const key = `${tournamentDate}_${matchId}`;
@@ -228,13 +230,15 @@ async function processScheduledMatches() {
   try {
     const tournamentDate = getAddisDate();
 
-    const tournamentSnapshot = await db
-      .ref(`tournaments/${tournamentDate}`)
-      .once("value");
-
-    if (!tournamentSnapshot.exists()) return;
-
-    const tournament = tournamentSnapshot.val();
+    let tournament;
+    if (scheduleCache.date === tournamentDate && Date.now() - scheduleCache.at < 10000) {
+      tournament = scheduleCache.value;
+    } else {
+      const tournamentSnapshot = await db.ref(`tournaments/${tournamentDate}`).once("value");
+      tournament = tournamentSnapshot.exists() ? tournamentSnapshot.val() : null;
+      scheduleCache = { date: tournamentDate, at: Date.now(), value: tournament };
+    }
+    if (!tournament) return;
 
     // Process every valid assigned tournament regardless of its top-level
     // progress label. Match status and each match schedule control execution;
@@ -284,6 +288,11 @@ async function processScheduledMatches() {
           initializedMatches.add(matchKey);
         }
 
+        // Skip finished matches and matches more than 5 minutes from start.
+        const earlyTime = new Date(group.scheduledAt).getTime();
+        if (completedSkip.has(matchKey) ||
+            (Number.isFinite(earlyTime) && earlyTime - Date.now() > 300000)) continue;
+
         // Read the current status before attempting to open board selection.
         // Completed matches must never receive another board-selection transaction.
         let state = await getMatchState(
@@ -297,7 +306,7 @@ async function processScheduledMatches() {
         }
 
         if (state.status === "completed") {
-          await syncCompletedMatchStats(tournamentDate, group.matchId);
+          if (await syncCompletedMatchStats(tournamentDate, group.matchId)) completedSkip.add(matchKey);
           continue;
         }
 
@@ -452,7 +461,7 @@ async function processScheduledMatches() {
 
         // Retry completed-match statistics safely after any process restart.
         if (state && state.status === "completed") {
-          await syncCompletedMatchStats(tournamentDate, group.matchId);
+          if (await syncCompletedMatchStats(tournamentDate, group.matchId)) completedSkip.add(matchKey);
           continue;
         }
 

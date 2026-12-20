@@ -13,6 +13,7 @@ const { createRoutes: createWebhookRoutes } = require("./routes/webhookRoutes");
 
 const {
   getMatchState,
+  readMatchValue,
   getBoardSelectionState,
   selectBoard,
   getPlayerCard,
@@ -62,11 +63,7 @@ async function getPlayerMatch(telegramId) {
 
   // The assignment is updated whenever the player advances to a new round.
   // Match state is stored separately under /matches/{matchId}.
-  const matchSnapshot = await db
-    .ref(`tournaments/${tournamentDate}/matches/${assignment.matchId}`)
-    .once("value");
-
-  const group = matchSnapshot.val();
+  const group = await readMatchValue(tournamentDate, assignment.matchId, true);
 
   if (!group || !Array.isArray(group.players) ||
       !group.players.some(player =>

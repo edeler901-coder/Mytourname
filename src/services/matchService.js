@@ -1,5 +1,5 @@
 const { db } = require("../config/firebase");
-const { getPlayerDisplayName } = require("./playerNames");
+const { getPlayerDisplayName, getCachedPlayerDisplayName } = require("./playerNames");
 const {
   TOTAL_BOARDS,
   ensureBoardCatalog
@@ -26,18 +26,36 @@ async function initializeCatalog() {
 
   return catalogPromise;
 }
+let boardCatalogCache = null;
 async function getPermanentBoard(boardNumber) {
-  const snapshot = await db.ref(
-    `gameConfig/boardCatalog/${boardNumber}`
-  ).once("value");
-
-  const board = snapshot.val();
-
-  if (!board || !board.card) {
-    throw new Error(`Permanent board ${boardNumber} not found.`);
+  if (!boardCatalogCache) {
+    const all = await db.ref("gameConfig/boardCatalog").once("value");
+    boardCatalogCache = all.val() || {};
   }
-
+  let board = boardCatalogCache[boardNumber];
+  if (!board || !board.card) {
+    const snapshot = await db.ref(`gameConfig/boardCatalog/${boardNumber}`).once("value");
+    board = snapshot.val();
+    if (board && board.card) boardCatalogCache[boardNumber] = board;
+  }
+  if (!board || !board.card) throw new Error(`Permanent board ${boardNumber} not found.`);
   return board;
+}
+
+// Read-only shared cache (1s) used by player polls. Writers never use it.
+const matchReadCache = new Map();
+function readMatchValue(tournamentDate, matchId, useCache) {
+  const key = tournamentDate + "_" + matchId;
+  if (useCache) {
+    const hit = matchReadCache.get(key);
+    if (hit && Date.now() - hit.at < 1000) return hit.promise;
+  }
+  const promise = db.ref(`tournaments/${tournamentDate}/matches/${matchId}`).once("value").then(s => s.val());
+  if (useCache) {
+    matchReadCache.set(key, { at: Date.now(), promise });
+    promise.catch(() => matchReadCache.delete(key));
+  }
+  return promise;
 }
 
 function generateNumberPool() {
@@ -356,19 +374,10 @@ async function openBoardSelection(tournamentDate, matchId) {
 // GET BOARD SELECTION STATE
 // =====================================
 
-async function getBoardSelectionState(
-  tournamentDate,
-  matchId,
-  telegramId
-) {
+async function getBoardSelectionState(tournamentDate, matchId, telegramId, opts) {
   telegramId = String(telegramId);
 
-  const snapshot = await getMatchRef(
-    tournamentDate,
-    matchId
-  ).once("value");
-
-  const match = snapshot.val();
+  const match = await readMatchValue(tournamentDate, matchId, opts && opts.cache);
 
   if (!match) {
     throw new Error("Match not found.");
@@ -536,19 +545,10 @@ async function selectBoard(
 // GET PLAYER'S PERMANENT BOARD
 // =====================================
 
-async function getPlayerCard(
-  tournamentDate,
-  matchId,
-  telegramId
-) {
+async function getPlayerCard(tournamentDate, matchId, telegramId, opts) {
   telegramId = String(telegramId);
 
-  const snapshot = await getMatchRef(
-    tournamentDate,
-    matchId
-  ).once("value");
-
-  const match = snapshot.val();
+  const match = await readMatchValue(tournamentDate, matchId, opts && opts.cache);
 
   if (!match) {
     throw new Error("Match not found.");
@@ -965,7 +965,7 @@ async function getWinnerBoardEntries(match) {
       isSimulator: player.isSimulator === true,
       card: permanentBoard.card,
       boardNumber: Number(boardNumber),
-      displayName: await getPlayerDisplayName(player)
+      displayName: await getCachedPlayerDisplayName(player)
     });
   }
 
@@ -1405,13 +1405,8 @@ async function syncMatchStats(tournamentDate, matchId) {
 // GET PUBLIC MATCH STATE
 // =====================================
 
-async function getMatchState(tournamentDate, matchId) {
-  const snapshot = await getMatchRef(
-    tournamentDate,
-    matchId
-  ).once("value");
-
-  const match = snapshot.val();
+async function getMatchState(tournamentDate, matchId, opts) {
+  const match = await readMatchValue(tournamentDate, matchId, opts && opts.cache);
 
   if (!match) return null;
 
@@ -1468,3 +1463,13 @@ module.exports = {
 
   getMatchState
 };
+
+for (const name of ["createMatch","selectBoard","openBoardSelection","startMatch","callNextNumber","evaluateMatchWinner","claimWinner","setPlayerMark"]) {
+  const original = module.exports[name];
+  module.exports[name] = async (...args) => {
+    try { return await original(...args); } finally { matchReadCache.delete(args[0] + "_" + args[1]); }
+  };
+}
+module.exports.getPermanentBoard = getPermanentBoard;
+module.exports.readMatchValue = readMatchValue;
+module.exports.clearMatchReadCache = () => matchReadCache.clear();

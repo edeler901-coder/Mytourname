@@ -37,4 +37,16 @@ async function getPlayerDisplayName(player) {
   return String(player.displayName || player.firstName || player.first_name || "Player");
 }
 
-module.exports = { getPlayerDisplayName };
+const nameCache = new Map();
+async function getCachedPlayerDisplayName(player) {
+  const id = String((player && (player.telegramId || player.playerId || player.id)) || "");
+  if (!id) return getPlayerDisplayName(player);
+  const key = (player.isSimulator === true ? "s:" : "p:") + id;
+  const hit = nameCache.get(key);
+  if (hit && Date.now() - hit.at < 60000) return hit.value;
+  const value = await getPlayerDisplayName(player);
+  nameCache.set(key, { at: Date.now(), value });
+  return value;
+}
+
+module.exports = { getPlayerDisplayName, getCachedPlayerDisplayName };
