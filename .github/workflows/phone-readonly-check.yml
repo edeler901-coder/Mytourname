@@ -1,0 +1,22 @@
+name: Phone read-only integration checks
+
+on:
+  push:
+    branches: [ "phone-readonly-link" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install --no-audit --no-fund
+      - name: Check changed backend JavaScript
+        run: |
+          node --check src/app.js
+          node --check src/routes/phoneReadOnlyRoutes.js
+      - run: npm test
