@@ -1,0 +1,10 @@
+const test = require("node:test"), assert = require("node:assert/strict");
+let reads = 0;
+const data = { gameConfig: { boardCatalog: { 1: { boardNumber: 1, card: { B: [1] } } } }, tournaments: { d: { matches: { m1: { matchId: "m1", status: "scheduled", players: [] } } } } };
+const get = p => p.split("/").reduce((o, k) => o && o[k], data);
+const fp = require.resolve("../src/config/firebase");
+require.cache[fp] = { id: fp, filename: fp, loaded: true, exports: { admin: {}, db: { ref: p => ({ once: async () => { reads++; return { val: () => get(p), exists: () => get(p) != null }; } }) } } };
+const ms = require("../src/services/matchService");
+test("board catalog costs one read for 100 lookups", async () => { reads = 0; for (let i = 0; i < 100; i++) await ms.getPermanentBoard(1); assert.equal(reads, 1); });
+test("player polls share one match read", async () => { ms.clearMatchReadCache(); reads = 0; await Promise.all(Array.from({ length: 10 }, () => ms.getMatchState("d", "m1", { cache: true }))); assert.equal(reads, 1); });
+test("uncached reads always hit Firebase", async () => { reads = 0; await ms.getMatchState("d", "m1"); await ms.getMatchState("d", "m1"); assert.equal(reads, 2); });
