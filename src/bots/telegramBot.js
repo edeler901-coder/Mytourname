@@ -803,7 +803,7 @@ bot.on("message", async msg => {
       const created = await db.ref("walletTransfers/" + transferId).transaction(current => current || transfer);
       if (!created.committed || !created.snapshot.val() || String(created.snapshot.val().senderId) !== id) throw new Error("Unable to create transfer confirmation record.");
       await sessionRef(id).set({ type: "player_transfer", step: "confirm", transferId, updatedAt: Date.now() });
-      return bot.sendMessage(msg.chat.id, "🔁 CONFIRM TRANSFER\n\nTo: " + (recipient.displayName || recipient.firstName || "Player") + "\nPhone: " + s.recipientPhone + "\nAmount: " + amount + " Br\nFee: 0 Br\nTotal: " + amount + " Br\n\nThis will be deducted from your Main Balance and added to the receiver’s Bonus Balance. Bonus transfers cannot be withdrawn directly.\n\nConfirm?", { reply_markup: { inline_keyboard: [[{ text: "✅ Confirm Transfer", callback_data: "x:confirm:" + transferId }], [{ text: "❌ Cancel", callback_data: "x:cancel:" + transferId }]] } });
+      return bot.sendMessage(msg.chat.id, "🔁 ዝውውሩን ያረጋግጡ\n\nለ፦ " + (recipient.displayName || recipient.firstName || "Player") + " ስልክ፦ " + s.recipientPhone + " መጠን፦ " + amount + " Br ክፍያ፦ 0 Br ጠቅላላ፦ " + amount + " Br\n\nያረጋግጣሉ?", { reply_markup: { inline_keyboard: [[{ text: "✅ አረጋግጥ", callback_data: "x:confirm:" + transferId }], [{ text: "❌ ሰርዝ", callback_data: "x:cancel:" + transferId }]] } });
     }
 
     if (s.type === "deposit" && s.step === "amount") {
