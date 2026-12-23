@@ -782,7 +782,7 @@ bot.on("message", async msg => {
       const recipient = (await playerRef(recipientId).once("value")).val();
       if (!recipient || recipient.phoneVerified !== true || normalizeEthiopianPhone(recipient.phoneNumber) !== phoneNumber) return bot.sendMessage(msg.chat.id, "That number is not linked to an active verified player account. Try again.");
       await sessionRef(id).update({ step: "amount", recipientId, recipientPhone: phoneNumber, recipientName: recipient.displayName || recipient.firstName || "Player" });
-      return bot.sendMessage(msg.chat.id, "Recipient: " + (recipient.displayName || recipient.firstName || "Player") + "\nPhone: " + phoneNumber + "\n\nEnter the amount in whole Birr. Minimum: 10 Br. Fee: 0 Br.");
+      return bot.sendMessage(msg.chat.id, "ተቀባይ፦ " + (recipient.displayName || recipient.firstName || "Player") + "\nስልክ፦ " + phoneNumber + "\n\nየብር መጠን ያስገቡ።\nዝቅተኛ መጠን፦ 10 Br\nክፍያ፦ 0 Br");
     }
     if (s.type === "player_transfer" && s.step === "amount") {
       const amount = validAmount(value);
