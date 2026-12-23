@@ -778,7 +778,7 @@ bot.on("message", async msg => {
       const recipientIdValue = (await db.ref("phoneNumberIndex/" + phoneNumber).once("value")).val();
       if (!recipientIdValue) return bot.sendMessage(msg.chat.id, "በዚህ የተረጋገጠ ስልክ ቁጥር የተመዘገበ ተጫዋች አልተገኘም። እንደገና ይሞክሩ ⏳");
       const recipientId = String(recipientIdValue);
-      if (recipientId === id) return bot.sendMessage(msg.chat.id, "You cannot transfer to your own account. Enter another player’s phone number.");
+      if (recipientId === id) return bot.sendMessage(msg.chat.id, "ወደ ራስዎ ሂሳብ ገንዘብ ማስተላለፍ አይችሉም። የሌላ ተጫዋች ስልክ ቁጥር ያስገቡ።");
       const recipient = (await playerRef(recipientId).once("value")).val();
       if (!recipient || recipient.phoneVerified !== true || normalizeEthiopianPhone(recipient.phoneNumber) !== phoneNumber) return bot.sendMessage(msg.chat.id, "That number is not linked to an active verified player account. Try again.");
       await sessionRef(id).update({ step: "amount", recipientId, recipientPhone: phoneNumber, recipientName: recipient.displayName || recipient.firstName || "Player" });
