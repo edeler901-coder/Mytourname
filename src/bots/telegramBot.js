@@ -75,7 +75,7 @@ function formatTransferReceipt(wallet, heading, action, counterparty, amount, tr
     "\n\n" + action + ":         " + Number(amount).toFixed(2) + " Br" +
     "\nFee:              0.00 Br" +
     "\n" + (action === "Sent to" ? "Recipient:        " : "Sender:           ") + counterparty +
-    "\nReference:        " + transferId + "\n```";
+    "\nReference:        " + String(transferId).padStart(5, "0").slice(-5) + "\n```";
 }
 const playerRef = id => db.ref("players/" + String(id));
 const sessionRef = id => db.ref("botSessions/" + String(id));
@@ -566,7 +566,7 @@ bot.on("callback_query", async q => {
           "Sent to",
           receiver.displayName || receiver.firstName || "Player",
           latest.amount,
-          transferId
+          latest.publicReference || String(transferId).slice(-5)
         ), { ...back(), parse_mode: "Markdown" });
         try {
           await bot.sendMessage(String(latest.recipientId), formatTransferReceipt(
@@ -575,7 +575,7 @@ bot.on("callback_query", async q => {
             "Received from",
             sender.displayName || sender.firstName || "A player",
             latest.amount,
-            transferId
+            latest.publicReference || String(transferId).slice(-5)
           ), { parse_mode: "Markdown" });
         } catch (notifyError) {
           console.error("P2P recipient notification failed:", notifyError.message);
@@ -792,7 +792,14 @@ bot.on("message", async msg => {
       const recipient = (await playerRef(s.recipientId).once("value")).val();
       if (!recipient || recipient.phoneVerified !== true || normalizeEthiopianPhone(recipient.phoneNumber) !== s.recipientPhone) { await sessionRef(id).remove(); return bot.sendMessage(msg.chat.id, "Recipient verification failed. Please start again.", back()); }
       const transferId = crypto.randomUUID();
-      const transfer = { transferId, senderId: id, recipientId: String(s.recipientId), senderPhone: normalizeEthiopianPhone(sender.phoneNumber), recipientPhone: s.recipientPhone, amount, fee: 0, status: "awaiting_confirmation", createdAt: Date.now() };
+      let publicReference = null;
+      for (let attempt = 0; attempt < 20 && !publicReference; attempt++) {
+        const candidate = String(crypto.randomInt(10000, 100000));
+        const reservation = await db.ref("walletTransferReferences/" + candidate).transaction(current => current || transferId);
+        if (reservation.committed && reservation.snapshot.val() === transferId) publicReference = candidate;
+      }
+      if (!publicReference) throw new Error("Unable to reserve a five-digit transfer reference. Please try again.");
+      const transfer = { transferId, publicReference, senderId: id, recipientId: String(s.recipientId), senderPhone: normalizeEthiopianPhone(sender.phoneNumber), recipientPhone: s.recipientPhone, amount, fee: 0, status: "awaiting_confirmation", createdAt: Date.now() };
       const created = await db.ref("walletTransfers/" + transferId).transaction(current => current || transfer);
       if (!created.committed || !created.snapshot.val() || String(created.snapshot.val().senderId) !== id) throw new Error("Unable to create transfer confirmation record.");
       await sessionRef(id).set({ type: "player_transfer", step: "confirm", transferId, updatedAt: Date.now() });
