@@ -788,7 +788,7 @@ bot.on("message", async msg => {
       const amount = validAmount(value);
       if (!amount || amount > 1000000) return bot.sendMessage(msg.chat.id, "Enter a whole Birr amount from 10 to 1,000,000 Br.");
       const sender = (await playerRef(id).once("value")).val();
-      if (!sender || Number(sender.balance || 0) < amount) return bot.sendMessage(msg.chat.id, "ዋና ቀሪ ሂሳብዎ በቂ አይደለም። ዝውውሩ ከዋና ቀሪ ሂሳብ ብቻ ይቀነሳል።");
+      if (!sender || Number(sender.balance || 0) < amount) return bot.sendMessage(msg.chat.id, "ያለዎት ቀሪ ሂሳብ በቂ አይደለም።");
       const recipient = (await playerRef(s.recipientId).once("value")).val();
       if (!recipient || recipient.phoneVerified !== true || normalizeEthiopianPhone(recipient.phoneNumber) !== s.recipientPhone) { await sessionRef(id).remove(); return bot.sendMessage(msg.chat.id, "Recipient verification failed. Please start again.", back()); }
       const transferId = crypto.randomUUID();
