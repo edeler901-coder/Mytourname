@@ -776,7 +776,7 @@ bot.on("message", async msg => {
       const phoneNumber = normalizeEthiopianPhone(value);
       if (!phoneNumber) return bot.sendMessage(msg.chat.id, "Enter a valid Ethiopian mobile number: 09xxxxxxxx or 07xxxxxxxx.");
       const recipientIdValue = (await db.ref("phoneNumberIndex/" + phoneNumber).once("value")).val();
-      if (!recipientIdValue) return bot.sendMessage(msg.chat.id, "No registered player was found with that verified phone number. Try again or send /cancel.");
+      if (!recipientIdValue) return bot.sendMessage(msg.chat.id, "በዚህ የተረጋገጠ ስልክ ቁጥር የተመዘገበ ተጫዋች አልተገኘም። እንደገና ይሞክሩ ⏳");
       const recipientId = String(recipientIdValue);
       if (recipientId === id) return bot.sendMessage(msg.chat.id, "You cannot transfer to your own account. Enter another player’s phone number.");
       const recipient = (await playerRef(recipientId).once("value")).val();
