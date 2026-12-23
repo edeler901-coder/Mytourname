@@ -75,7 +75,7 @@ function formatTransferReceipt(wallet, heading, action, counterparty, amount, tr
     "\n\n" + action + ":         " + Number(amount).toFixed(2) + " Br" +
     "\nFee:              0.00 Br" +
     "\n" + (action === "Sent to" ? "Recipient:        " : "Sender:           ") + counterparty +
-    "\nReference:        " + String(transferId).padStart(5, "0").slice(-5) + "\n```";
+    "\nReference:        " + String(transferId) + "\n```";
 }
 const playerRef = id => db.ref("players/" + String(id));
 const sessionRef = id => db.ref("botSessions/" + String(id));
