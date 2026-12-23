@@ -317,7 +317,7 @@ bot.onText(/^\/transfer$/, async msg => {
   const id = String(msg.from.id);
   if (!(await isPhoneVerified(id))) return requestContact(msg.chat.id, id, msg.from.first_name, null);
   await sessionRef(id).set({ type: "player_transfer", step: "phone", updatedAt: Date.now() });
-  return bot.sendMessage(msg.chat.id, "Enter the recipient’s verified Ethiopian phone number (09xxxxxxxx or 07xxxxxxxx). Minimum 10 Br; fee 0 Br. Send /cancel to stop.");
+  return bot.sendMessage(msg.chat.id, "የተቀባዩን ስልክ ቁጥር ያስገቡ።\nምሳሌ፦ 09xxxxxxxx ወይም 07xxxxxxxx");
 });
 bot.onText(/^\/balance$/, async msg => {
   if (!(await isPhoneVerified(msg.from.id))) {
@@ -441,7 +441,7 @@ bot.on("callback_query", async q => {
       if (action === "withdraw") return begin(chatId, id, "withdraw", "💸 የሚያወጡትን የገንዘብ መጠን በብር ያስገቡ።");
       if (action === "transfer") {
         await sessionRef(id).set({ type: "player_transfer", step: "phone", updatedAt: Date.now() });
-        return bot.sendMessage(chatId, "Enter the recipient’s verified Ethiopian phone number (09xxxxxxxx or 07xxxxxxxx). Minimum 10 Br; fee 0 Br. Send /cancel to stop.");
+        return bot.sendMessage(chatId, "የተቀባዩን ስልክ ቁጥር ያስገቡ።\nምሳሌ፦ 09xxxxxxxx ወይም 07xxxxxxxx");
       }
       if (action === "profile") {
         const p = await ensureWalletFields(id);
