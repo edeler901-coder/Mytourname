@@ -60,16 +60,24 @@ async function processPlayerTransfer(db, transferId, senderId) {
     return { status: "credit_pending", transfer: (await ref.once("value")).val() };
   }
 
-  const senderUpdate = await playerRef(db, senderId).transaction(player => {
-    if (!player || !player.transferDebits || !player.transferDebits[transferId]) return;
-    player.transactions = player.transactions || {};
-    if (player.transactions[transferId]) player.transactions[transferId].status = "completed";
-    return player;
-  });
-  if (!senderUpdate.committed) {
-    await ref.update({ status: "credit_pending", debitCompleted: true, creditCompleted: true, lastError: "sender_status_update_pending", updatedAt: Date.now() });
+  // Update only the sender's transfer-history child. A transaction on the entire
+  // player record can conflict with unrelated wallet/profile writes.
+  try {
+    const senderTransactionRef = playerRef(db, senderId).child("transactions/" + transferId);
+    const senderTransaction = await senderTransactionRef.once("value");
+    if (!senderTransaction.exists()) throw new Error("sender_transaction_missing");
+    await senderTransactionRef.update({ status: "completed" });
+  } catch (error) {
+    await ref.update({
+      status: "credit_pending",
+      debitCompleted: true,
+      creditCompleted: true,
+      lastError: "sender_status_update_pending",
+      updatedAt: Date.now()
+    });
     return { status: "credit_pending", transfer: (await ref.once("value")).val() };
   }
+
   await ref.update({ status: "completed", debitCompleted: true, creditCompleted: true, completedAt: Date.now(), updatedAt: Date.now(), lastError: null });
   return { status: "completed", transfer: (await ref.once("value")).val() };
 }
