@@ -786,7 +786,7 @@ bot.on("message", async msg => {
     }
     if (s.type === "player_transfer" && s.step === "amount") {
       const amount = validAmount(value);
-      if (!amount || amount > 1000000) return bot.sendMessage(msg.chat.id, "Enter a whole Birr amount from 10 to 1,000,000 Br.");
+      if (!amount || amount > 1000000) return bot.sendMessage(msg.chat.id, "ከ10 ብር በላይ የሆነ የብር መጠን ያስገቡ።");
       const sender = (await playerRef(id).once("value")).val();
       if (!sender || Number(sender.balance || 0) < amount) return bot.sendMessage(msg.chat.id, "ያለዎት ቀሪ ሂሳብ በቂ አይደለም።");
       const recipient = (await playerRef(s.recipientId).once("value")).val();
