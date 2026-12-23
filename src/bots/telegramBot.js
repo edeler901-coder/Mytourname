@@ -60,6 +60,23 @@ function formatAccountDetails(wallet) {
     "\nMain balance:     " + Number(wallet.balance || 0).toFixed(2) + " Br" +
     "\nBonus balance:    " + Number(wallet.bonusBalance || 0).toFixed(2) + " Br\n```";
 }
+
+function formatTransferReceipt(wallet, heading, action, counterparty, amount, transferId) {
+  const rawPhone = String(wallet.phoneNumber || "");
+  const phone = rawPhone.startsWith("+251")
+    ? rawPhone.slice(1)
+    : /^0[79]\d{8}$/.test(rawPhone)
+      ? "251" + rawPhone.slice(1)
+      : rawPhone;
+  return heading + "\n```\nName:             " + (wallet.displayName || wallet.firstName || "Not set") +
+    "\nPhone:            " + (phone || "Not set") +
+    "\nMain balance:     " + Number(wallet.balance || 0).toFixed(2) + " Br" +
+    "\nBonus balance:    " + Number(wallet.bonusBalance || 0).toFixed(2) + " Br" +
+    "\n\n" + action + ":         " + Number(amount).toFixed(2) + " Br" +
+    "\nFee:              0.00 Br" +
+    "\n" + (action === "Sent to" ? "Recipient:        " : "Sender:           ") + counterparty +
+    "\nReference:        " + transferId + "\n```";
+}
 const playerRef = id => db.ref("players/" + String(id));
 const sessionRef = id => db.ref("botSessions/" + String(id));
 
@@ -543,9 +560,23 @@ bot.on("callback_query", async q => {
         await sessionRef(id).remove();
         const sender = (await playerRef(id).once("value")).val() || {};
         const receiver = (await playerRef(latest.recipientId).once("value")).val() || {};
-        await bot.sendMessage(chatId, "✅ TRANSFER SENT\nAmount: " + Number(latest.amount).toFixed(2) + " Br\nTo: " + (receiver.displayName || receiver.firstName || "Player") + "\nFee: 0 Br\nReference: " + transferId + "\nMain balance: " + Number(sender.balance || 0).toFixed(2) + " Br", back());
+        await bot.sendMessage(chatId, formatTransferReceipt(
+          sender,
+          "✅ TRANSFER SENT",
+          "Sent to",
+          receiver.displayName || receiver.firstName || "Player",
+          latest.amount,
+          transferId
+        ), { ...back(), parse_mode: "Markdown" });
         try {
-          await bot.sendMessage(String(latest.recipientId), "🎁 BONUS RECEIVED\nYou received " + Number(latest.amount).toFixed(2) + " Br from " + (sender.displayName || sender.firstName || "A player") + ".\nIt was added to your Bonus Balance and cannot be withdrawn directly.");
+          await bot.sendMessage(String(latest.recipientId), formatTransferReceipt(
+            receiver,
+            "🎁 BONUS RECEIVED",
+            "Received from",
+            sender.displayName || sender.firstName || "A player",
+            latest.amount,
+            transferId
+          ), { parse_mode: "Markdown" });
         } catch (notifyError) {
           console.error("P2P recipient notification failed:", notifyError.message);
         }
